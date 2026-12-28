@@ -264,12 +264,12 @@
   function loaderView() {
     const items = designAsk ? [] : (V?.agreed || []);
     return `<section class="mf-talk" aria-live="polite" aria-busy="true">
-      <div class="mf-talk-head">${face(44)}<div><b>Rodo</b><small id="mf-talk-state">${designAsk ? 'Working on your request' : 'Designing your modules'}</small></div></div>
+      <div class="mf-talk-head">${face(44)}<div><b>BaseLattice</b><small id="mf-talk-state">${designAsk ? 'Working on your request' : 'Designing your modules'}</small></div></div>
       <div class="mf-load-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><span id="mf-load-fill"></span></div>
       <div class="mf-talk-log">
         ${designAsk ? `<p class="mf-bub me">${esc(designAsk)}</p>` : ''}
         ${talk().map(([at, text, reading], i) => `<div class="mf-bub-row" data-at="${at}" hidden><p class="mf-bub">${esc(text)}${reading && items.length ? `<span class="mf-read"><small>Reading now</small><b id="mf-load-item">${esc(items[0])}</b></span>` : ''}</p></div>`).join('')}
-        <div class="mf-bub-row"><p class="mf-bub mf-typing" aria-label="Rodo is typing"><i></i><i></i><i></i></p></div>
+        <div class="mf-bub-row"><p class="mf-bub mf-typing" aria-label="BaseLattice is typing"><i></i><i></i><i></i></p></div>
       </div>
       <p class="mf-small">Usually 20 to 40 seconds. You can leave this page; the result is saved.</p></section>`;
   }
@@ -297,14 +297,14 @@
   /* Step 3 of 3: only after the business onboarding and the feature interview. */
   function lockedView() {
     const iv = V.steps?.interview || 'new';
-    const two = iv === 'review' ? 'Check what Rodo noted and agree it' : iv === 'new' ? 'Start the interview' : 'Carry on the interview';
+    const two = iv === 'review' ? 'Check what BaseLattice noted and agree it' : iv === 'new' ? 'Start the interview' : 'Carry on the interview';
     return `<div class="mf"><section class="mf-talk">
-      <div class="mf-talk-head">${A.avatar(44)}<div><b>Rodo</b><small>Made for you</small></div></div>
+      <div class="mf-talk-head">${A.avatar(44)}<div><b>BaseLattice</b><small>Made for you</small></div></div>
       <div class="mf-talk-log"><p class="mf-bub">I design your modules once I understand what your business needs. That comes from our interview, so let’s finish that first.</p></div>
       <ol class="mf-steps">
         <li class="done"><span aria-hidden="true">✓</span><div><b>Your business</b><small>Onboarding done.</small></div></li>
-        <li class="now"><span aria-hidden="true">2</span><div><b>What you need</b><small>${iv === 'review' ? 'Rodo has noted your needs. Check and agree them.' : 'Rodo interviews you about how you work.'}</small></div><a class="ws-btn primary" href="#interview">${esc(two)}</a></li>
-        <li><span aria-hidden="true">3</span><div><b>Made for you</b><small>Rodo builds your modules from what you agreed.</small></div></li>
+        <li class="now"><span aria-hidden="true">2</span><div><b>What you need</b><small>${iv === 'review' ? 'BaseLattice has noted your needs. Check and agree them.' : 'BaseLattice interviews you about how you work.'}</small></div><a class="ws-btn primary" href="#interview">${esc(two)}</a></li>
+        <li><span aria-hidden="true">3</span><div><b>Made for you</b><small>BaseLattice builds your modules from what you agreed.</small></div></li>
       </ol></section></div>`;
   }
   const design = body => { designStart = Date.now(); designAsk = body.change || ''; return act('design', async () => { V = await A.call('/api/ws/made/design', body); follow(); }); };
@@ -318,10 +318,10 @@
     }
     const prior = V?.asked?.[key];
     return `<div class="mf"><p><a class="ws-link" href="#modules">← Modules</a></p><section class="mf-talk">
-      <div class="mf-talk-head">${A.avatar(44)}<div><b>Rodo</b><small>${esc(label)} · not set up yet</small></div></div>
+      <div class="mf-talk-head">${A.avatar(44)}<div><b>BaseLattice</b><small>${esc(label)} · not set up yet</small></div></div>
       ${prior && !ask.note ? `<p class="mf-small">You already asked for this (“${esc(prior.title)}”). Anything new is added as another note.</p>` : ''}
       <div class="mf-talk-log" id="mf-ask-log">${ask.msgs.map(m => `<div class="mf-bub-row"><p class="mf-bub${m.role === 'me' ? ' me' : ''}">${esc(m.text)}</p></div>`).join('')}
-        ${busy === 'ask' ? '<div class="mf-bub-row"><p class="mf-bub mf-typing" aria-label="Rodo is typing"><i></i><i></i><i></i></p></div>' : ''}</div>
+        ${busy === 'ask' ? '<div class="mf-bub-row"><p class="mf-bub mf-typing" aria-label="BaseLattice is typing"><i></i><i></i><i></i></p></div>' : ''}</div>
       ${ask.note ? `<div class="mf-note-card"><small>Noted for the team</small><b>${esc(ask.note.title)}</b><p>${esc(ask.note.details.split('\n\n')[0])}</p><p class="mf-small">Nothing is switched on or charged. The team will look at it and you’ll see the answer in <a class="ws-link" href="#setup">Setup &amp; requests</a>.</p></div>`
         : `<form class="mf-ask" id="mf-ask"><label class="vh" for="mf-ask-text">Your answer</label><textarea id="mf-ask-text" rows="2" maxlength="600" placeholder="Type your answer" ${busy ? 'disabled' : ''}></textarea><button class="ws-btn primary" type="submit" ${busy || !ask.msgs.length ? 'disabled' : ''}>Send</button></form>`}
       ${errorRow()}</section></div>`;
@@ -419,7 +419,7 @@
     const many = !change, { name, changing } = many ? { name: 'Your modules', changing: false } : askedFor(change), { pct, step } = paintAt();
     if (!paintTicker) setTimeout(() => { if (!paintTicker) paintTicker = setInterval(tickPaint, 900); }, 0);
     const home = homeHash() === '#modules';
-    return `<a class="mf-tile mf-paint" href="${home ? '#modules' : '#made'}" data-mf-paint-tile style="--p:${pct}" aria-label="Rodo is ${changing ? 'changing' : 'making'} ${esc(name)}. ${home ? 'It opens here when it is ready.' : 'Open Made for you to follow along.'}">
+    return `<a class="mf-tile mf-paint" href="${home ? '#modules' : '#made'}" data-mf-paint-tile style="--p:${pct}" aria-label="BaseLattice is ${changing ? 'changing' : 'making'} ${esc(name)}. ${home ? 'It opens here when it is ready.' : 'Open Made for you to follow along.'}">
       <span class="ws-mod-ic mf-paint-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z"/></svg></span>
       <span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(name)}</strong><span class="mf-new-tag mf-paint-tag"><i aria-hidden="true"></i>${changing ? 'Changing' : 'Making'}</span></span>
       <span class="mf-paint-lines" aria-hidden="true"><i></i><i></i></span><small class="mf-paint-step">${esc(step)}</small></span></a>`;
@@ -450,16 +450,16 @@
   function chatCard(summary) {
     const ask = buildText(summary), j = V?.job;
     if (sameAsk(building, ask)) return ['making', paintTile(ask)];
-    if (buildErr && sameAsk(buildErr.ask, ask)) return ['error', `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(buildErr.why || 'Rodo could not start just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
+    if (buildErr && sameAsk(buildErr.ask, ask)) return ['error', `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(buildErr.why || 'BaseLattice could not start just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
     if (!j || !sameAsk(j.change, ask)) return ['', ''];
     if (j.status === 'running') return [`running:${j.id}`, paintTile(ask)];
-    if (j.status === 'failed') return [`failed:${j.id}`, `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(j.error || 'Rodo could not make it just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
+    if (j.status === 'failed') return [`failed:${j.id}`, `<div class="mf-paint-fail"><p class="mf-err" role="alert">${esc(j.error || 'BaseLattice could not make it just now.')}</p><button type="button" class="ws-btn small" data-mf-build="${esc(summary)}">Try again</button></div>`];
     const made = (j.placed || []).map(modOf).filter(Boolean);
     return [`done:${j.id}:${made.map(m => m.status).join(',')}`, made.map(m => m.status === 'ACTIVE' ? tileOf(m) : `<a class="mf-tile" href="#made?d=${esc(m.key)}"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><strong>${esc(m.name)}</strong><span class="mf-tile-p">${esc(state(m).line)}</span><small>${esc(state(m).word)}</small></span></a>`).join('')];
   }
   /* Fills the module cards and the import that Rodo's chat leaves room for. Only a card whose state changed is
      redrawn, so a painting tile keeps moving while the chat checks back. */
-  const SAID = { making: 'Rodo is making it', running: 'Rodo is making it', done: 'Ready in Modules', failed: 'Not made yet', error: 'Not made yet' };
+  const SAID = { making: 'BaseLattice is making it', running: 'BaseLattice is making it', done: 'Ready in Modules', failed: 'Not made yet', error: 'Not made yet' };
   function fillChat(root = document) {
     if (!A) return;
     if (!V) { if (!loading) load({ quiet: true }); return; }
@@ -494,20 +494,20 @@
     if (!V) { if (!loading) load(); return find ? '' : `<section class="ws-mod-group mf-group" aria-busy="true"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p></div><div class="mf-tiles">${'<div class="mf-tile mf-tile-wait" aria-hidden="true"><span class="mf-wait-ic"></span><span class="mf-wait-t"><span></span><span></span></span></div>'.repeat(3)}</div><p class="vh" role="status">Loading your modules…</p></section>`; }
     if (designing() || V.queue?.length) follow(); // back on Modules after another page: carry on looking
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
-    const still = teammate() || String(find || '').trim() ? '' : (V.queue || []).map(n => `<div class="mf-tile mf-off mf-next-tile"><span class="ws-mod-ic">${svg('box')}</span><span class="mf-tile-txt"><strong>${esc(n)}</strong><small>Rodo makes this one next</small></span></div>`).join('')
+    const still = teammate() || String(find || '').trim() ? '' : (V.queue || []).map(n => `<div class="mf-tile mf-off mf-next-tile"><span class="ws-mod-ic">${svg('box')}</span><span class="mf-tile-txt"><strong>${esc(n)}</strong><small>BaseLattice makes this one next</small></span></div>`).join('')
       + (V.unmade || []).map(n => `<div class="mf-tile mf-off mf-next-tile"><span class="ws-mod-ic">${svg('box')}</span><span class="mf-tile-txt"><strong>${esc(n)}</strong><small>Not made yet</small></span><button type="button" class="ws-btn small" data-mf-unmade="${esc(n)}" ${busy || designing() ? 'disabled' : ''}>Make it now</button></div>`).join('');
     const f = String(find || '').trim().toLowerCase();
     const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
-    const create = A.owner?.() === false || !withCreate ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
+    const create = A.owner?.() === false || !withCreate ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell BaseLattice what to keep or track. It makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
     // B150 (QC 25 Dec): one modules page. A module not on yet is a tile too, saying where it is (Test mode, With the
     // team, Off); its tile opens its page. "Made for you" (#made) has no second set of cards.
     const notOn = teammate() || f ? '' : listed(V.modules).filter(m => m.status !== 'ACTIVE' && m.status !== 'RETIRED').map(m => { const st = state(m); return `<a class="mf-tile mf-off" href="${esc(st.href)}" title="${esc(st.line)}"><span class="ws-mod-ic">${svg(iconOf(m))}</span><span class="mf-tile-txt"><span class="mf-tile-top"><strong>${esc(m.name)}</strong><span class="mf-state ${esc(st.tone)}">${esc(st.word)}</span></span></span></a>`; }).join('');
     // S05 (25 Dec 2026): a new workspace shows these under Being set up at the end of Modules (workspace.js requestsHere).
-    const cannot = withCannot && !teammate() && !f && V.cannot?.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${V.cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${V.cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
+    const cannot = withCannot && !teammate() && !f && V.cannot?.length ? `<details class="mf-cannot"><summary>What BaseLattice can’t build (${V.cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${V.cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
     // B06: modules that could not be made (the first ones after the interview, or a change asked for today) say so here
     // with Try again, after a reload too; Rodo's message "Open Modules and tap Try again" now finds the button.
     const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && !j.name && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
-    const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'Rodo could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
+    const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'BaseLattice could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
     if (f && !on) return '';
     // Hanan (24 Dec 2026): a teammate saw only Tasks and the owner was never told. Teammates whose role uses no
     // module are named here, with one tap to let that role use every module (each role still sees only what it may).
@@ -556,15 +556,15 @@
     // Kept minimal (22 Dec 2026): a title and one short line, the cards, one "Tell Rodo" bar, and what
     // Rodo cannot build folded away.
     return `<div class="mf mf-min">
-      <header class="mf-intro"><p class="mf-sub">${esc(mods.length ? summaryLine() || 'Modules Rodo made for your business.' : said)}</p></header>
+      <header class="mf-intro"><p class="mf-sub">${esc(mods.length ? summaryLine() || 'Modules BaseLattice made for your business.' : said)}</p></header>
       ${designing() ? loaderView() : ''}
       ${mods.length ? `<div class="mf-cards">${mods.map(card).join('')}</div>` : ''}
       ${errorRow()}
-      <form class="mf-change" id="mf-change"><label for="mf-text" class="vh">${mods.length ? 'Need something else? Tell Rodo' : 'Anything Rodo should know first?'}</label>
-        <div class="mf-bar"><textarea id="mf-text" rows="1" maxlength="600" placeholder="${mods.length ? 'Need something else? Tell Rodo…' : 'Anything Rodo should know first?'}">${esc(change)}</textarea>
-        <button class="mf-go" type="submit" aria-label="${designing() ? 'Rodo is working it out' : mods.length ? 'Ask Rodo' : 'Design my modules'}" ${busy || designing() ? 'disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
-        <p class="mf-small">${designing() ? 'Rodo is working it out…' : 'Rodo builds what he can right away. Nothing is bought or switched on without you.'}</p></form>
-      ${cannot.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : ''}
+      <form class="mf-change" id="mf-change"><label for="mf-text" class="vh">${mods.length ? 'Need something else? Tell BaseLattice' : 'Anything BaseLattice should know first?'}</label>
+        <div class="mf-bar"><textarea id="mf-text" rows="1" maxlength="600" placeholder="${mods.length ? 'Need something else? Tell BaseLattice…' : 'Anything BaseLattice should know first?'}">${esc(change)}</textarea>
+        <button class="mf-go" type="submit" aria-label="${designing() ? 'BaseLattice is working it out' : mods.length ? 'Ask BaseLattice' : 'Design my modules'}" ${busy || designing() ? 'disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+        <p class="mf-small">${designing() ? 'BaseLattice is working it out…' : 'BaseLattice builds what it can right away. Nothing is bought or switched on without you.'}</p></form>
+      ${cannot.length ? `<details class="mf-cannot"><summary>What BaseLattice can’t build (${cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : ''}
     </div>`;
   }
 
@@ -596,7 +596,7 @@
       : lvl === 'test' ? { word: 'Preview needed', tone: 'test', line: 'Look at what changes below. Approve it to switch it on; until then the current version keeps working.', acts: [btn('approve-update', `Approve version ${n.version}`, true)] }
       : { word: 'Team review needed', tone: 'warn', line: `It needs something the platform does not do yet: ${esc((n.decision?.reasons || []).join(' '))}`, acts: [btn('request-update', 'Send to the team', true)] };
     // B99: a change that is not what the card said waits here; the owner sees the difference first.
-    const differs = n.differs ? `<p class="mf-warn" role="note">Not what the card you agreed said: ${esc(n.differs)}. Look at the change before you switch it on, or discard it and ask Rodo again.</p>` : '';
+    const differs = n.differs ? `<p class="mf-warn" role="note">Not what the card you agreed said: ${esc(n.differs)}. Look at the change before you switch it on, or discard it and ask BaseLattice again.</p>` : '';
     return `<section class="mf-sec mf-next" aria-label="Version ${n.version} waiting"><div class="mf-card-h"><h3>Version ${n.version}: your change</h3><span class="mf-state ${step.tone}">${esc(step.word)}</span></div>
       <p class="ws-small">${step.line}</p>${differs}${what}
       <div class="mf-acts">${step.acts.join('')}${n.status === 'AWAITING_INTERNAL_REVIEW' ? '' : btn('discard-update', 'Discard this change')}</div></section>`;
@@ -615,22 +615,22 @@
     if (!r) return '';
     // A new module that only waits for its data choice can run: Run now starts it fresh first, as in the iPhone app.
     const live = m.status === 'ACTIVE' && (!m.gate?.length || startsEmpty(m));
-    const head = `<div class="mf-card-h"><h3>Daily Rodo run</h3><span class="mf-state ${r.granted && r.on ? 'ok' : 'muted'}">${r.granted ? (r.on ? 'On' : 'Off') : r.requested ? 'With the team' : 'Not on yet'}</span></div>`;
-    const about = `<p class="ws-small">${esc(r.what)}. Every day Rodo adds new records for you to check. Nothing is posted or sent: you decide what happens with them.</p>`;
+    const head = `<div class="mf-card-h"><h3>Daily BaseLattice run</h3><span class="mf-state ${r.granted && r.on ? 'ok' : 'muted'}">${r.granted ? (r.on ? 'On' : 'Off') : r.requested ? 'With the team' : 'Not on yet'}</span></div>`;
+    const about = `<p class="ws-small">${esc(r.what)}. Every day BaseLattice adds new records for you to check. Nothing is posted or sent: you decide what happens with them.</p>`;
     if (!r.granted) {
       const reply = r.request?.status === 'declined' ? `<p class="mf-small">The team could not switch it on yet${r.request.reply ? `: ${esc(r.request.reply)}` : '.'}</p>` : '';
-      return `<section class="mf-sec mf-run" aria-label="Daily Rodo run">${head}${about}
-        <p class="ws-small">Each run is a paid AI call, so the team switches it on for your workspace first. You set a daily limit, and Rodo never goes past it.</p>${reply}
+      return `<section class="mf-sec mf-run" aria-label="Daily BaseLattice run">${head}${about}
+        <p class="ws-small">Each run is a paid AI call, so the team switches it on for your workspace first. You set a daily limit, and BaseLattice never goes past it.</p>${reply}
         ${r.requested ? '<p class="mf-small">The team has your request.</p>' : `<div class="mf-acts"><button type="button" class="ws-btn primary" data-mf-feature="ai_recurring" ${busy ? 'disabled' : ''}>Ask the team</button></div>`}</section>`;
     }
     const lists = m.spec.entities.map(x => `<option value="${esc(x.key)}" ${x.key === r.entity ? 'selected' : ''}>${esc(x.plural)}</option>`).join('');
     const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === r.hour ? 'selected' : ''}>${hourWord(h)}</option>`).join('');
     const runs = (r.runs || []).map(x => `<li class="${x.ok ? 'ok' : 'wait'}"><span aria-hidden="true">${x.ok ? '✓' : '◌'}</span><div><b>${esc(A.date(x.day))} · ${x.made ? `${x.made} added` : 'nothing added'}</b><small>${x.by === 'owner' ? 'Run by you' : 'Daily run'} · ${money(x.usd)}${x.searches ? ` · ${x.searches} web ${x.searches === 1 ? 'search' : 'searches'}` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</small></div></li>`).join('');
     const working = !!r.job;
-    return `<section class="mf-sec mf-run" aria-label="Daily Rodo run">${head}${about}
+    return `<section class="mf-sec mf-run" aria-label="Daily BaseLattice run">${head}${about}
       <form id="mf-run" class="mf-run-form" data-key="${esc(m.key)}">
         <label class="mf-run-on"><input type="checkbox" name="on" ${r.on ? 'checked' : ''}> Run every day</label>
-        <label>What Rodo should make<textarea name="brief" rows="5" maxlength="1500" placeholder="For example: 5 short video ideas a day for Instagram Reels and YouTube Shorts about our product. Our audience is small business owners. Friendly, a little funny, no jargon.">${esc(r.brief)}</textarea></label>
+        <label>What BaseLattice should make<textarea name="brief" rows="5" maxlength="1500" placeholder="For example: 5 short video ideas a day for Instagram Reels and YouTube Shorts about our product. Our audience is small business owners. Friendly, a little funny, no jargon.">${esc(r.brief)}</textarea></label>
         <div class="mf-run-row">
           <label>Add to<select name="entity">${lists}</select></label>
           <label>How many a day<input type="number" name="count" min="1" max="10" step="1" value="${esc(r.count)}"></label>
@@ -640,7 +640,7 @@
         <label class="mf-run-on"><input type="checkbox" name="web" ${r.web ? 'checked' : ''}> Look at what is current on the web first (up to 3 searches, ${money(0.03)})</label>
         <p class="mf-small">Times are in ${esc(r.tz)}. Spent today: ${money(r.spentToday)} of ${money(r.daily_usd)}. A run is skipped when it could go past the limit.</p>
         <div class="mf-acts"><button class="ws-btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy === `run:${m.key}` ? 'One moment…' : 'Save'}</button>
-          <button type="button" class="ws-btn" data-mf-run-now ${busy || working || !live || !r.brief ? 'disabled' : ''}>${working ? 'Rodo is working on it…' : 'Run now'}</button></div>
+          <button type="button" class="ws-btn" data-mf-run-now ${busy || working || !live || !r.brief ? 'disabled' : ''}>${working ? 'BaseLattice is working on it…' : 'Run now'}</button></div>
         ${live ? '' : '<p class="mf-small">Switch the module on and set up its data to run it.</p>'}
       </form>
       ${runs ? `<h4 class="mf-run-h">Recent runs</h4><ul class="mf-checks">${runs}</ul>` : ''}</section>`;
@@ -682,9 +682,9 @@
       ${runPanel(m)}
       ${m.next ? nextView(m, btn) : ''}
       ${accessView(m)}
-      ${live && !m.next ? `<form class="mf-sec mf-change" id="mf-mod-change"><h3>Change or add something</h3><label for="mf-mod-text" class="ws-small">Tell Rodo what to change in ${esc(m.name)}: a new field, a new list, a document, a reminder. The current version keeps working while he prepares it.</label>
+      ${live && !m.next ? `<form class="mf-sec mf-change" id="mf-mod-change"><h3>Change or add something</h3><label for="mf-mod-text" class="ws-small">Tell BaseLattice what to change in ${esc(m.name)}: a new field, a new list, a document, a reminder. The current version keeps working while it prepares it.</label>
         <textarea id="mf-mod-text" rows="2" maxlength="500" placeholder="For example: add a field for the passport expiry date"></textarea>
-        <button class="ws-btn" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'Rodo is working it out…' : 'Ask Rodo to change it'}</button>
+        <button class="ws-btn" type="submit" ${busy || designing() ? 'disabled' : ''}>${designing() ? 'BaseLattice is working it out…' : 'Ask BaseLattice to change it'}</button>
         <p class="mf-small">Small changes made from tested blocks go live straight away, and you can go back to the previous version. Bigger ones wait for you to preview them, and anything new is checked by the team first.</p></form>` : ''}
       <section class="mf-sec"><h3>What it keeps</h3>${shape(m)}</section>
       ${m.spec.rules?.length ? `<section class="mf-sec"><h3>How stock moves</h3><ul class="mf-checks">${m.spec.rules.map(r => `<li>${esc(m.spec.entities.find(x => x.key === r.entity)?.plural || r.entity)} ${r.sign === 'add' ? 'add to' : 'take from'} ${r.kind === 'reserved' ? 'reserved' : 'on hand'}${r.when ? ` while ${esc(m.spec.entities.find(x => x.key === r.entity)?.fields.find(f => f.key === r.when.field)?.label || r.when.field)} is ${esc(r.when.values.join(' or '))}` : ''}.</li>`).join('')}</ul><p class="mf-small">Stock is worked out from these records each time, so a changed status or a deleted record corrects it by itself.</p></section>` : ''}
@@ -967,7 +967,7 @@
   function storyItem(it) {
     const when = storyWhen(it.at);
     if (it.kind === 'link' && it.open) return `<li class="mf-si k-link">${storyIc('link')}<a class="mf-si-b" href="#made?m=${encodeURIComponent(it.open.app)}&e=${encodeURIComponent(it.open.entity)}&r=${encodeURIComponent(it.open.id)}"><b>${esc(it.title)}</b><small>${esc(it.list)}${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
-    if (it.kind === 'chat') return `<li class="mf-si k-chat">${storyIc('chat')}<a class="mf-si-b" href="#rodo"><span><b>${esc(it.who)}:</b> ${esc(it.text)}</span><small>Rodo chat${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
+    if (it.kind === 'chat') return `<li class="mf-si k-chat">${storyIc('chat')}<a class="mf-si-b" href="#rodo"><span><b>${esc(it.who)}:</b> ${esc(it.text)}</span><small>BaseLattice chat${when ? ` · ${esc(when)}` : ''}</small></a></li>`;
     if (it.kind === 'note') return `<li class="mf-si k-note">${storyIc('note')}<div class="mf-si-b"><span class="mf-si-t">${linkify(it.text)}</span><small>${it.who ? `Note by ${esc(it.who)}` : 'Note'}${when ? ` · ${esc(when)}` : ''}</small></div>${teammate() && !it.mine ? '' : `<button type="button" class="mf-si-x" data-mf-note-del="${esc(it.id)}" aria-label="Remove this note">${CLOSE}</button>`}</li>`;
     if (it.kind === 'event') return `<li class="mf-si k-event">${storyIc('event')}<div class="mf-si-b"><span>${esc(it.text)}</span>${when ? `<small>${esc(when)}</small>` : ''}</div></li>`;
     return ''; // a kind this page does not know yet is left out (SPEC 5d)
@@ -976,12 +976,12 @@
     const s = story?.id === rec.id ? story : null;
     if (!s?.items) return s?.err ? `<p class="mf-err" role="alert">${esc(s.err)}</p>` : '<p class="mf-small mf-story-empty">Loading the story…</p>';
     return `${s.err ? `<p class="mf-err" role="alert">${esc(s.err)}</p>` : ''}${s.items.length ? `<ol class="mf-story-list">${s.items.map(storyItem).join('')}</ol>` : ''}
-      ${s.items.length <= 1 ? `<p class="mf-small mf-story-empty">Notes, links${teammate() ? '' : ' and Rodo chats'} about ${esc(titleOf(rec, e))} will show here, with every record that links to it.</p>` : ''}`;
+      ${s.items.length <= 1 ? `<p class="mf-small mf-story-empty">Notes, links${teammate() ? '' : ' and BaseLattice chats'} about ${esc(titleOf(rec, e))} will show here, with every record that links to it.</p>` : ''}`;
   }
   function storyView(rec, e) {
     const name = titleOf(rec, e);
     return `<section class="mf-story" aria-labelledby="mf-story-h">
-      <div class="mf-story-head"><h4 id="mf-story-h">Story</h4>${rec.locked || teammate() ? '' : `<button type="button" class="ws-magic mf-story-ask" data-mf-story="ask"><span class="mg-ico" aria-hidden="true"></span>Ask Rodo about ${esc(name.length > 26 ? `${name.slice(0, 25)}…` : name)}</button>`}</div>
+      <div class="mf-story-head"><h4 id="mf-story-h">Story</h4>${rec.locked || teammate() ? '' : `<button type="button" class="ws-magic mf-story-ask" data-mf-story="ask"><span class="mg-ico" aria-hidden="true"></span>Ask BaseLattice about ${esc(name.length > 26 ? `${name.slice(0, 25)}…` : name)}</button>`}</div>
       ${rec.locked ? '' : `<form class="mf-note" id="mf-note"><label class="vh" for="mf-note-t">Add a note or a link about ${esc(name)}</label><input id="mf-note-t" name="text" maxlength="2000" autocomplete="off" placeholder="Add a note…"><button class="ws-btn small" type="submit">Add</button></form>`}
       <div id="mf-story-box" aria-live="polite">${storyList(rec, e)}</div>
     </section>`;
@@ -1110,13 +1110,13 @@
         ${matches ? `<details class="mf-imp-more" data-mf-open="match" ${opened('match', true)}><summary>Match your file’s words${unmatchedRows ? ` <small>${nfi(unmatchedRows)}</small>` : ''}</summary><p class="mf-imp-hint">These words aren’t choices or names in this list yet. Match each one, or leave it.</p>${matches}</details>` : ''}
         ${likelyNote}
         <details class="mf-imp-more" data-mf-open="map" ${opened('map', !go && !!c.invalid)}><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.filter(importable).map(pick).join('')}${groupPick}${rowFields.map(linesPick).join('')}</div></details>
-        ${leftOut(p).length ? `<p class="mf-imp-left">Not kept from your file: ${esc(leftOut(p).join(', '))}. <button type="button" class="ws-link" data-mf-imp="ask">Ask Rodo to add ${leftOut(p).length === 1 ? 'a field for it' : 'fields for them'}</button></p>` : ''}
+        ${leftOut(p).length ? `<p class="mf-imp-left">Not kept from your file: ${esc(leftOut(p).join(', '))}. <button type="button" class="ws-link" data-mf-imp="ask">Ask BaseLattice to add ${leftOut(p).length === 1 ? 'a field for it' : 'fields for them'}</button></p>` : ''}
         ${probs.length ? `<details class="mf-imp-more" data-mf-open="probs" ${opened('probs', false)}><summary>${probs.length} row${probs.length === 1 ? '' : 's'} with a problem</summary><ul class="mf-imp-prob">${probs.slice(0, 30).map(x => `<li>Row ${esc(x.row)}${x.label ? ` · ${esc(x.label)}` : ''}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}
         ${p.sameFile ? '<p class="mf-small">This exact file was imported here before. Import it again only if you mean to.</p>' : ''}${bad}
         <div class="ws-row"><button type="button" class="ws-btn primary" data-mf-imp="run" ${!go || imp.busy ? 'disabled' : ''}>${imp.busy ? (imp.step === 'preview' && imp.running ? 'Importing…' : 'One moment…') : go ? `Import ${nfi(go)} ${go === 1 ? esc(one) : esc(plural)}` : 'Nothing new to import'}</button></div></section>`;
     }
     return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
-      <p class="mf-sub">A spreadsheet (CSV or Excel), a PDF or a photo of your book. Rodo matches the columns, and you see every row before anything is saved.</p>
+      <p class="mf-sub">A spreadsheet (CSV or Excel), a PDF or a photo of your book. BaseLattice matches the columns, and you see every row before anything is saved.</p>
       <label class="mf-imp-pick${imp.busy ? ' busy' : ''}"><input type="file" id="mf-imp-file" class="vh" accept=".csv,.tsv,.txt,.xlsx,.pdf,image/png,image/jpeg,image/webp,image/heic" ${imp.busy ? 'disabled' : ''}><span>${imp.busy ? 'Reading your file…' : 'Choose a file'}</span></label>${bad}</section>`;
   }
   /* The whole file as the server's import reads it: CSV text up to its 330,000 characters, an Excel file
@@ -1392,7 +1392,7 @@
     return `<ul class="mf-ptiles">${rows.map(r => {
       const t = titleOf(r, e), img = r.values?.[ph.key], c = code ? show(code, r.values?.[code.key], r) : '', av = availOf(r);
       const menu = teammate() ? `<button type="button" class="mf-pill" data-mf-go="${esc(r.id)}">Open</button>`
-        : `<button type="button" class="mf-pill" data-mf-go="${esc(r.id)}">Open</button><button type="button" class="mf-pill mf-pill-rodo" data-mf-ask-rec="${esc(r.id)}">${SPARK_ICON}Ask Rodo</button><button type="button" class="mf-pill mf-pill-del" data-mf-del-ask="${esc(r.id)}">Delete</button>`;
+        : `<button type="button" class="mf-pill" data-mf-go="${esc(r.id)}">Open</button><button type="button" class="mf-pill mf-pill-rodo" data-mf-ask-rec="${esc(r.id)}">${SPARK_ICON}Ask BaseLattice</button><button type="button" class="mf-pill mf-pill-del" data-mf-del-ask="${esc(r.id)}">Delete</button>`;
       return `<li class="mf-ptile"><div class="mf-ptile-go" role="button" tabindex="0" data-mf-edit="${esc(r.id)}" title="${esc(t)}"><span class="mf-pimg">${img ? `<img src="/api/ws/made/image/${esc(img)}" alt="" loading="lazy">` : `<span aria-hidden="true">${esc(t.trim().charAt(0).toUpperCase())}</span>`}</span><span class="mf-ptxt"><b>${esc(t)}</b>${c ? `<small>${esc(c)}</small>` : ''}</span></div>${av == null ? '' : `<span class="mf-avail${av > 0 ? ' on' : ''}" role="img" aria-label="${av > 0 ? `${esc(av.toLocaleString('en-GB'))} available` : 'Not available'}" title="${av > 0 ? `${esc(av.toLocaleString('en-GB'))} available` : 'Not available'}"></span>`}<details class="mf-more mf-pmore"><summary class="mf-icon" aria-label="${esc(`More for ${t}`)}" title="More">${DOTS_V}</summary><div class="mf-pills mf-more-menu">${menu}</div></details></li>`;
     }).join('')}</ul>`;
   }
@@ -1439,7 +1439,7 @@
     // Import stays open while the data setup waits for a file, also after an import was undone.
     const canImport = !preview && (A.owner?.() ?? true) && (canAdd || ['needed', 'importing'].includes(sum?.data?.status ?? 'needed'));
     // One "⋯" menu for everything but search and Add (23 Dec 2026: "make it simple").
-    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${!teammate() && sum?.status === 'ACTIVE' && sum?.previous ? `<button type="button" class="mf-pill" data-mf-back="${esc(m.key)}">${mfIc('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>')}Go back to version ${esc(sum.previous.version)}</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made?d=${esc(m.key)}">${SPARK_ICON}Ask Rodo to change it</a>`}</div></details>`;
+    const more = withData => `<details class="mf-more"><summary class="mf-icon" aria-label="More" title="More">${mfIc('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')}</summary><div class="mf-pills mf-more-menu">${withData && canImport ? `<button type="button" class="mf-pill" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${withData ? `<button type="button" class="mf-pill" data-mf="csv">${mfIc('<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>')}Download CSV</button>` : ''}${!teammate() && sum?.status === 'ACTIVE' && sum?.previous ? `<button type="button" class="mf-pill" data-mf-back="${esc(m.key)}">${mfIc('<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/>')}Go back to version ${esc(sum.previous.version)}</button>` : ''}${teammate() ? '' : `<a class="mf-pill" href="#made?d=${esc(m.key)}">${INFO_ICON}About</a><a class="mf-pill mf-pill-rodo" href="#made?d=${esc(m.key)}">${SPARK_ICON}Ask BaseLattice to change it</a>`}</div></details>`;
     const gated = !preview && sum?.gate?.length && !fresh ? `<div class="mf-sandbox mf-gate" role="note"><b>Not ready to use yet.</b> ${sum.gate.map(esc).join(' ')} <a class="ws-link" href="#delivery?tab=data">Set up its data</a></div>` : '';
     const banner = gated || (preview ? `<div class="mf-sandbox" role="note"><b>Test mode.</b> Records here are samples, kept apart from your real records, and removed when you switch the module on. <a class="ws-link" href="#made?d=${esc(m.key)}">Approve or change it</a></div>` : '');
     // An empty list's "⋯" goes beside the tabs, or into the empty card, never alone on its own row (B89).
@@ -1452,8 +1452,8 @@
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search ${esc(low(e.plural))}</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         <div class="mf-scroll" data-k="${esc(pkey)}">${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
         : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => cellOf(f, r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}"${['number', 'money'].includes(shown[i].type) && Number(r.values?.[shown[i].key]) < 0 ? ' class="mf-neg"' : ''}>${esc(c)}${i ? '' : flagOf(r).replace('class="mf-state', 'class="mf-flag mf-state')}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta"> ${flagOf(r)}${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}</div>`
-        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${low(e.plural)} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
-      ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
+        : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${low(e.plural)} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to BaseLattice in the <a class="ws-link" href="#rodo">BaseLattice tab</a> and add it all at once.' : 'Have a list? Paste it to BaseLattice below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
+      ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">BaseLattice adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
   }
 
@@ -1462,7 +1462,7 @@
      and margin): margin and profit always; a cost too, unless it is a purchase, where it is the price. */
   function ownerOnly(f, e, among = e?.fields || []) {
     if (!isFigure(f)) return false;
-    if (f.private && !['purchase', 'in', 'vendor'].includes(e?.role)) return true; // Rodo marked it as the owner's own (B96)
+    if (f.private && !['purchase', 'in', 'vendor'].includes(e?.role)) return true; // BaseLattice marked it as the owner's own (B96)
     const label = String(f.label || '');
     if (/\b(margin|profit|mark-?up)\b/i.test(label)) return true;
     if (!/\bcosts?\b|\blanded\b|\b(buying|purchase) price\b/i.test(label) || /\b(delivery|shipping|freight|install\w*|service|labou?r)\b/i.test(label)) return false;
@@ -1514,7 +1514,7 @@
     A = api;
     if (!V) { if (!loading && !err) load(); return err ? `<p class="mf-err">${esc(err)}</p>` : '<p class="ws-muted">Opening…</p>'; }
     const p = query(), sum = modOf(p.get('m')), m = usable(sum) && !sum.linked ? sum.spec : null;
-    if (teammate() && !m) return `<div class="mf">${launcher(api) || '<p class="ws-muted">No modules yet. The owner asks Rodo to make them.</p>'}</div>`;
+    if (teammate() && !m) return `<div class="mf">${launcher(api) || '<p class="ws-muted">No modules yet. The owner asks BaseLattice to make them.</p>'}</div>`;
     // From the interview's "Build my modules": Rodo starts designing straight away, once.
     if (!m && p.get('design') === '1' && !V.modules.length && !designing() && !jobFailed() && !autoDesigned) {
       autoDesigned = true;
@@ -1583,7 +1583,7 @@
         // so a run that fails after it is not set up twice, and Delivery & data reads it again when next opened.
         if (startsEmpty(m)) { Object.assign(m, await A.call(`/api/ws/data/setup/${encodeURIComponent(k)}`, { mode: 'fresh' })); window.BLDelivery?.reset(); }
         V = await A.call(`/api/ws/made/m/${encodeURIComponent(k)}/run/now`, {});
-      }).then(() => { if (!err) { A.toast('Rodo is on it. New records appear here and in the module.'); watchRun(); } });
+      }).then(() => { if (!err) { A.toast('BaseLattice is on it. New records appear here and in the module.'); watchRun(); } });
     });
     if (V?.modules.some(m => m.run?.job) && !runPoll) watchRun();
     on('[data-mf-retire]', e => { confirmRetire = e.currentTarget.dataset.mfRetire; A.draw(); });

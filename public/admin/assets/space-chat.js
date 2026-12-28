@@ -57,7 +57,7 @@
   // Options (a.group) come in a set of up to three: one Choose each, picking one sets the others aside.
   // The fields and the PDF show on the first option only, so the set stays short.
   const actionCard = (c, a) => `<div class="rc-ask${a.status === 'pending' ? '' : ' decided'}${a.group ? ' rc-opt' : ''}" data-action="${c.esc(a.id)}">
-      <div class="rc-k">${a.status === 'pending' ? (a.group ? `Option ${a.option}` : 'Rodo asks to') : c.esc(STATUS[a.status] || a.status)}</div>
+      <div class="rc-k">${a.status === 'pending' ? (a.group ? `Option ${a.option}` : 'BaseLattice asks to') : c.esc(STATUS[a.status] || a.status)}</div>
       <b>${c.esc(a.title)}</b><p class="sub">${c.esc(a.summary)}</p>
       ${a.module && (a.option || 1) === 1 ? `<div class="rc-fields">${a.module.item.fields.map(f => `<span>${c.esc(f.label)}<small>${c.esc(KIND[f.type] || f.type)}${f.options?.length ? `: ${c.esc(f.options.join(', '))}` : ''}</small></span>`).join('')}${a.module.item.document ? `<span>${c.esc(a.module.item.document.name)}<small>PDF</small></span>` : ''}</div>` : ''}
       ${a.status === 'pending' ? `<div class="rc-ask-btns"><button class="rc-allow" type="button" data-allow="${c.esc(a.id)}">${a.group ? 'Choose this' : 'Allow'}</button>${a.group ? '' : `<button class="rc-deny" type="button" data-deny="${c.esc(a.id)}">Deny</button>`}</div>` : ''}
@@ -85,7 +85,7 @@
     const brief = S.brief ? `<div class="rc-cards">${S.brief.cards.map(x => card(c, x)).join('')}</div>` : '<p class="sub">Loading…</p>';
     const intro = c.home ? '' : rodoSays(c, `<p>${greeting()}, Meshal. Here is where things stand.</p>${brief}`);
     const list = (S.messages || []).map(m => message(c, m)).join('');
-    const thinking = S.sending ? rodoSays(c, '<p class="rc-dots" aria-label="Rodo is thinking"><i></i><i></i><i></i></p>') : '';
+    const thinking = S.sending ? rodoSays(c, '<p class="rc-dots" aria-label="BaseLattice is thinking"><i></i><i></i><i></i></p>') : '';
     const err = S.error ? `<p class="msg err">${c.esc(S.error)}</p>` : '';
     const chips = S.messages && !S.messages.length && !S.sending ? `<div class="rc-chips">${SUGGEST.map(t => `<button type="button" data-say="${c.esc(t)}">${c.esc(t)}</button>`).join('')}</div>` : '';
     return intro + list + thinking + err + chips;
@@ -242,7 +242,7 @@
     throw new Error('That picture is too large. Try a smaller screenshot.');
   }
   async function takePic(c, file) {
-    if (!file || !/^image\//.test(file.type)) { c.notice('Rodo can read pictures only: paste a screenshot or a photo.', 'error'); return; }
+    if (!file || !/^image\//.test(file.type)) { c.notice('BaseLattice can read pictures only: paste a screenshot or a photo.', 'error'); return; }
     try { const p = await shrink(file); setPic(c, { ...p, name: file.name && file.name !== 'image.png' ? file.name : `screenshot-${new Date().toTimeString().slice(0, 5).replace(':', '')}.jpg` }); }
     catch (e) { c.notice(e.message || 'That picture could not be read.', 'error'); }
   }
@@ -280,7 +280,7 @@
       box.value = before + said.trim(); S.draft = box.value; grow(box);
     };
     r.onerror = e => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') c.notice('Allow the microphone for this site to talk to Rodo.', 'error');
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') c.notice('Allow the microphone for this site to talk to BaseLattice.', 'error');
       else if (e.error !== 'no-speech' && e.error !== 'aborted') c.notice('Could not hear that. Try again, or type.', 'error');
     };
     r.onend = () => { if (rec === r) { rec = null; on(false); } };
@@ -288,22 +288,22 @@
   }
 
   (window.ADMIN_SPACES ||= []).push({
-    key: 'chat', label: 'Rodo', order: -10, repaintHome, title, status, openChat, newChat, suggestions: SUGGEST, say: (c, t) => send(c, t),
+    key: 'chat', label: 'Chat', order: -10, repaintHome, title, status, openChat, newChat, suggestions: SUGGEST, say: (c, t) => send(c, t),
     leave: () => { S.rodo?.destroy(); S.rodo = null; stopTalk(); },
     render: c => `<div class="rc${c.home ? ' rc-home' : ''}">
-      <div class="rc-top">${c.panel || c.home ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true">${c.home ? '<img class="rc-body-pic" src="/admin/assets/rodo-round.svg" alt="Rodo" width="640" height="800">' : '<img class="rc-av" src="/admin/assets/rodo-round-small.svg" alt="" width="192" height="192">'}</div>
-        <div class="rc-who"><b>Rodo</b><span id="rc-state">${state()}</span></div>
+      <div class="rc-top">${c.panel || c.home ? '' : `<button class="rc-menu" type="button" id="rc-menu" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>${c.menuDot() ? '<i class="menu-dot"></i>' : ''}</button>`}<div class="rc-char" id="rc-char" aria-hidden="true">${c.home ? '<img class="rc-body-pic" src="/admin/assets/rodo-round.svg" alt="BaseLattice" width="640" height="800">' : '<img class="rc-av" src="/admin/assets/rodo-round-small.svg" alt="" width="192" height="192">'}</div>
+        <div class="rc-who"><b>BaseLattice</b><span id="rc-state">${state()}</span></div>
         <div class="rc-acts"><button class="rc-ico" type="button" id="rc-past" aria-label="Past chats" title="Past chats"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
-        <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close Rodo" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
-      ${c.home ? `<div class="rc-head"><h1 id="rc-title">${c.esc(title())}</h1><p>Talking with Rodo · he asks before changing anything</p></div>` : ''}
+        <button class="rc-ico" type="button" id="rc-clear" aria-label="New chat" title="New chat"${S.messages?.length ? '' : ' hidden'}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3zM12 8.5v7M8.5 12h7"/></svg></button>${c.panel ? '<button class="rc-ico" type="button" id="rc-close" aria-label="Close BaseLattice" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : ''}</div></div>
+      ${c.home ? `<div class="rc-head"><h1 id="rc-title">${c.esc(title())}</h1><p>Talking with BaseLattice · it asks before changing anything</p></div>` : ''}
       <div class="rc-thread" id="rc-thread" aria-live="polite">${threadHtml(c)}</div>
-      <div class="rc-dock"><div class="rc-pic" id="rc-pic" hidden></div><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message Rodo</label>
-        <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask Rodo anything">${c.esc(S.draft)}</textarea>
+      <div class="rc-dock"><div class="rc-pic" id="rc-pic" hidden></div><form class="rc-compose" id="rc-form"><label class="sr" for="rc-input">Message BaseLattice</label>
+        <textarea id="rc-input" rows="1" maxlength="2000" placeholder="Ask BaseLattice anything">${c.esc(S.draft)}</textarea>
         <button class="rc-mic rc-attach" type="button" id="rc-attach" aria-label="Add a picture" title="Add a picture (or paste one with Ctrl+V)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button><input type="file" id="rc-file" accept="image/*" hidden>
         ${`<button class="rc-mic" type="button" id="rc-mic" aria-label="Talk" aria-pressed="false" title="Talk: your browser turns what you say into text"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`}
         <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </form>
-      <p class="rc-fine">Rodo can read everything here and can make mistakes. Check numbers that matter.</p></div>${c.home ? '<div class="rc-below" id="rc-below"></div>' : ''}</div>`,
+      <p class="rc-fine">BaseLattice can read everything here and can make mistakes. Check numbers that matter.</p></div>${c.home ? '<div class="rc-below" id="rc-below"></div>' : ''}</div>`,
     mount: c => {
       const box = c.$('rc-input');
       if (c.panel) c.$('rc-close').addEventListener('click', () => c.closePanel());

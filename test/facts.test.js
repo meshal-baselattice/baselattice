@@ -102,7 +102,7 @@ async function workspace() {
 const F = '/api/ws/facts';
 const { createRodoTools } = await import('../server/rodo-tools.js');
 
-test('interview notes arrive once as facts, and Rodo’s own readings wait to be checked', async () => {
+test('interview notes arrive once as facts, and BaseLattice’s own readings wait to be checked', async () => {
   const f = await confirmAndOpen();
   await store.updateSession(f.sessionId, { notes_json: JSON.stringify([
     { id: 'n1', group: 'figure', kind: 'estimate', text: 'About 20 orders a week.', turn: 2 },
@@ -116,7 +116,7 @@ test('interview notes arrive once as facts, and Rodo’s own readings wait to be
   assert.equal(facts.length, 4);
   const by = id => facts.find(x => x.id === `note-${id}`);
   assert.deepEqual([by('n1').kind, by('n1').state], ['estimate', 'owner_reported']);
-  assert.deepEqual([by('n2').kind, by('n2').state], ['assumption', 'candidate'], 'Rodo’s reading is not a fact the owner gave');
+  assert.deepEqual([by('n2').kind, by('n2').state], ['assumption', 'candidate'], 'BaseLattice’s reading is not a fact the owner gave');
   assert.equal(by('n3').kind, 'unknown');
   assert.equal(by('n4').source_kind, 'interview');
   assert.match(by('n1').source_ref, /answer 2/);
@@ -184,7 +184,7 @@ test('a correction keeps the old fact as replaced; undo brings it back. Later an
   assert.equal(yes.body.record.state, 'owner_reported');
 });
 
-test('facts are private to each business, and Rodo’s lookup keeps their status', async () => {
+test('facts are private to each business, and BaseLattice’s lookup keeps their status', async () => {
   const f = await workspace();
   const fact = (await f.pilot(F, { text: 'Funding release of 120,000 is not confirmed.', kind: 'unknown' })).body.record;
   const other = await workspace();

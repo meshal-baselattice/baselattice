@@ -50,7 +50,7 @@ const ASK_SCHEMA = { type: 'object', properties: {
 const liveModules = records => records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE').map(r => r.spec);
 export const describeData = specs => specs.map(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.map(f => `${f.key} [${f.type}${f.options?.length ? `: ${f.options.join('/')}` : ''}${f.ref ? ` → ${f.ref}` : ''}${f.type === 'lines' && f.columns?.length ? `; rows: ${f.columns.map(c => `${f.key}.${c.key} [${c.type}]`).join(', ')}` : ''}] "${f.label}"`).join(', ')}${e.due ? `; overdue when ${e.due.field} is past${e.due.done ? ` and ${e.due.done} is no` : ''}${e.due.done_when ? ` and ${e.due.done_when.field} is not ${e.due.done_when.values.join('/')}` : ''}` : ''}`).join('\n')).join('\n') || '(no modules are switched on yet)';
 
-const SYSTEM = specs => `You are Rodo, helping a small-business owner get a report from their own records. You may only use the data below. Before building, make sure you know: what the report is for, what to count or add up, any filters, the period, and the format (table or bar chart). Ask ONE short question at a time (status "ask") only about what is unclear; never ask more than three questions in all. When clear, set status "ready" and write the report definition:
+const SYSTEM = specs => `You are BaseLattice, helping a small-business owner get a report from their own records. You may only use the data below. Before building, make sure you know: what the report is for, what to count or add up, any filters, the period, and the format (table or bar chart). Ask ONE short question at a time (status "ask") only about what is unclear; never ask more than three questions in all. When clear, set status "ready" and write the report definition:
 - source: module_key.entity_key from the list. rows: a lines field of it to count and add up its rows (sales by product from the items of every invoice), else "". measures: count (field ""), or sum / avg / min / max of a money or number field (a row column is lines_key.column_key). group_by: a field key to break it down by (choice, yes/no, link, date = by month, or text), or "". date_field: the date field the period applies to, or "". range: one of ${RANGES.join(', ')} (weeks run Monday to Sunday); with custom give from and to (YYYY-MM-DD), else leave them "". filters: field, op (${FILTER_OPS.join(', ')}) and value (a choice option, yes or no, the name of a linked record, a number, a date YYYY-MM-DD or a number of days). overdue_only: true to keep only overdue records (only for lists that have an overdue rule).
 - If the records needed are not kept anywhere below, status "needs_data" and say in "missing" what data would be needed. If it needs something reports cannot do (forecasts, data from another system), status "needs_development" and say what in "missing". A report can be sent by itself every day, week or month: the owner sets that on the report once it is made. Never invent figures and never promise a date.
 "reply": one or two plain sentences to the owner. For any status other than ready, fill report with empty values (name "", source "", rows "", measures [], range "all", chart "table"...).
@@ -248,7 +248,7 @@ export function runReport(spec, records, specs, at = new Date(), { tz = null, cu
   if (!base) return { error: 'The list behind this report is not switched on.' };
   spec = followProfit(followReport(spec, base), base); // L18: "not paid" follows the balance once the list has one
   const gone = goneField(spec, specs);
-  if (gone) return { error: `This report needs ${keyWords(gone.key)}, which ${gone.module} no longer has. Remove it, or ask Rodo to change it.` };
+  if (gone) return { error: `This report needs ${keyWords(gone.key)}, which ${gone.module} no longer has. Remove it, or ask BaseLattice to change it.` };
   const entity = linkCurrency(base);
   const lines = spec.rows ? entity.fields.find(f => f.type === 'lines' && f.key === spec.rows) : null;
   const fieldOf = k => fieldIn(entity, lines, k);
@@ -465,7 +465,7 @@ export function reportReview(spec, send, specs) {
 /* Saving a report card when the owner taps Add: checked again against the lists as they are now. */
 export function reportFromSuggestion(records, suggestion, { tz = null, at = new Date() } = {}) {
   let spec;
-  try { spec = strictSpec(suggestion?.fields?.spec || {}, liveModules(records)); } catch (e) { fail(409, `${e.message} Ask Rodo for the report again.`); }
+  try { spec = strictSpec(suggestion?.fields?.spec || {}, liveModules(records)); } catch (e) { fail(409, `${e.message} Ask BaseLattice for the report again.`); }
   if (records.filter(r => r.type === 'report' && !r.deleting && !r.removed).length >= MAX_REPORTS) fail(409, `You have ${MAX_REPORTS} reports, the most a workspace keeps. Remove one first.`);
   let send = cleanSend(suggestion.fields.send, tz);
   if (send && records.filter(r => r.type === 'report' && !r.deleting && !r.removed && r.send).length >= MAX_SENT) send = null;
@@ -537,12 +537,12 @@ export function installReportRoutes({ app, wrap, needPilot, limited }) {
     let out;
     try {
       out = await assistantCall({ pilotId: req.pilot.id, purpose: 'interview', system: SYSTEM(specs), schema: ASK_SCHEMA,
-        messages: [{ role: 'user', content: `${msgs.map(m => `${m.role === 'me' ? 'Owner' : 'Rodo'}: ${m.text}`).join('\n')}${last ? '\n\nThis is the last answer: decide now (ready, needs_data or needs_development).' : ''}` }],
+        messages: [{ role: 'user', content: `${msgs.map(m => `${m.role === 'me' ? 'Owner' : 'BaseLattice'}: ${m.text}`).join('\n')}${last ? '\n\nThis is the last answer: decide now (ready, needs_data or needs_development).' : ''}` }],
         mock: () => mockAsk(mine, specs) });
     } catch (err) {
-      if (err instanceof LimitError) fail(503, usedUp(err) || 'Rodo has reached today’s limit. Please try again tomorrow.');
+      if (err instanceof LimitError) fail(503, usedUp(err) || 'BaseLattice has reached today’s limit. Please try again tomorrow.');
       console.error('report ask AI error', err?.message);
-      fail(502, 'Rodo could not reply just now. Please try again.');
+      fail(502, 'BaseLattice could not reply just now. Please try again.');
     }
     const status = last && out?.status === 'ask' ? 'needs_development' : out?.status;
     if (status === 'ask') return res.json({ done: false, reply: clip(out.reply, 400) || 'Tell me a little more?' });

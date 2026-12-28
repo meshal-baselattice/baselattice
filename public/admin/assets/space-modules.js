@@ -119,7 +119,7 @@
     render: c => `<div class="md-head"><div><h1 class="adm-h1">${c.esc(m.name)}</h1>${m.purpose ? `<p class="sub">${c.esc(m.purpose)}</p>` : ''}</div><button class="btn" type="button" data-md-add>${c.esc(m.item.add)}</button></div>
       <div class="field md-search"><label class="sr" for="md-q">Search</label><input id="md-q" type="search" placeholder="Search ${c.esc(m.item.plural.toLowerCase())}" value="${c.esc(st(m.key).q)}"></div>
       <div id="md-body">${listHtml(c, m)}</div>
-      <p class="md-foot sub">Made with Rodo. <button class="linkbtn" type="button" id="md-hide">Hide this module</button> (its records are kept).</p>`,
+      <p class="md-foot sub">Made with BaseLattice. <button class="linkbtn" type="button" id="md-hide">Hide this module</button> (its records are kept).</p>`,
     mount: c => {
       c.$('md-q').addEventListener('input', e => { st(m.key).q = e.target.value; paint(c, m); });
       c.$('md-hide').addEventListener('click', e => {

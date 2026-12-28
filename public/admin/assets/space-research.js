@@ -49,8 +49,8 @@
     await Promise.all([meta(c), challenges(c)]);
     const from = S.challenges.find(x => x.id === challengeId);
     c.openDialog(`<div class="adm-dialog-head"><h2 id="dialog-title">New research point</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
-      <p class="sub">Something to learn before Rodo can do more: from a challenge, or a business problem or technical limit you spotted.</p>
-      ${formHtml(c, from ? { challenge_ids: [from.id], category: from.category, title: from.missing ? from.missing.slice(0, 160) : '', description: from.suggestion_unknown ? `Rodo could not name what is missing for: ${from.request}` : from.suggestion } : {})}`, trigger);
+      <p class="sub">Something to learn before BaseLattice can do more: from a challenge, or a business problem or technical limit you spotted.</p>
+      ${formHtml(c, from ? { challenge_ids: [from.id], category: from.category, title: from.missing ? from.missing.slice(0, 160) : '', description: from.suggestion_unknown ? `BaseLattice could not name what is missing for: ${from.request}` : from.suggestion } : {})}`, trigger);
     document.getElementById('rpf').addEventListener('submit', e => {
       e.preventDefault();
       c.action('rp-new', e.target, async () => { const r = await c.api('/api/admin/research', formValues(false)); await load(c); await openPoint(c, r.point.id); }, 'Research point added.', 'Saving…');
@@ -98,7 +98,7 @@
   (window.ADMIN_SPACES ||= []).push({
     key: 'research', label: 'Research', order: 26,
     render(c) {
-      const head = `<h1 class="adm-h1">Research</h1><p class="sub">What needs to be learned before Rodo can do more: from challenges Rodo could not solve, or problems you spotted. Each point ends with what was learned, the strategy and the system change it produced.</p>`;
+      const head = `<h1 class="adm-h1">Research</h1><p class="sub">What needs to be learned before BaseLattice can do more: from challenges BaseLattice could not solve, or problems you spotted. Each point ends with what was learned, the strategy and the system change it produced.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load research: ${c.esc(S.error)} <button class="linkbtn" type="button" data-rp-retry>Try again</button></p>`;
       if (!S.data) return `${head}<p class="sub">Loading…</p>`;
       const n = S.data.counts, list = shown();

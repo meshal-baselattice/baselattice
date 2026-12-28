@@ -47,7 +47,7 @@
       <form class="hp-sheet" role="dialog" aria-modal="true" aria-labelledby="hp-title" novalidate>
         <button type="button" class="hp-x" data-hp-close aria-label="Close">${ICON.close}</button>
         <h2 id="hp-title">${mine ? `Ask ${esc(owner())}` : 'Tell the team'}</h2>
-        <p class="hp-lede">${mine ? `${esc(Owner())} sees it in their chat with Rodo.` : 'A person replies within one working day.'}</p>
+        <p class="hp-lede">${mine ? `${esc(Owner())} sees it in their chat with BaseLattice.` : 'A person replies within one working day.'}</p>
         <input type="hidden" name="about" value="${esc(about)}">
         <label class="vh" for="hp-text">What do you need?</label>
         <textarea id="hp-text" rows="4" maxlength="800" placeholder="What isn’t right?">${esc(opts.text || '')}</textarea>
@@ -64,7 +64,7 @@
         const res = await call('/api/ws/help', { about: form.about.value, text: form.querySelector('#hp-text').value, module: mod, page, error: opts.error || '', ref: opts.ref || '' });
         st.data = { ...st.data, ...res };
         form.innerHTML = `<div class="hp-done"><span class="hp-tick">${ICON.check}</span><h2 id="hp-title">${res.sent === 'owner' ? `${esc(Owner())} has it` : 'The team has it'}</h2>
-          <p>${res.sent === 'owner' ? `You’ll hear back here. If ${esc(owner())} can’t sort it within a day, the BaseLattice team takes over.` : `Someone looks at it within one working day. Rodo tells you in the chat when it’s fixed.`}</p>
+          <p>${res.sent === 'owner' ? `You’ll hear back here. If ${esc(owner())} can’t sort it within a day, the BaseLattice team takes over.` : `Someone looks at it within one working day. BaseLattice tells you in the chat when it’s fixed.`}</p>
           ${res.request?.ref ? `<p class="hp-ref">Reference ${esc(res.request.ref)}</p>` : ''}<button type="button" class="hp-send" data-hp-close>Done</button></div>`;
         window.BLAssistant?.refresh?.();
       } catch (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; btn.textContent = mine ? `Send to ${owner()}` : 'Send to the team'; }
@@ -85,7 +85,7 @@
     const e = st.lastError;
     if (!e || Date.now() - e.at > 4000 || e.message !== String(message)) return '';
     const mine = staff();
-    return `<span class="hp-toast-acts">${mine ? '' : '<button type="button" data-hp-rodo>Ask Rodo</button>'}<button type="button" data-hp-err>${mine ? `Ask ${esc(owner())}` : 'Tell the team'}</button><small>Ref ${esc(e.ref)}</small></span>`;
+    return `<span class="hp-toast-acts">${mine ? '' : '<button type="button" data-hp-rodo>Ask BaseLattice</button>'}<button type="button" data-hp-err>${mine ? `Ask ${esc(owner())}` : 'Tell the team'}</button><small>Ref ${esc(e.ref)}</small></span>`;
   }
 
   /* ---------- Messages from Rodo ---------- */
@@ -134,8 +134,8 @@
       const r = await call(`/api/ws/help/verdict/${encodeURIComponent(key)}`, { good: good === 'yes' });
       st.data.verdicts = { ...(st.data.verdicts || {}), [key]: { good: r.good, no: r.no } };
       try { localStorage.setItem('hp-v-day', new Date().toDateString()); } catch { /* fine */ } // Attention asks about one module a day
-      if (r.good) { el.innerHTML = `<p>${ICON.check} Thank you. Rodo keeps it as it is.</p>`; setTimeout(() => { el.remove(); window.BLAssistant?.repaint?.(); }, 2500); return; }
-      if (r.toTeam) { el.innerHTML = `<p>Sorry it still isn’t right. It’s being set up (${esc(r.request?.ref || '')}), and Rodo tells you in the chat when it’s fixed.</p>`; window.BLAssistant?.refresh?.(); return; }
+      if (r.good) { el.innerHTML = `<p>${ICON.check} Thank you. BaseLattice keeps it as it is.</p>`; setTimeout(() => { el.remove(); window.BLAssistant?.repaint?.(); }, 2500); return; }
+      if (r.toTeam) { el.innerHTML = `<p>Sorry it still isn’t right. It’s being set up (${esc(r.request?.ref || '')}), and BaseLattice tells you in the chat when it’s fixed.</p>`; window.BLAssistant?.refresh?.(); return; }
       el.remove();
       (window.BLAssistant?.compose || window.BLAssistant?.bar)?.(`${name} isn’t what I need yet: `);
     } catch (e) { el.innerHTML = `<p>${esc(e.message)}</p>`; }

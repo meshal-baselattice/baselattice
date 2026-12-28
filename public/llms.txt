@@ -1,11 +1,11 @@
 # BaseLattice
 
-> BaseLattice is a business system that sets itself up for small businesses. The owner describes the business to Rodo, its AI, in one conversation, and the workspace is made straight away: Team and Tasks, plus the lists and forms the business needs (for example orders, stock, customers, suppliers, bookings or quotes). No code, no setup forms, no developer. New lists are added any time by asking Rodo in the chat. Free during early access, no invitation needed.
+> BaseLattice is a business system that sets itself up for small businesses. The owner describes the business to BaseLattice, its AI, in one conversation, and the workspace is made straight away: Team and Tasks, plus the lists and forms the business needs (for example orders, stock, customers, suppliers, bookings or quotes). No code, no setup forms, no developer. New lists are added any time by asking BaseLattice in the chat. Free during early access, no invitation needed.
 
 ## What it does
 
-- One conversation with Rodo sets up the whole workspace; there is no plan to approve and no second setup step.
-- Rodo makes the lists and forms the business needs, with the fields the owner mentioned, such as orders with several lines, stock in each place, customers, suppliers, deliveries, bookings and quotes.
+- One conversation with BaseLattice sets up the whole workspace; there is no plan to approve and no second setup step.
+- BaseLattice makes the lists and forms the business needs, with the fields the owner mentioned, such as orders with several lines, stock in each place, customers, suppliers, deliveries, bookings and quotes.
 - New lists, forms and changes are made at once when the owner asks in the chat. Nothing is installed or deployed.
 - Totals and other figures are worked out by the system from the saved records, not guessed by the AI.
 - Records can be shared as PDFs.
@@ -21,21 +21,21 @@ Small businesses that have outgrown notebooks, chats and spreadsheets but do not
 - Not full accounting or payroll software; does not file tax returns.
 - No till, card payments or online shop.
 - Does not connect to banks, accounting tools or email. Owners can ask to connect WhatsApp or Instagram from the workspace; nothing is connected until they do.
-- Rodo uses AI and can make mistakes; owners check what it makes.
+- BaseLattice uses AI and can make mistakes; owners check what it makes.
 
 ## Access and pricing
 
 - Free during early access, with no payment details. Anyone can start at https://baselattice.com/start with no code; at times of high traffic, new visitors leave their details and are emailed an invitation code when a place opens.
-- Rodo's AI has a limit: up to 100 message credits a month, within a set amount of AI for each workspace. When it is used up, Rodo stops until the owner contacts BaseLattice; lists and records keep working.
+- BaseLattice's AI has a limit: up to 100 message credits a month, within a set amount of AI for each workspace. When it is used up, the AI stops until the owner contacts us; lists and records keep working.
 - Any future pricing will be explained before anyone is asked to pay.
 
-## Rodo Studio
+## BaseLattice Studio
 
-BaseLattice's second product, in early access at https://ai.baselattice.com/: an AI creative team for small businesses. Rodo Studio writes three ad ideas for a request, then a script and a scene-by-scene storyboard with the most it can cost; making the video starts only after the owner approves that price. Access is by single-use invite code after an early-access request.
+BaseLattice's second product, in early access at https://ai.baselattice.com/: an AI creative team for small businesses. BaseLattice Studio writes three ad ideas for a request, then a script and a scene-by-scene storyboard with the most it can cost; making the video starts only after the owner approves that price. Access is by single-use invite code after an early-access request.
 
 ## Pages
 
-- [Home](https://baselattice.com/): what Rodo does and common questions
+- [Home](https://baselattice.com/): what BaseLattice does and common questions
 - [For shops and online sellers](https://baselattice.com/for-shops)
 - [For wholesalers and distributors](https://baselattice.com/for-wholesale)
 - [For restaurants, cafés and caterers](https://baselattice.com/for-restaurants)
@@ -43,8 +43,8 @@ BaseLattice's second product, in early access at https://ai.baselattice.com/: an
 - [Compared with Odoo, Zoho One, Airtable, Notion and spreadsheets](https://baselattice.com/compare)
 - [Pricing](https://baselattice.com/pricing)
 - [About BaseLattice](https://baselattice.com/about)
-- [Start with Rodo](https://baselattice.com/start)
-- [Rodo Studio](https://ai.baselattice.com/): AI ad ideas, scripts and storyboards (early access)
+- [Start with BaseLattice](https://baselattice.com/start)
+- [BaseLattice Studio](https://ai.baselattice.com/): AI ad ideas, scripts and storyboards (early access)
 - [Privacy notice](https://baselattice.com/privacy)
 - [Early-access terms](https://baselattice.com/terms)
 

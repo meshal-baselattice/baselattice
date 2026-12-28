@@ -38,7 +38,7 @@ async function learner(a, email, name, ip) {
 const kv = store.studentsKV;
 const dayBefore = d => new Date(Date.parse(`${d}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
 
-test('Today at work: the time zone, the daily chat with Rodo, done for today, and the team\'s view', async () => {
+test('Today at work: the time zone, the daily chat with BaseLattice, done for today, and the team\'s view', async () => {
   const a = client(MAC, '198.51.100.230');
   await adminLogin(a);
   const { s, id } = await learner(a, 'rafi@example.com', 'Rafi K', '198.51.100.231');
@@ -169,7 +169,7 @@ test('Today at work: the tasks stay in the plan across the days; earlier days ar
   assert.equal(R.workday.answers, 1);
 });
 
-test('Today at work: the team makes a plan, and Rodo goes through it with the learner first, step by step', async () => {
+test('Today at work: the team makes a plan, and BaseLattice goes through it with the learner first, step by step', async () => {
   const a = client(MAC, '198.51.100.236');
   await adminLogin(a);
   const { s, id } = await learner(a, 'rami@example.com', 'Rami Q', '198.51.100.237');
@@ -177,7 +177,7 @@ test('Today at work: the team makes a plan, and Rodo goes through it with the le
   const url = `/api/admin/students/${id}/plan`;
   const body = {
     people: [{ name: 'Omar', role: 'team lead: sets the priorities' }, { name: 'Sara', role: 'team manager' }, { name: '', role: 'nobody' }],
-    about: 'Updates the ads reports and writes ad copy.', notes: 'A private note for Rodo only.',
+    about: 'Updates the ads reports and writes ad copy.', notes: 'A private note for BaseLattice only.',
     tasks: [
       { place: 'now', title: 'Update the ads report sheet', from: 'Omar', kind: 'report', due: 'every day', status: 'doing' },
       { place: 'next_week', title: 'Ask Omar for 15 minutes', from: '', kind: 'meeting', due: 'Sunday', status: 'new' },
@@ -189,7 +189,7 @@ test('Today at work: the team makes a plan, and Rodo goes through it with the le
   assert.equal((await a(url, { ...body, tasks: [], review: true })).status, 400);
   let A = (await a(url, body)).body.plan;
   assert.deepEqual(A.tasks.map(t => [t.n, t.place, t.title, t.by]), [[1, 'now', 'Update the ads report sheet', 'team'], [2, 'next_week', 'Ask Omar for 15 minutes', 'team'], [3, 'asked', 'Weekly cross-sell update', 'team']]);
-  assert.deepEqual([A.review, !!A.made_at, A.people.length, A.notes], [null, true, 2, 'A private note for Rodo only.']);
+  assert.deepEqual([A.review, !!A.made_at, A.people.length, A.notes], [null, true, 2, 'A private note for BaseLattice only.']);
   // Saved without the review, Rodo coaches from the plan but does not go through it.
   let W = (await s('/api/student/workday')).body;
   assert.deepEqual([W.plan.made, W.plan.review], [true, null]);
@@ -209,9 +209,9 @@ test('Today at work: the team makes a plan, and Rodo goes through it with the le
   assert.deepEqual(W.plan.places.map(p => [p.place, p.label]), [['now', 'Your tasks now'], ['next_week', 'Next week'], ['asked', 'Questions from Sara']]);
   // What Rodo is told: the coach, the people by name, the team's notes, the plan by number and the review steps.
   const sys = await wd.workdayPromptFor(await st.getStudent(id));
-  assert.match(sys, /You are Rodo, Rami’s personal workplace coach and learning partner/);
+  assert.match(sys, /You are BaseLattice, Rami’s personal workplace coach and learning partner/);
   assert.match(sys, /- Omar: team lead: sets the priorities\n- Sara: team manager/);
-  assert.match(sys, /A private note for Rodo only\.\nNever quote these notes/);
+  assert.match(sys, /A private note for BaseLattice only\.\nNever quote these notes/);
   assert.match(sys, /"Hi Omar, I want to improve the quality and consistency of my work/);
   assert.match(sys, /"Hi Sara, I’m working on improving my work and making my updates clearer\./);
   assert.match(sys, /1\. Update the ads report sheet \| from: Omar \| report \| due: every day \| doing/);
@@ -232,9 +232,9 @@ test('Today at work: the team makes a plan, and Rodo goes through it with the le
   assert.match(R.workday.messages.at(-1).content, /What is the most urgent task you currently owe Omar or Sara, and when is it due\?$/);
   assert.equal(R.plan.review, 'done');
   R = await say('The cross-sell update, on Thursday.');
-  assert.doesNotMatch(R.workday.messages.at(-1).content, /plan/, 'then Rodo coaches');
+  assert.doesNotMatch(R.workday.messages.at(-1).content, /plan/, 'then BaseLattice coaches');
   A = (await a(`/api/admin/students/${id}`)).body.workdays.plan;
-  assert.deepEqual([A.review, !!A.reviewed_at, A.review_date, A.notes], ['done', true, R.workday.date, 'A private note for Rodo only.']);
+  assert.deepEqual([A.review, !!A.reviewed_at, A.review_date, A.notes], ['done', true, R.workday.date, 'A private note for BaseLattice only.']);
   assert.doesNotMatch(await wd.workdayPromptFor(await st.getStudent(id)), /THE PLAN REVIEW/);
 
   // Asked again while today's chat is going on: the page adds the opener to it (never while the team views it).
@@ -249,7 +249,7 @@ test('Today at work: the team makes a plan, and Rodo goes through it with the le
   assert.equal(W.workday.status, 'open');
 });
 
-test('Today at work: Rodo changes the plan by task number; weeks where the learner lives', () => {
+test('Today at work: BaseLattice changes the plan by task number; weeks where the learner lives', () => {
   assert.deepEqual(wd.weeksOf('2026-12-25', 'Asia/Qatar'), { thisWeek: '2026-12-20', nextWeek: '2026-12-27' }, 'Friday: the weekend ends the week');
   assert.deepEqual(wd.weeksOf('2026-12-27', 'Asia/Qatar'), { thisWeek: '2026-12-27', nextWeek: '2027-01-03' });
   assert.deepEqual(wd.weeksOf('2026-12-27', 'Asia/Kolkata'), { thisWeek: '2026-12-21', nextWeek: '2026-12-28' }, 'Sunday off in India');
@@ -269,7 +269,7 @@ test('Today at work: Rodo changes the plan by task number; weeks where the learn
     [1, 'now', '', 'Update the ads report sheet', 'Omar', 'every day', 'stuck', 'yes'],
     [2, 'week', '2027-01-03', 'ask omar for 15 minutes', '', 'Monday', 'new', 'no'],
     [3, 'asked', '', 'Outdoor campaign report', 'Sara', 'Tuesday', 'new', ''],
-  ], 'kept what Rodo left empty; the same title changes that task; a dropped new task is not added');
+  ], 'kept what BaseLattice left empty; the same title changes that task; a dropped new task is not added');
   assert.deepEqual([A.seq, A.touched], [3, [1, 3, 2]]);
   // Drop by number; this week and next week by the learner's date.
   const B = coach.applyChanges({ ...plan, tasks: A.tasks, seq: A.seq }, [{ n: 3, place: 'asked', title: '', from: '', kind: 'report', due: '', status: 'dropped', help: '' }, { n: 2, place: 'this_week', title: '', from: '', kind: 'meeting', due: '', status: 'doing', help: '' }], W);
@@ -308,14 +308,14 @@ test('Today at work: working days, the 30 days and the evening reminder', async 
   assert.equal(await run('2030-06-02T17:05:00Z'), 0, 'once a day');
   const m = mails[0];
   assert.deepEqual([m.to, m.title, m.eyebrow, m.link], ['sana@example.com', 'How was work today?', 'Free course', 'https://students.example.com#workday']);
-  assert.match(m.body, /^Day 4 of 30\. Tell Rodo the tasks you got today/);
+  assert.match(m.body, /^Day 4 of 30\. Tell BaseLattice the tasks you got today/);
   assert.match(m.body, /Turn it off on the Today at work page\./);
   assert.equal((await st.getStudent(id)).workday_reminded, '2030-06-02');
   // Friday is the weekend; after 23:00 is too late; a day already told to Rodo needs none.
   assert.equal(await run('2030-06-07T16:05:00Z'), 0, 'Friday');
   assert.equal(await run('2030-06-09T20:05:00Z'), 0, '23:05 is too late');
   await kv.put({ pk: `ST#${id}`, sk: 'ATWORK#2030-06-09', date: '2030-06-09', day: 11, status: 'open', rev: 1, tasks: [], messages: [{ role: 'assistant', content: 'Hi', at: '2030-06-09T08:00:00Z' }, { role: 'user', content: 'My tasks today…', at: '2030-06-09T08:01:00Z' }] });
-  assert.equal(await run('2030-06-09T16:05:00Z'), 0, 'they already told Rodo');
+  assert.equal(await run('2030-06-09T16:05:00Z'), 0, 'they already told BaseLattice');
   // Their own time, off, after the 30 days, and without a portal address.
   await st.updateStudent(id, { remind_at: '21:00' });
   assert.equal(await run('2030-06-16T16:05:00Z'), 0, 'before their 21:00');
@@ -328,7 +328,7 @@ test('Today at work: working days, the 30 days and the evening reminder', async 
   // While the team's plan waits for them, the email says so.
   await a(`/api/admin/students/${id}/plan`, { tasks: [{ place: 'now', title: 'Update the ads report sheet' }], review: true });
   assert.equal(await run('2030-06-24T18:01:00Z'), 1);
-  assert.equal(mails.at(-1).title, 'Rodo has a plan for you');
+  assert.equal(mails.at(-1).title, 'BaseLattice has a plan for you');
   assert.match(mails.at(-1).body, /^We looked at your situation at work and made a plan for your next weeks\./);
   // The first chat comes first; interns get none.
   await st.updateStudent(id, { interview_first: true }, ['interview_done_at']);

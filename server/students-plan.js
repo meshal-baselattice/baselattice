@@ -22,9 +22,9 @@ export const DAY = {
   breakEvery: 90, breakMinutes: 5,
   steps: [
     { key: 'clock_in', label: 'Clock in', detail: 'When you start work.' },
-    { key: 'standup', label: 'Standup with Rodo', detail: 'What you did yesterday, what you will do today, anything blocking you.' },
+    { key: 'standup', label: 'Standup with BaseLattice', detail: 'What you did yesterday, what you will do today, anything blocking you.' },
     { key: 'lunch', label: 'Lunch (1 hour, from 13:00)', detail: 'Clock out for lunch and back in when you return. Step away from the screen: eat, walk, rest your eyes.' },
-    { key: 'eod', label: 'End-of-day note to Rodo', detail: 'What you did and what you learned today. Due by 16:30.' },
+    { key: 'eod', label: 'End-of-day note to BaseLattice', detail: 'What you did and what you learned today. Due by 16:30.' },
     { key: 'clock_out', label: 'Clock out', detail: 'When you finish.' },
   ],
 };
@@ -50,7 +50,7 @@ export const termsFor = (hourly = 'the hourly rate in your letter') => [
   'Either of us can end the internship at any time by email. You are paid for the hours you clocked up to that day.',
   'What you make during the internship (bug reports, notes, content, code, ideas and suggestions) belongs to BaseLattice and may be used freely.',
   'Keep anything you see that is not public (the product before release, test businesses, our plans) to yourself, during and after the internship.',
-  'We keep your name, email, dates, attendance, chats with Rodo and your work, only to run the programme, pay you and write your certificate. Ask us and we delete them once any payment is settled.',
+  'We keep your name, email, dates, attendance, chats with BaseLattice and your work, only to run the programme, pay you and write your certificate. Ask us and we delete them once any payment is settled.',
   `If something is not right, email ${ISSUER.contact} first. We reply within 7 days and will work it out with you.`,
   'Your certificate states only the dates and hours you actually clocked.',
 ];
@@ -83,7 +83,7 @@ export const TRACKS = {
     /* Titles match open internship listings (Dec 2026), so the certificate reads as a standard role. */
     role: 'Software QA Intern', day_rate_inr: 1500,
     skills: ['Manual testing of a web product and an AI assistant, end to end', 'Writing clear, repeatable bug reports', 'Checking AI answers for accuracy, gaps and made-up facts', 'Cross-browser and edge-case testing', 'Working in daily standups with an AI teammate'],
-    purpose: 'Check all of BaseLattice the way a real business owner would use it: the website, the sign-up and interview with Rodo, the plan Rodo writes, the workspace and this portal. Find what breaks, confuses or gives a wrong answer, and report each bug clearly enough that a developer can repeat it.',
+    purpose: 'Check all of BaseLattice the way a real business owner would use it: the website, the sign-up and interview with BaseLattice, the plan BaseLattice writes, the workspace and this portal. Find what breaks, confuses or gives a wrong answer, and report each bug clearly enough that a developer can repeat it.',
     outcome: 'By day 4: your own test business onboarded with its modules switched on, at least 15 clear bug reports, your top 5 ranked, and two business briefs checked module by module (made, partly made or missing). By Friday: every bug re-tested and your test report with your top 10.',
     log: {
       kind: 'bug', label: 'Bugs', one: 'bug', add: 'Report a bug',
@@ -129,7 +129,7 @@ export const TRACKS = {
     key: 'tech', label: 'Tech', name: 'Software engineering',
     role: 'Software Engineer Intern', day_rate_inr: 2000,
     skills: ['Reading and changing a Node.js codebase', 'How an AI assistant is built into a real product', 'Fixing a reported bug and proving it with an automated test', 'Git branches and a safe path from laptop to test to live', 'Working in daily standups with an AI teammate'],
-    purpose: 'Learn how BaseLattice is built (the apps, the data, how Rodo uses AI, how a change goes from a laptop to test to live), then fix real bugs the QA intern reports. Every change comes with a passing test and a short note.',
+    purpose: 'Learn how BaseLattice is built (the apps, the data, how BaseLattice uses AI, how a change goes from a laptop to test to live), then fix real bugs the QA intern reports. Every change comes with a passing test and a short note.',
     outcome: 'By Friday: the app running on your computer, setup notes that fill the gaps you hit, one request traced through the code, one QA bug fixed with a test, and one new test added.',
     log: {
       kind: 'note', label: 'Tech notes', one: 'note', add: 'Add a note',
@@ -161,7 +161,7 @@ export const TRACKS = {
   hood: {
     key: 'hood', label: 'Under the hood', name: 'Under the hood · how BaseLattice works inside', course: true, watch: true,
     role: 'Private course', day_rate_inr: 0, skills: [],
-    purpose: 'How BaseLattice works inside, in videos: the whole system, one request, the database and how Rodo uses Claude. Watch at your own pace, in any order.',
+    purpose: 'How BaseLattice works inside, in videos: the whole system, one request, the database and how BaseLattice uses Claude. Watch at your own pace, in any order.',
     outcome: 'Watch the videos. There are no tests.',
     notes: [
       'This course is only for watching. There are no tests, tasks or certificate.',
@@ -186,16 +186,16 @@ export const COURSE = {
   pass: 8, total: 10, mcqMark: 1, writtenMarks: 5, triesPerDay: 3, minWords: 20,
   work: { pass: 8, total: 10, markEach: 2, triesPerDay: 3 },
   // First in the notes for a learner who starts with the chat with Rodo (students-interview.js).
-  chatNote: 'First, a short chat with Rodo about your work: what goes well and what feels hard, so the course can focus on what you need. Meshal and the team read it. Then video 1 opens.',
+  chatNote: 'First, a short chat with BaseLattice about your work: what goes well and what feels hard, so the course can focus on what you need. Meshal and the team read it. Then video 1 opens.',
   notes: [
     'This is a free course. It costs you nothing, and it is not an internship or a job, so there is no stipend.',
     'Watch the videos in order, as often as you like. After each one, take a short test: 5 questions and one written answer. 8 out of 10 passes and opens the next video.',
     'Videos 2A, 2B and 2C are about cross-selling, with real work examples. 2A opens when you have watched video 2, and the next opens when you pass the test before it. Video 3 opens when you have passed the tests of video 2 and of 2A, 2B and 2C.',
-    'Rodo, the AI teammate at BaseLattice, marks your written answer. Not passed yet? Watch the video again or let Rodo explain in Malayalam, then try again. You can take each test 3 times a day.',
+    'BaseLattice, our AI teammate, marks your written answer. Not passed yet? Watch the video again or let BaseLattice explain in Malayalam, then try again. You can take each test 3 times a day.',
     'Pass every test and you get a course certificate with a number anyone can check.',
-    'There are also 5 assignments: real work for your job, such as the weekly report. Each opens after its video’s test. Rodo marks them out of 10 too, and 8 marks it done. They are practice: the certificate needs the tests only.',
+    'There are also 5 assignments: real work for your job, such as the weekly report. Each opens after its video’s test. BaseLattice marks them out of 10 too, and 8 marks it done. They are practice: the certificate needs the tests only.',
     `${ISSUER.status} The certificate is given by ${ISSUER.name}, its founder, personally.`,
-    `We keep your name, email, the videos you watched, your chat with Rodo, your test answers and your assignments, only to run the course and write your certificate. Ask us at ${ISSUER.contact} and we delete them.`,
+    `We keep your name, email, the videos you watched, your chat with BaseLattice, your test answers and your assignments, only to run the course and write your certificate. Ask us at ${ISSUER.contact} and we delete them.`,
   ],
 };
 
@@ -231,8 +231,8 @@ const ONBOARDING = {
   qa: 'Test BaseLattice like a professional (your QA training)', content: 'Research AI content tools like a professional (your content training)', tech: 'Your first week as a software engineer (your tech training)',
 };
 const videosDay = track => [
-  { day: 1, title: `Watch video 1, then “${ONBOARDING[track]}”, then videos 2–4`, detail: 'The company, your own job, Rodo, AI’s story and attention. After each video, tell Rodo what you understood (the next one opens after that).' },
-  { day: 2, title: 'Watch onboarding videos 5–8', detail: 'How AI really works: the maths, tokens, what an AI model is, and text AI. Tell Rodo what you understood after each.' },
+  { day: 1, title: `Watch video 1, then “${ONBOARDING[track]}”, then videos 2–4`, detail: 'The company, your own job, BaseLattice, AI’s story and attention. After each video, tell BaseLattice what you understood (the next one opens after that).' },
+  { day: 2, title: 'Watch onboarding videos 5–8', detail: 'How AI really works: the maths, tokens, what an AI model is, and text AI. Tell BaseLattice what you understood after each.' },
   { day: 3, title: 'Watch onboarding videos 9–12', detail: 'How AI makes pictures, video, music and speech. The same big ideas, used in different ways.' },
 ];
 /* QA, days 1–4 (Dec 2026): videos and a business of their own, a free testing day, then a new
@@ -241,8 +241,8 @@ const videosDay = track => [
    13:00–14:00 kept free. A test business is made with "Get my onboarding link" on the Today page
    (POST /api/student/businesses), so no one waits for the team. */
 const LINK = 'On the Today page, under Test businesses, type the business name and press "Get my onboarding link". The link opens the same sign-up a real owner gets.';
-const BUG_RULE = 'Report every problem as a bug as soon as you see it: broken, slow, confusing, or a wrong or made-up answer from Rodo.';
-const brief = ({ name, about, owner, pains, modules }) => `You are ${owner}, the owner of ${name}. ${about}\nWhat goes wrong today: ${pains}\nAsk Rodo for these modules:\n${modules.map((m, i) => `${i + 1}. ${m}`).join('\n')}`;
+const BUG_RULE = 'Report every problem as a bug as soon as you see it: broken, slow, confusing, or a wrong or made-up answer from BaseLattice.';
+const brief = ({ name, about, owner, pains, modules }) => `You are ${owner}, the owner of ${name}. ${about}\nWhat goes wrong today: ${pains}\nAsk BaseLattice for these modules:\n${modules.map((m, i) => `${i + 1}. ${m}`).join('\n')}`;
 const BRIEF_A = {
   name: 'Al Noor Fresh Produce', owner: 'Karim',
   about: 'A wholesale fruit and vegetable supplier in Sharjah: 12 staff, 3 delivery vans, about 60 restaurants and grocery shops as customers, most of them paying on 30 days credit. Karim buys every morning at the Dubai market, and the stock spoils in 3 to 5 days.',
@@ -257,9 +257,9 @@ const BRIEF_B = {
 };
 const briefDay = (day, b, compare) => [
   { day, at: '10:15–10:45', title: `Read today’s brief: ${b.name}`, detail: `${brief(b)}\n\nBefore you start, write down for each module what you expect to see (the fields, the lists, the buttons). Keep it in a Google Doc. Done when: your expectations are written for all 3 modules.` },
-  { day, at: '10:45–13:00', title: `Onboard as ${b.name} and ask for the 3 modules`, detail: `${LINK} Name it "${b.name}". In the interview, be ${b.owner}: describe the business and what goes wrong in your own words, with real-sounding numbers, and ask clearly for the 3 modules. Done when: your workspace is open and Rodo’s modules are under Modules.` },
-  { day, at: '14:00–15:30', title: 'Check each module against the brief', detail: `For each of the 3 modules: did Rodo make it? Does it have what ${b.owner} needs? Add 5 real-looking records and try every button. Anything missing or wrong is a bug; so is anything Rodo built or said that ${b.owner} never asked for. Done when: in your Google Doc each module is marked made, partly made or missing, with the bug titles next to it.` },
-  { day, at: '15:30–16:30', title: `Run a busy day as ${b.owner}`, detail: `${b.name === BRIEF_A.name ? 'A customer pays half of what they owe, a delivery fails, 20 kg of tomatoes go bad.' : 'A client moves a booking to tomorrow, a cleaner is off sick, a quote is accepted.'} Record each one in the modules, then ask Rodo in the chat about it (for example: who owes the most? what changed today?). Check every answer against your own records; a wrong answer is a bug, at least Medium.${compare ? ' In your end-of-day note, say which business Rodo served better, yesterday’s or today’s, and why.' : ''}` },
+  { day, at: '10:45–13:00', title: `Onboard as ${b.name} and ask for the 3 modules`, detail: `${LINK} Name it "${b.name}". In the interview, be ${b.owner}: describe the business and what goes wrong in your own words, with real-sounding numbers, and ask clearly for the 3 modules. Done when: your workspace is open and BaseLattice’s modules are under Modules.` },
+  { day, at: '14:00–15:30', title: 'Check each module against the brief', detail: `For each of the 3 modules: did BaseLattice make it? Does it have what ${b.owner} needs? Add 5 real-looking records and try every button. Anything missing or wrong is a bug; so is anything BaseLattice built or said that ${b.owner} never asked for. Done when: in your Google Doc each module is marked made, partly made or missing, with the bug titles next to it.` },
+  { day, at: '15:30–16:30', title: `Run a busy day as ${b.owner}`, detail: `${b.name === BRIEF_A.name ? 'A customer pays half of what they owe, a delivery fails, 20 kg of tomatoes go bad.' : 'A client moves a booking to tomorrow, a cleaner is off sick, a quote is accepted.'} Record each one in the modules, then ask BaseLattice in the chat about it (for example: who owes the most? what changed today?). Check every answer against your own records; a wrong answer is a bug, at least Medium.${compare ? ' In your end-of-day note, say which business BaseLattice served better, yesterday’s or today’s, and why.' : ''}` },
 ];
 /* QA's last day: the same tasks also go onto the last day of QA students invited before it existed. */
 export const QA_FRIDAY = [
@@ -270,12 +270,12 @@ export const QA_FRIDAY = [
 ];
 export const WEEK_ONE = {
   qa: [
-    { day: 1, at: '10:15–13:00', title: 'Watch all the onboarding videos', detail: 'Start with video 1 and your QA training, then the rest in order. After each one, tell Rodo what you understood; the next video opens after that. While you watch, write down 5 things BaseLattice promises an owner: you will check them this afternoon. Done when: every video is ticked in Onboarding.' },
+    { day: 1, at: '10:15–13:00', title: 'Watch all the onboarding videos', detail: 'Start with video 1 and your QA training, then the rest in order. After each one, tell BaseLattice what you understood; the next video opens after that. While you watch, write down 5 things BaseLattice promises an owner: you will check them this afternoon. Done when: every video is ticked in Onboarding.' },
     { day: 1, at: '14:00–14:15', title: 'Get your first onboarding link', detail: `${LINK} Done when: the sign-up page opens.` },
-    { day: 1, at: '14:15–15:15', title: 'Onboard as a business you know', detail: 'Choose a real kind of business you know well (a family shop, a café you visit, a tailor, a pharmacy) and answer Rodo’s interview as its owner, with real-sounding numbers. Use a made-up owner name; never use anyone else’s real details. Done when: the interview is finished and your workspace is open.' },
-    { day: 1, at: '15:15–16:15', title: 'Create your modules', detail: 'Your workspace opens with the modules Rodo made from your interview. Open Modules and check each one. Then ask Rodo in the chat for one more module the business needs. Add 3 real-looking records to each module. Check the 5 promises you wrote down this morning: kept or not? Done when: at least 2 modules have records.' },
+    { day: 1, at: '14:15–15:15', title: 'Onboard as a business you know', detail: 'Choose a real kind of business you know well (a family shop, a café you visit, a tailor, a pharmacy) and answer BaseLattice’s interview as its owner, with real-sounding numbers. Use a made-up owner name; never use anyone else’s real details. Done when: the interview is finished and your workspace is open.' },
+    { day: 1, at: '15:15–16:15', title: 'Create your modules', detail: 'Your workspace opens with the modules BaseLattice made from your interview. Open Modules and check each one. Then ask BaseLattice in the chat for one more module the business needs. Add 3 real-looking records to each module. Check the 5 promises you wrote down this morning: kept or not? Done when: at least 2 modules have records.' },
     { day: 1, at: '16:15–16:30', title: 'Tidy today’s bugs', detail: `${BUG_RULE} Before your end-of-day note, read each bug again: clear steps, what you expected, what happened, how bad it is. Done when: at least 5 bugs in your log.` },
-    { day: 2, at: '10:15–13:00', title: 'Free testing: choose what to break', detail: `Today you decide what to test. Ideas: sign up as a very different business (a gym, a garage, a clinic); give Rodo vague, contradicting or very long answers; try emoji, Arabic, the back button, two tabs at once, a slow network (Chrome DevTools → Network → Slow 4G); the Tasks and Team pages; this portal; the iPhone app if you have one. Get a new onboarding link whenever you need one. ${BUG_RULE}` },
+    { day: 2, at: '10:15–13:00', title: 'Free testing: choose what to break', detail: `Today you decide what to test. Ideas: sign up as a very different business (a gym, a garage, a clinic); give BaseLattice vague, contradicting or very long answers; try emoji, Arabic, the back button, two tabs at once, a slow network (Chrome DevTools → Network → Slow 4G); the Tasks and Team pages; this portal; the iPhone app if you have one. Get a new onboarding link whenever you need one. ${BUG_RULE}` },
     { day: 2, at: '14:00–15:45', title: 'Go deep where you found the most', detail: 'Take the part with the most problems this morning and test all of it: every button, every field, every message, every way in and out. Done when: every bug you reported has steps a developer can repeat.' },
     { day: 2, at: '15:45–16:30', title: 'Re-check day 1 and rank your top 5', detail: 'Repeat each bug from day 1: still there? Update it. Then list the 5 bugs that would hurt a real owner most, worst first, in your end-of-day note. Done when: at least 15 bugs in your log in total.' },
     ...briefDay(3, BRIEF_A, false),
@@ -286,7 +286,7 @@ export const WEEK_ONE = {
     ...videosDay('content'),
     { day: 1, title: 'Say what we sell in one paragraph', detail: 'Go through baselattice.com and /start as a café owner would (name it "TEST – …"). Then write who BaseLattice is for and what it does for them, in words a café owner would use. Put it in your end-of-day note.' },
     { day: 1, title: 'Map the AI content toolbox: 15 tools', detail: 'Find 15 AI tools across five jobs: video, images, voice, script and captions, editing. Add each as a research note (type: An AI tool) with its price and free plan. Done when: 15 tools, at least 2 for each job.' },
-    { day: 2, title: 'Read “AI video APIs for digital marketing”', detail: 'Under Reading. It is how we made Rodo reels before and what they cost. Write down the 3 rules you will use.' },
+    { day: 2, title: 'Read “AI video APIs for digital marketing”', detail: 'Under Reading. It is how we made BaseLattice reels before and what they cost. Write down the 3 rules you will use.' },
     { day: 2, title: 'Study 10 reels that work', detail: 'Small-business, AI and startup reels with strong views. Add each as a research note (type: A reel): the tool, what they made and the hook. Done when: 10 reels.' },
     { day: 3, title: 'Test your top 5 tools on one brief', detail: 'Same brief for all five: "BeanBox Café: oat milk is back, 10 seconds, for Instagram". Make one clip or image with each (free plans only, never pay or enter a card). Score each 1–5 for quality, speed and ease in its research note.' },
     { day: 4, title: 'Study 10 more reels and pick the 5 best hooks', detail: 'Mark the 5 strongest as Shortlisted. Done when: 20 reels in your notes and 5 shortlisted.' },
@@ -299,7 +299,7 @@ export const WEEK_ONE = {
     { day: 1, title: 'Get set up: GitHub, Node and the code', detail: 'Make a GitHub account and send the username to your mentor for access. Install Node.js 20 or newer and Git. Clone the repository. Done when: the code is on your computer.' },
     { day: 1, title: 'Watch tech lessons 1–3', detail: 'The technical map, Git and the code, and one request from the screen to saved data. They are in Onboarding after the core videos.' },
     { day: 2, title: 'Run the app on your computer', detail: 'npm install, then npm test, then npm run dev:pilot. Write a tech note with every step that was unclear or failed, and how you got past it. Done when: tests pass and the pilot opens in your browser.' },
-    { day: 2, title: 'Watch tech lessons 4–6', detail: 'How Rodo knows a business, how a suggestion becomes a saved change, and how Rodo builds a module.' },
+    { day: 2, title: 'Watch tech lessons 4–6', detail: 'How BaseLattice knows a business, how a suggestion becomes a saved change, and how BaseLattice builds a module.' },
     { day: 3, title: 'Follow one request through the code', detail: 'Pick one button in the app and find the code behind it, from the page to the server to the database. Write it up as a tech note with the file names and line numbers.' },
     { day: 3, title: 'Watch tech lessons 7–8', detail: 'Data, memory, AI and cost; run the project and debug one flow.' },
     { day: 4, title: 'Fix one bug the QA intern reported', detail: 'Choose a Low or Medium bug with your mentor. Repeat it on your computer, fix it on a branch, run npm test. Write a tech note: the cause, the fix, how you checked it. Never deploy or push to main.' },
@@ -318,7 +318,7 @@ export const NEXT_TASKS = {
     { key: 'qa-brief-garage', title: 'New business: Corner Garage', detail: `${brief({ name: 'Corner Garage', owner: 'Faisal', about: 'A car repair garage with 6 mechanics and 4 bays, about 15 cars a day, parts bought from 3 suppliers.', pains: 'cars wait because a part was never ordered, customers call to ask if their car is ready, and nobody reminds them about their next service.', modules: ['Job cards: the car, the work, the mechanic, the parts used, and ready or not.', 'Parts stock: what is on the shelf, what is low, and what is on order from which supplier.', 'Service reminders: each customer’s car and when its next service is due.'] })}\n\n${LINK} Then do what you did on day 3: expectations first, onboard, check each module, run a busy day.` },
     { key: 'qa-retest', title: 'Re-test every bug marked Fixed', detail: 'Repeat its steps. Still broken? Say so in the bug and set it back. Done when: every Fixed bug is checked.' },
     { key: 'qa-brief-print', title: 'New business: Inkline Printing', detail: `${brief({ name: 'Inkline Printing', owner: 'Sara', about: 'A print shop making business cards, banners and menus for about 200 companies, with 2 designers and 3 machines.', pains: 'customers approve the wrong proof, paper runs out mid-job, and big companies pay 60 days late.', modules: ['Print orders and proofs: each job, its proof, approved or not, and its due date.', 'Paper and ink stock: what is left and what to reorder.', 'Company clients and credit: each company, its credit limit and what it owes.'] })}\n\n${LINK} Same steps as day 3.` },
-    { key: 'qa-ai-set', title: 'Build a set of 20 tricky owner answers', detail: 'Answers that could confuse Rodo: vague, contradicting, very long, in another language, with typos. Try each in an interview and note how Rodo copes.' },
+    { key: 'qa-ai-set', title: 'Build a set of 20 tricky owner answers', detail: 'Answers that could confuse BaseLattice: vague, contradicting, very long, in another language, with typos. Try each in an interview and note how BaseLattice copes.' },
     { key: 'qa-brief-events', title: 'New business: Desert Moon Events', detail: `${brief({ name: 'Desert Moon Events', owner: 'Omar', about: 'An events company running weddings and company dinners, about 8 events a month, working with caterers, florists and sound suppliers.', pains: 'clients pay a deposit and the rest is forgotten, supplier quotes are lost in email, and two events once booked the same venue.', modules: ['Events and bookings: each event, its date, venue, client and status.', 'Supplier quotes: each supplier’s quote per event, and which one was chosen.', 'Payments in parts: deposit, second payment and final payment for each event, and what is still due.'] })}\n\n${LINK} Same steps as day 3.` },
     { key: 'qa-app', title: 'Test the iPhone app (if you have an iPhone)', detail: 'Sign in to one of your test businesses. Compare each screen with the web. If you have no iPhone, test the website on the smallest phone you can find.' },
     { key: 'qa-brief-gym', title: 'New business: FitHub Gym', detail: `${brief({ name: 'FitHub Gym', owner: 'Lina', about: 'A neighbourhood gym with 400 members, 6 trainers and 30 classes a week.', pains: 'memberships run out and nobody calls the member, classes are overbooked, and trainers argue about their commission.', modules: ['Memberships and renewals: each member, their plan, and when it ends.', 'Class timetable and attendance: each class, its trainer, who booked and who came.', 'Trainer commission: personal-training sessions per trainer and what they earned this month.'] })}\n\n${LINK} Same steps as day 3.` },
@@ -327,11 +327,11 @@ export const NEXT_TASKS = {
   ],
   content: [
     { key: 'ct-reel2', title: 'Make reel draft 2 from your next-best script', detail: 'Use what the team said about reel 1. Share the link in your end-of-day note.' },
-    { key: 'ct-carousel', title: 'Make a 5-slide Instagram carousel', detail: '"5 things a café owner forgets every week" (and how Rodo remembers). AI images allowed; text short and plain.' },
+    { key: 'ct-carousel', title: 'Make a 5-slide Instagram carousel', detail: '"5 things a café owner forgets every week" (and how BaseLattice remembers). AI images allowed; text short and plain.' },
     { key: 'ct-costs', title: 'Work out the cost of one reel a day', detail: 'With your top 3 tools: cost per reel and per month for 30 reels, and where the free plan stops.' },
     { key: 'ct-calendar', title: 'Plan two weeks of posts', detail: 'Ten posts: the hook, the format (reel or carousel) and the tool for each.' },
     { key: 'ct-competitors', title: 'Study 5 AI-for-small-business brands', detail: 'What they post, how often, which posts get the most views. One research note each.' },
-    { key: 'ct-voice', title: 'Test 3 AI voice tools for Rodo', detail: 'Same 2 lines in each. Which voice suits a calm, friendly bunny? Score them.' },
+    { key: 'ct-voice', title: 'Test 3 AI voice tools for BaseLattice', detail: 'Same 2 lines in each. Which voice suits a calm, friendly bunny? Score them.' },
   ],
   tech: [
     { key: 'tc-bug2', title: 'Fix a second QA bug', detail: 'This time a Medium or High one. Same steps: repeat it, fix it on a branch, add or update a test, write the note.' },

@@ -13,8 +13,8 @@ import { wrap } from './http.js';
 
 export const ONBOARDING_CAP_DEFAULT_USD = 5;
 const DEFAULT_SOURCES = [
-  { key: 'anthropic', name: 'Anthropic', ai: true, auto: true, note: 'Claude: onboarding chat, plans, Rodo in workspaces.' },
-  { key: 'google', name: 'Google APIs', ai: false, auto: false, note: 'Text-to-Speech for Rodo’s voice. Copy the amount from Google Cloud Billing.' },
+  { key: 'anthropic', name: 'Anthropic', ai: true, auto: true, note: 'Claude: onboarding chat, plans, BaseLattice in workspaces.' },
+  { key: 'google', name: 'Google APIs', ai: false, auto: false, note: 'Text-to-Speech for BaseLattice’s voice. Copy the amount from Google Cloud Billing.' },
   { key: 'aws', name: 'AWS', ai: false, auto: false, note: 'Hosting, database, email. Copy the amount from AWS Billing.' },
 ];
 const MAX_ENTRIES = 3000, MAX_SOURCES = 30, MAX_DAYS = 800;

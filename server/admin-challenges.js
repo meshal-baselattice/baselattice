@@ -73,7 +73,7 @@ export async function updateChallenge(id, b = {}) {
   if ('status' in b) {
     if (!MOVABLE.includes(b.status)) fail(400, b.status === 'closed' ? 'A challenge closes only when its retest passes.' : b.status === 'implemented' ? 'Use Mark implemented, with a note of the change.' : 'Choose a status.');
     if (c.status === 'closed') fail(409, 'This challenge is closed by a passing retest.');
-    if (b.status !== 'new' && !complete(c)) fail(409, 'Add Rodo’s suggested change, or mark it “unknown, needs research”, first.');
+    if (b.status !== 'new' && !complete(c)) fail(409, 'Add BaseLattice’s suggested change, or mark it “unknown, needs research”, first.');
     if (b.status === 'triaged' && !c.priority) fail(409, 'Set a priority to triage it.');
     c.status = b.status;
   }
@@ -92,7 +92,7 @@ export async function markImplemented(id, note) {
   const n = text(note, 3000);
   if (!n) fail(400, 'Write what system change was made.');
   if (['closed', 'rejected'].includes(c.status)) fail(409, 'Reopen it first.');
-  if (!complete(c)) fail(409, 'Add Rodo’s suggested change, or mark it “unknown, needs research”, first.');
+  if (!complete(c)) fail(409, 'Add BaseLattice’s suggested change, or mark it “unknown, needs research”, first.');
   Object.assign(c, { status: 'implemented', implemented_note: n, updated_at: new Date().toISOString() });
   log(c, 'Implemented, awaiting retest');
   await saveOne(c);
@@ -106,7 +106,7 @@ export async function recordRetest(id, b = {}) {
   if (c.status !== 'implemented') fail(409, 'Retest after the change is marked implemented.');
   if (!['pass', 'fail'].includes(b.result)) fail(400, 'Record the retest as pass or fail.');
   const r = { at: new Date().toISOString(), result: b.result, note: text(b.note, 3000), stopped_at: b.result === 'fail' ? text(b.stopped_at, 2000) : '' };
-  if (r.result === 'fail' && !r.stopped_at) fail(400, 'Write where Rodo stopped this time.');
+  if (r.result === 'fail' && !r.stopped_at) fail(400, 'Write where BaseLattice stopped this time.');
   if (r.result === 'pass' && b.same_request !== true) fail(400, 'Confirm the retest used the same request, not an easier one.');
   c.retests = [...(c.retests || []), r];
   if (r.result === 'pass') { c.status = 'closed'; c.closed_at = r.at; log(c, 'Retest passed: closed'); }

@@ -29,7 +29,7 @@ function client(ua = MAC, ip = '198.51.100.20') {
 const today = localDate(new Date(), 'Asia/Kolkata'); // students without a pay country work in India time
 const later = new Date(Date.parse(`${today}T12:00:00Z`) + 4 * 864e5).toISOString().slice(0, 10); // one week at most
 
-test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bugs, videos, admin view', async () => {
+test('students: invite, set up on any device, daily rhythm with BaseLattice, tasks, bugs, videos, admin view', async () => {
   const a = client();
   assert.equal((await a('/api/admin/students')).status, 401, 'admin only');
   await adminLogin(a);
@@ -137,13 +137,13 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   // The next video is locked until the student tells Rodo what they understood from this one.
   const locked = await s('/api/student/videos/ai-02-meet-rodo', { seconds: 10 });
   assert.equal(locked.status, 400);
-  assert.match(locked.body.error, /tell Rodo/);
+  assert.match(locked.body.error, /tell BaseLattice/);
   assert.equal((await s('/api/student/videos/ai-02-meet-rodo/check', { message: 'I learned things' })).status, 400, 'no check-in before watching');
   const thin = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'nice video' });
   assert.equal(thin.status, 200);
   assert.ok(!thin.body.check.done_at, 'a thin answer gets asked again');
   assert.equal(thin.body.check.messages.length, 3);
-  const good = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and Rodo is the AI employee the customer works with.' });
+  const good = await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'BaseLattice researches AI and turns it into strategy, and BaseLattice is the AI employee the customer works with.' });
   assert.ok(good.body.check.done_at);
   assert.equal((await s('/api/student/videos/ai-01-what-is-baselattice/check', { message: 'again' })).status, 409);
   assert.equal((await s('/api/student/videos/role-qa-testing', { seconds: 10 })).status, 200, 'the area video opens after the check-in');
@@ -227,7 +227,7 @@ test('students: invite, set up on any device, daily rhythm with Rodo, tasks, bug
   assert.equal((await s('/api/student/login', { email: 'sam@example.com', password: 'a-new-long-password', accept_terms: true })).status, 400);
 });
 
-test('students: Rodo gives the next task once every task up to today is ticked', async () => {
+test('students: BaseLattice gives the next task once every task up to today is ticked', async () => {
   const a = client(MAC, '198.51.100.60');
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'dev@example.com', name: 'Dev', track: 'tech' })).body;
@@ -630,7 +630,7 @@ test('admin: one Suggestions list across students, with status and a note back',
   assert.ok(mine.team_update_at && !mine.team_seen_at);
 });
 
-test('students: Ask Rodo answers in chats, within a budget the admin sets', async () => {
+test('students: Ask BaseLattice answers in chats, within a budget the admin sets', async () => {
   const st = await import('../server/students.js');
   const a = client(MAC, '198.51.100.120');
   await adminLogin(a);
@@ -655,7 +655,7 @@ test('students: Ask Rodo answers in chats, within a budget the admin sets', asyn
   await st.updateStudent(inv.student.id, { ask_spent_usd: 5.01 });
   const over = await s('/api/student/ask', { message: 'one more?' });
   assert.equal(over.status, 402);
-  assert.match(over.body.error, /used your Rodo budget/);
+  assert.match(over.body.error, /used your BaseLattice budget/);
   assert.equal(over.body.budget.open, false);
   // The admin sees the spend and gives more.
   const url = `/api/admin/students/${inv.student.id}`;
@@ -673,12 +673,12 @@ test('students: Ask Rodo answers in chats, within a budget the admin sets', asyn
   assert.equal((await s(`/api/student/ask/${r1.chat.id}`)).status, 404);
 });
 
-test('students: Ask Rodo counts the real cost of each answer', async () => {
+test('students: Ask BaseLattice counts the real cost of each answer', async () => {
   const st = await import('../server/students.js');
   const ai = await import('../server/ai.js');
   assert.equal(typeof st.askState, 'function');
   assert.deepEqual(st.askState({ ask_spent_usd: 1.234 }), { budget_usd: 5, spent_usd: 1.23, left_usd: 3.77, open: true });
-  assert.deepEqual(st.askState({ ask_budget_usd: 0 }), { budget_usd: 0, spent_usd: 0, left_usd: 0, open: false }, 'a $0 budget turns Ask Rodo off');
+  assert.deepEqual(st.askState({ ask_budget_usd: 0 }), { budget_usd: 0, spent_usd: 0, left_usd: 0, open: false }, 'a $0 budget turns Ask BaseLattice off');
   assert.ok(ai.assistantCall);
 });
 
@@ -820,7 +820,7 @@ test('admin: Live now shows what each student is doing, from the portal\'s check
   assert.ok(Array.isArray(r.body.notices), 'the check-in still brings new messages');
   let me = (await a('/api/admin/students-live')).body.students.find(x => x.id === inv.student.id);
   assert.equal(me.online, true);
-  assert.match(me.doing, /^Watching “2\. Meet Rodo” at 1:20 of 3:11$/);
+  assert.match(me.doing, /^Watching “2\. Meet our AI” at 1:20 of 3:11$/);
   assert.equal(me.videos.total, 13);
   // On Start here, the first page of the portal.
   await s('/api/student/pulse', { page: 'start' });
@@ -1096,7 +1096,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   assert.equal((await s('/api/student/setup', { token, name: 'Anil Kumar', password: 'a-long-password' })).status, 200);
   const me = (await s('/api/student/me')).body;
   assert.equal(me.mode, 'course');
-  assert.deepEqual([me.interview.required, me.interview.status, me.videos[0].locked], [true, 'open', true], 'first a chat with Rodo (its own test below)');
+  assert.deepEqual([me.interview.required, me.interview.status, me.videos[0].locked], [true, 'open', true], 'first a chat with BaseLattice (its own test below)');
   await st.updateStudent(id, { interview_done_at: new Date().toISOString() });
   assert.equal(me.videos.length, PM.length, 'the course videos only');
   assert.equal(me.videos[0].id, 'pm-01-reach-frequency');
@@ -1123,7 +1123,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   const long = 'In the last 7 days the ad was shown 36,000 times to about 12,000 people, so the average frequency is 3. It got 540 link clicks, a CTR of 1.5 percent. We cannot add the Google reach to the Meta reach, because people overlap. These numbers do not show sales; next I will check the visits and orders.';
   assert.equal((await s(`/api/student/videos/${V1}/quiz`, { answers: right, text: long })).status, 400, 'watch the video first');
   const help = body => s(`/api/student/videos/${V1}/quiz/help`, body);
-  assert.equal((await help({ q: 1 })).status, 400, 'Rodo explains the questions once the test is open');
+  assert.equal((await help({ q: 1 })).status, 400, 'BaseLattice explains the questions once the test is open');
   await watched(id, V1, 388);
 
   // "Explain this question": Rodo explains a question (in English and in Malayalam), made once for everyone and kept.
@@ -1184,7 +1184,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   assert.equal(detail.quizzes[0].attempts[1].written.text, short);
   assert.equal(detail.quiz_key[V1].mcq[0].answer, Q1.mcq[0].answer);
   assert.ok(detail.quiz_key[V1].trainer_answer && detail.quiz_key[V1].written.criteria.length === 5);
-  assert.deepEqual([detail.quizzes[0].help.opened, detail.quizzes[0].help.asks.length], [{ 1: 2, w: 1, 2: 1, 3: 1 }, HELP.asksPerDay], 'the team sees what they asked Rodo');
+  assert.deepEqual([detail.quizzes[0].help.opened, detail.quizzes[0].help.asks.length], [{ 1: 2, w: 1, 2: 1, 3: 1 }, HELP.asksPerDay], 'the team sees what they asked BaseLattice');
   assert.equal((await a(`/api/admin/students/${id}/quiz/${V1}/2`, { marks: 6 })).status, 400, '0 to 5');
   assert.equal((await a(`/api/admin/students/${id}/quiz/${V1}/1`, { marks: 4 })).status, 400, 'a skipped one was never marked');
   const marked = (await a(`/api/admin/students/${id}/quiz/${V1}/2`, { marks: 3, note: 'Clear enough' })).body;
@@ -1220,7 +1220,7 @@ test('students: the free Paid marketing course: one email, the videos, a test af
   assert.deepEqual((await s('/api/student/me')).body.documents.map(d => d.kind), ['course']);
 });
 
-test('students: the free course starts with a chat with Rodo; the team reads it and Rodo\'s summary', async () => {
+test('students: the free course starts with a chat with BaseLattice; the team reads it and BaseLattice\'s summary', async () => {
   const a = client(MAC, '198.51.100.220');
   await adminLogin(a);
   const st = await import('../server/students.js'), iv = await import('../server/students-interview.js');
@@ -1230,12 +1230,12 @@ test('students: the free course starts with a chat with Rodo; the team reads it 
   const s = client(IPHONE, '198.51.100.221');
   const look = (await s(`/api/student/invite?token=${token}`)).body;
   assert.equal(look.course.chat_first, true);
-  assert.match(look.course.notes[0], /^First, a short chat with Rodo/);
+  assert.match(look.course.notes[0], /^First, a short chat with BaseLattice/);
   assert.equal((await s('/api/student/setup', { token, name: 'Chandra Das', password: 'a-long-password' })).status, 200);
   let me = (await s('/api/student/me')).body;
   assert.deepEqual([me.interview.required, me.interview.status, me.interview.answers, me.interview.can_finish], [true, 'open', 0, false]);
   const hi = me.interview.messages[0].content;
-  assert.match(hi, /^Hi Chandra! I’m Rodo/);
+  assert.match(hi, /^Hi Chandra! I’m BaseLattice/);
   assert.match(hi, /Meshal and the BaseLattice team read this chat and a short summary/, 'told who reads it');
   assert.match(hi, /don’t write passwords, customer details or your company’s real figures/);
   assert.ok(me.videos.every(v => v.locked), 'video 1 waits for the chat');
@@ -1267,7 +1267,7 @@ test('students: the free course starts with a chat with Rodo; the team reads it 
   assert.equal(detail.student.interview_done_at, r.done_at);
   assert.equal((await a(`/api/admin/students/${id}/interview/summary`, {})).body.interview.summary_status, 'ready');
   const card = (await a('/api/admin/feed')).body.cards.find(c => c.id === `student-chat-${id}`);
-  assert.match(card.title, /First chat with Rodo done: Chandra Das/, 'the team hears about it');
+  assert.match(card.title, /First chat with BaseLattice done: Chandra Das/, 'the team hears about it');
 
   // Rodo closes the chat once every topic is covered; older learners keep their videos as they were.
   const inv2 = (await a('/api/admin/students/invite', { email: 'devi@example.com', name: 'Devi', track: 'marketing' })).body;
@@ -1326,7 +1326,7 @@ test('students: the free course\'s videos 2A, 2B and 2C: 2A opens once video 2 i
   assert.match(me.course.notes.join(' '), /Videos 2A, 2B and 2C are about cross-selling/);
 });
 
-test('students: the free course\'s assignments: real work, open after the test, marked by Rodo out of 10', async () => {
+test('students: the free course\'s assignments: real work, open after the test, marked by BaseLattice out of 10', async () => {
   const a = client(MAC, '198.51.100.210');
   await adminLogin(a);
   const store = await import('../server/store.js'), mail = await import('../server/mail.js');
@@ -1347,7 +1347,7 @@ test('students: the free course\'s assignments: real work, open after the test, 
   assert.match(e.text, /There are also 5 assignments: real work for your job, such as making a report/);
   assert.match(e.text, /All the best, Bina!/);
   assert.match(e.html, /Open the students portal/);
-  assert.match(e.text, /Have a short chat with Rodo about your work/, 'the first chat, then video 1');
+  assert.match(e.text, /Have a short chat with BaseLattice about your work/, 'the first chat, then video 1');
 
   const inv = (await a('/api/admin/students/invite', { email: 'bina@example.com', name: 'Bina', track: 'marketing' })).body;
   const id = inv.student.id, token = new URL(inv.link).searchParams.get('invite');

@@ -90,7 +90,7 @@ const invoiceFields = () => [F('number', 'Invoice number', 'text', { required: t
 const DUE = { field: 'due_date', done: '', done_when: { field: 'status', values: ['Paid', 'Cancelled'] }, label: 'Overdue' };
 const wholesale = due => ({ key: 'wholesale', name: 'Wholesale', entities: [{ key: 'invoice', name: 'Invoice', plural: 'Invoices', title: 'number', fields: invoiceFields(), due }] });
 
-test('B165: Rodo can say which choices finish a record, and the server keeps only real ones (SPEC 5f, due.done_when)', () => {
+test('B165: BaseLattice can say which choices finish a record, and the server keeps only real ones (SPEC 5f, due.done_when)', () => {
   const one = done_when => designSpec({ intro: '', modules: [{ key: 'wholesale', name: 'Wholesale', purpose: 'x', icon: 'box', why: '', level_hint: 1, needs: [], books: '[]', rules: '[]', moves: '[]', roles: [], reports: '[]',
     entities: [{ key: 'invoice', base: 'record', role: 'main', name: 'Invoice', plural: 'Invoices', intro: '', empty: '', add: '', title: 'number', fields: JSON.stringify(invoiceFields()),
       period: '', due: JSON.stringify({ on: true, field: 'due_date', done: '', ...(done_when !== undefined && { done_when }), label: 'Overdue' }), document: '', tiles: '[]', contact: '[]', copy_to: '', open: '', lock: '', steps: '', alerts: '' }] }] }).modules[0].entities[0].due;
@@ -102,7 +102,7 @@ test('B165: Rodo can say which choices finish a record, and the server keeps onl
   assert.equal(one('not json').done_when, undefined);
 });
 
-test('B165: a Paid or Cancelled record is never overdue, in reports and in what Rodo reads', () => {
+test('B165: a Paid or Cancelled record is never overdue, in reports and in what BaseLattice reads', () => {
   const late = status => isOverdue(DUE, { due_date: '2026-12-01', status }, '2026-12-25');
   assert.deepEqual([...STATES, ''].map(late), [true, true, false, false, true]);
   assert.equal(isOverdue(DUE, { due_date: '2026-12-31', status: 'Issued' }, '2026-12-25'), false, 'not due yet');
@@ -122,7 +122,7 @@ test('B165: a change keeps the finishing choices, and the owner is told when the
   const plain = { field: 'due_date', done: '', label: 'Overdue' };
   const design = { modules: [wholesale({ ...plain })] };
   keepAsAsked(design, [wholesale(DUE)], 'Add a note to invoices');
-  assert.deepEqual(design.modules[0].entities[0].due, DUE, 'Rodo left it out of the new design: it stays');
+  assert.deepEqual(design.modules[0].entities[0].due, DUE, 'BaseLattice left it out of the new design: it stays');
   const gone = { modules: [{ ...wholesale({ ...plain }), entities: [{ ...wholesale().entities[0], fields: invoiceFields().filter(f => f.key !== 'status'), due: { ...plain } }] }] };
   keepAsAsked(gone, [wholesale(DUE)], 'Remove Status from invoices');
   assert.equal(gone.modules[0].entities[0].due.done_when, undefined, 'not when its choice field is gone');

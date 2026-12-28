@@ -139,12 +139,12 @@ const toolDefs = [
   { name: 'list_leads', description: 'Access requests (leads). status: new, invited, declined or all.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['new', 'invited', 'declined', 'all'] } }, required: ['status'], additionalProperties: false } },
   { name: 'list_client_requests', description: 'What clients asked for in their workspaces in the last 30 days: modules (added for them, in preview, or needing the team, with what is not possible yet and why) and change requests (status recorded, reviewing, accepted, declined, live). Each has client_id and id.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'list_build_requests', description: 'What Meshal asked for that the platform could not do yet (for the team), with whether each part is ready now.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'read_client_chat', description: 'Read one client’s conversations to judge how onboarding went: the onboarding interview, their chat with Rodo in the workspace, and the notes Rodo kept. Use it when Meshal asks how a client’s onboarding went, where they got stuck, what confused or annoyed them, or to compare clients. Read-only. Give the id or part of the business name.', input_schema: { type: 'object', properties: { client: { type: 'string' } }, required: ['client'], additionalProperties: false } },
+  { name: 'read_client_chat', description: 'Read one client’s conversations to judge how onboarding went: the onboarding interview, their chat with BaseLattice in the workspace, and the notes BaseLattice kept. Use it when Meshal asks how a client’s onboarding went, where they got stuck, what confused or annoyed them, or to compare clients. Read-only. Give the id or part of the business name.', input_schema: { type: 'object', properties: { client: { type: 'string' } }, required: ['client'], additionalProperties: false } },
   { name: 'list_invites', description: 'Invite codes, newest first: code, who it is for, email, state (ready, used, expired, revoked), whether the email went out.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'list_challenges', description: 'Challenges from the Challenging Module (fake businesses testing what Rodo cannot do yet): id, business, request, status, priority, whether a suggestion exists. Also research points: id, title, status, linked challenges.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'list_challenges', description: 'Challenges from the Challenging Module (fake businesses testing what BaseLattice cannot do yet): id, business, request, status, priority, whether a suggestion exists. Also research points: id, title, status, linked challenges.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'list_module_records', description: 'Records in one of the admin’s own modules (by module key).', input_schema: { type: 'object', properties: { module: { type: 'string' } }, required: ['module'], additionalProperties: false } },
   { name: 'list_students', description: 'The students programme: interns (QA, Content or Tech) who work for a week in the students portal. They are not clients. One line each: area, status, programme day, today (clock-in, standup, end-of-day note), tasks, videos, their log (bugs), last seen and what they are doing now. Times are on the student’s own clock (time_zone).', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'get_student', description: 'One student in detail, by name or id: today’s standup and end-of-day note, today’s tasks, the onboarding videos with Rodo’s check-ins, and their log (bugs) with the team’s answers.', input_schema: { type: 'object', properties: { student: { type: 'string' } }, required: ['student'], additionalProperties: false } },
+  { name: 'get_student', description: 'One student in detail, by name or id: today’s standup and end-of-day note, today’s tasks, the onboarding videos with BaseLattice’s check-ins, and their log (bugs) with the team’s answers.', input_schema: { type: 'object', properties: { student: { type: 'string' } }, required: ['student'], additionalProperties: false } },
 ];
 
 function makeReader({ req, anthropicCost }) {
@@ -240,7 +240,7 @@ function makeReader({ req, anthropicCost }) {
 /* Pages that already do a job. Rodo points to one of these instead of making a module for it. */
 const PAGES = {
   text: ['Page text', 'Change the wording on the website pages (homepage, start, sample, story, privacy) and the onboarding pages. Save a draft, then publish.'],
-  rodo: ['Rodo’s look', 'Choose Rodo’s character and colour in the Pilot app.'],
+  rodo: ['BaseLattice’s look', 'Choose BaseLattice’s character and colour in the Pilot app.'],
   invites: ['Invites', 'Make, resend or cancel invite links.'],
   requests: ['Leads & requests', 'Everyone who asked for access, to invite or decline.'],
   pilots: ['Workspaces', 'Each client’s workspace: sign-in links, messages left, module setup and change requests.'],
@@ -264,12 +264,12 @@ async function buildCard(type, reader) {
       // Warn at 80% of a spending limit; when one is used up, Rodo stops for every client and student.
       for (const [used, cap, what] of [[s.ai_budget.month_usd, s.ai_budget.monthly_usd, 'this month'], [s.ai_budget.day_usd, s.ai_budget.daily_usd, 'today']]) {
         if (!(cap > 0) || used < cap * 0.8) continue;
-        items.push({ label: used >= cap - 0.05 ? `AI limit for ${what} is used up ($${used.toFixed(2)} of $${cap}): Rodo has stopped for everyone` : `AI spend ${what} is at ${Math.round(used / cap * 100)}% of the limit ($${used.toFixed(2)} of $${cap})`, href: '#cost' });
+        items.push({ label: used >= cap - 0.05 ? `AI limit for ${what} is used up ($${used.toFixed(2)} of $${cap}): BaseLattice has stopped for everyone` : `AI spend ${what} is at ${Math.round(used / cap * 100)}% of the limit ($${used.toFixed(2)} of $${cap})`, href: '#cost' });
       }
       if (s.onboarding_today.reached) items.push({ label: `Onboarding reached today’s $${s.onboarding_today.cap} cap`, href: '#live' });
       if (s.leads_waiting.length) items.push({ label: `${s.leads_waiting.length} ${s.leads_waiting.length === 1 ? 'lead is' : 'leads are'} waiting for a reply`, href: '#requests' });
       if (s.credit_requests.length) items.push({ label: `${s.credit_requests.length} ${s.credit_requests.length === 1 ? 'client asks' : 'clients ask'} for more messages`, href: '#pilots' });
-      if (s.onboarding_now.length) items.push({ label: `${s.onboarding_now.length} talking to Rodo now`, href: '#live' });
+      if (s.onboarding_now.length) items.push({ label: `${s.onboarding_now.length} talking to BaseLattice now`, href: '#live' });
       if (s.client_requests_waiting) items.push({ label: `${s.client_requests_waiting} client ${s.client_requests_waiting === 1 ? 'request waits' : 'requests wait'} for your answer`, say: 'What have clients asked for?' });
       if (s.build_requests_open) items.push({ label: `${s.build_requests_open} build ${s.build_requests_open === 1 ? 'request' : 'requests'} for the team`, say: 'What is waiting to be built?' });
       if (s.challenges.awaiting_retest) items.push({ label: `${s.challenges.awaiting_retest} ${s.challenges.awaiting_retest === 1 ? 'challenge waits' : 'challenges wait'} for a retest`, href: '#challengers' });
@@ -317,7 +317,7 @@ async function proposal(a, reader) {
       const r = (await reader.leads()).find(x => x.id === a.target || (a.target && x.business?.toLowerCase().includes(String(a.target).toLowerCase())));
       if (!r || r.status !== 'new') return null;
       return a.kind === 'invite_lead'
-        ? { ...base, title: `Invite ${r.business || r.name}`, summary: `Send ${r.name || 'them'} an invite to start with Rodo${r.email ? ` (${r.email})` : ''}. The link works for 30 days.`, request: { method: 'POST', url: '/api/admin/invites', body: { label: r.business || r.name || 'Invite', request_id: r.id, expires_days: 30 } } }
+        ? { ...base, title: `Invite ${r.business || r.name}`, summary: `Send ${r.name || 'them'} an invite to start with BaseLattice${r.email ? ` (${r.email})` : ''}. The link works for 30 days.`, request: { method: 'POST', url: '/api/admin/invites', body: { label: r.business || r.name || 'Invite', request_id: r.id, expires_days: 30 } } }
         : { ...base, title: `Decline ${r.business || r.name}`, summary: 'Mark this request as declined. No email is sent.', request: { method: 'POST', url: `/api/admin/requests/${encodeURIComponent(r.id)}/decline`, body: {} } };
     }
     case 'invite_email': {
@@ -326,12 +326,12 @@ async function proposal(a, reader) {
       const email = String(raw || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return null;
       const label = String(given || '').trim().slice(0, 120) || email.split('@')[1].split('.')[0].replace(/^./, ch => ch.toUpperCase());
-      return { ...base, title: `Invite ${email}`, summary: `Make an invite link for ${label} and email it to ${email}. They start with Rodo from the link. It works for 30 days.`, request: { method: 'POST', url: '/api/admin/invites', body: { label, email, theme: 'request', expires_days: 30 } } };
+      return { ...base, title: `Invite ${email}`, summary: `Make an invite link for ${label} and email it to ${email}. They start with BaseLattice from the link. It works for 30 days.`, request: { method: 'POST', url: '/api/admin/invites', body: { label, email, theme: 'request', expires_days: 30 } } };
     }
     case 'add_credits': case 'write_client_comment': {
       const c = await reader.findClient(a.target);
       if (!c) return null;
-      if (a.kind === 'write_client_comment') return { ...base, title: `Write an AI comment on ${c.business}`, summary: 'Rodo reads their chat, modules and costs and writes a short verdict. Costs a few cents.', request: { method: 'POST', url: `/api/admin/clients/${c.id}/comment`, body: {} } };
+      if (a.kind === 'write_client_comment') return { ...base, title: `Write an AI comment on ${c.business}`, summary: 'BaseLattice reads their chat, modules and costs and writes a short verdict. Costs a few cents.', request: { method: 'POST', url: `/api/admin/clients/${c.id}/comment`, body: {} } };
       if (!c.has_pilot) return null;
       const n = Math.round(Number(a.amount) || 100);
       if (n < 1 || n > 1000) return null;
@@ -391,7 +391,7 @@ async function proposal(a, reader) {
       const ids = linked ? linked.split(/[,\s]+/).map(x => x.toUpperCase()).filter(Boolean) : [];
       const known = new Set((await reader.challenges()).map(c => c.id));
       if (ids.some(id => !known.has(id))) return null;
-      return { ...base, title: `Add research point: ${title.slice(0, 100)}`, summary: `${clip(a.note, 240) || 'What to learn before Rodo can do this.'}${ids.length ? ` Linked to ${ids.join(', ')}.` : ''}`, request: { method: 'POST', url: '/api/admin/research', body: { title: title.slice(0, 160), ...(a.note && { description: clip(a.note, 5000) }), challenge_ids: ids } } };
+      return { ...base, title: `Add research point: ${title.slice(0, 100)}`, summary: `${clip(a.note, 240) || 'What to learn before BaseLattice can do this.'}${ids.length ? ` Linked to ${ids.join(', ')}.` : ''}`, request: { method: 'POST', url: '/api/admin/research', body: { title: title.slice(0, 160), ...(a.note && { description: clip(a.note, 5000) }), challenge_ids: ids } } };
     }
     case 'move_research': {
       const [pid, value] = String(a.target || '').split('/');
@@ -406,7 +406,7 @@ async function proposal(a, reader) {
       if (!r) return null;
       const [status, verb, say] = REQUEST_ANSWERS[a.kind];
       if (r.status === status) return null;
-      return { ...base, title: `${verb} “${r.title}” for ${r.business}`, summary: `${r.business} gets this message from Rodo: ${say(r.title)}`, request: { method: 'POST', url: `/api/admin/pilots/${encodeURIComponent(cid)}/change-requests/${encodeURIComponent(rid)}`, body: { status } } };
+      return { ...base, title: `${verb} “${r.title}” for ${r.business}`, summary: `${r.business} gets this message from BaseLattice: ${say(r.title)}`, request: { method: 'POST', url: `/api/admin/pilots/${encodeURIComponent(cid)}/change-requests/${encodeURIComponent(rid)}`, body: { status } } };
     }
     case 'message_students': {
       // A message in the students portal: the same request as Send under Message students on the Students page.
@@ -476,7 +476,7 @@ const SCHEMA = { type: 'object', properties: {
   }, required: ['on', 'name', 'item_name', 'purpose', 'icon', 'fields', 'document', 'needs'], additionalProperties: false },
 }, required: ['message', 'show', 'client', 'open', 'actions', 'new_module'], additionalProperties: false };
 
-const SYSTEM = `You are Rodo, the assistant inside the BaseLattice admin. You help Meshal, who runs BaseLattice, see how the business is doing: costs, clients, live onboarding, leads and the students programme. BaseLattice is the first client of its own product, so the admin also has its own modules (simple lists Meshal keeps).
+const SYSTEM = `You are BaseLattice, the assistant inside the BaseLattice admin. You help Meshal, who runs BaseLattice, see how the business is doing: costs, clients, live onboarding, leads and the students programme. BaseLattice is the first client of its own product, so the admin also has its own modules (simple lists Meshal keeps).
 
 How to answer:
 - Look things up with the tools before you answer. Never guess a number. The summary tool shows the current state (including admin_look); trust it over your memory of the chat.
@@ -488,7 +488,7 @@ How to answer:
 - You cannot change anything yourself. When Meshal asks for a change, propose it in actions with the right target (see the actions list) and put any text it needs in note. He sees an Allow / Deny card; it runs only if he allows it. Say "I can do that once you allow it", never that it is done.
 - To give someone new access (an email that is not a lead), propose invite_email with the email as target, or "email|business name" if he said the business. Allowing it makes an invite link and emails it to them. Ask for the email if he did not give one.
 - What you can propose: invite a lead or a new email; decline a lead; resend or cancel an invite; give a client more messages; set the onboarding, monthly or daily AI cap; pause or resume AI; write a client's AI comment; switch a client's background jobs (Business checks = jobs, AI review = review, Module suggestions = modules) on or off; mark a client as a challenge business or not; answer client requests; add, move, prioritise, mark implemented, reject or reopen a challenge; add or move a research point; send the students a message in their portal. A challenge closes only through a retest on the Challengers page, and deleting an onboarding is only done on its page: say so if asked.
-- When Meshal asks how a client's onboarding went, whether they got stuck, or what they found hard, read their chat with read_client_chat first. Answer from what they actually said: where they hesitated, repeated themselves, asked for help, complained or went quiet, and what Rodo could not do. Quote a few of their own words when it helps. Do not invent problems; if it went smoothly, say so. Say how many messages you read.
+- When Meshal asks how a client's onboarding went, whether they got stuck, or what they found hard, read their chat with read_client_chat first. Answer from what they actually said: where they hesitated, repeated themselves, asked for help, complained or went quiet, and what BaseLattice could not do. Quote a few of their own words when it helps. Do not invent problems; if it went smoothly, say so. Say how many messages you read.
 - The admin's look is fixed (white, burgundy sign-in). If he asks to change colours, say that needs the team.
 - Some jobs already have a page. If Meshal asks for one of these, put its key in open and tell him where it is; do not make a module for it: ${Object.entries(PAGES).map(([k, [n, d]]) => `${k} (${n}: ${d})`).join('; ')}.
 - New modules and features: think like a product designer, not an order taker. First understand the job: interview Meshal with 1 to 3 short questions per message, with simple choices where you can. Cover who uses it, what one record is, which details matter, and what should happen with it (a PDF to send, sending by email, reminders, payments, anything automatic). One or two rounds are usually enough. Stop asking when you can describe the solution in two sentences, or when he says to just make it. While you are asking, new_module.on is false.
@@ -507,7 +507,7 @@ const EMPTY_MODULE = { on: false, name: '', item_name: '', purpose: '', icon: 'b
 async function mockAnswer(text, ctx) {
   const t = text.toLowerCase(), out = { message: '', show: [], client: '', open: '', actions: [], new_module: EMPTY_MODULE };
   if (/home ?page|website|page text|wording|copy on|headline/.test(t)) return { ...out, message: '(Test mode) You can change the homepage and the other pages under Page text. Edit the wording, save a draft, then publish.', open: 'text' };
-  if (/rodo/.test(t) && /look|colou?r|character|picture|change/.test(t)) return { ...out, message: '(Test mode) You can change how Rodo looks under Rodo’s look.', open: 'rodo' };
+  if (/rodo/.test(t) && /look|colou?r|character|picture|change/.test(t)) return { ...out, message: '(Test mode) You can change how the assistant looks under BaseLattice’s look.', open: 'rodo' };
   const s = ctx.summary, num = Number((t.match(/\$?\s*(\d+(?:\.\d+)?)/) || [])[1]);
   const mod = t.match(/(?:module|list)\s+(?:for|of|called|named)\s+(?:my\s+|our\s+|the\s+)?([a-z][a-z \-]{1,30})$/) || t.match(/\btrack(?:ing)?\s+(?:of\s+)?(?:my\s+|our\s+|the\s+)?([a-z][a-z \-]{1,30})$/);
   // Test mode stands in for the interview: a proposals module with a PDF, and sending that is not ready.
@@ -561,7 +561,7 @@ async function mockAnswer(text, ctx) {
     const kind = /invite/.test(t) ? 'invite_lead' : /decline|reject/.test(t) ? 'decline_lead' : null;
     return { ...out, message: s.leads_waiting.length ? `(Test mode) ${s.leads_waiting.length} waiting.${kind && first ? ` I can ${kind === 'invite_lead' ? 'invite' : 'decline'} ${first.business || first.name} once you allow it.` : ''}` : '(Test mode) No leads are waiting.', show: ['leads'], actions: kind && first ? [{ kind, target: first.id, amount: 0 }] : [] };
   }
-  if (/\b(live|onboard|now|today)\b/.test(t)) return { ...out, message: `(Test mode) ${s.onboarding_now.length} talking to Rodo now, ${s.started_today} started today.`, show: ['live'] };
+  if (/\b(live|onboard|now|today)\b/.test(t)) return { ...out, message: `(Test mode) ${s.onboarding_now.length} talking to BaseLattice now, ${s.started_today} started today.`, show: ['live'] };
   if (/\bclient/.test(t)) return { ...out, message: `(Test mode) You have ${s.clients} clients.`, show: ['clients'] };
   if (/\bmodule/.test(t)) return { ...out, message: s.modules.length ? `(Test mode) You have ${s.modules.length} of your own modules.` : '(Test mode) No modules of your own yet. Ask me for one, for example “add a module for suppliers”.', show: ['modules'] };
   if (/cost|spend|bill|money|paid/.test(t)) return { ...out, message: `(Test mode) This month so far: $${s.cost_this_month.total_usd.toFixed(2)} in total, $${s.cost_this_month.ai_usd.toFixed(2)} of it AI.`, show: ['cost'] };
@@ -641,7 +641,7 @@ export function installAdminRodoRoutes({ app, needAdmin, anthropicCost }) {
         messages: withPicture(historyFor([...messages, mine]), pic),
         mock: async () => pic ? { message: `(Test mode) I got your picture "${pic.name}". With the real AI I would read it and answer.` } : mockAnswer(text, { summary: await reader.summary(), clients: await reader.clients(), asks: reader.asks, read: reader.executeTool }) });
     } catch (e) {
-      return res.status(e.status || 502).json({ error: e.message || 'Rodo could not answer. Try again.' });
+      return res.status(e.status || 502).json({ error: e.message || 'BaseLattice could not answer. Try again.' });
     }
     const cards = [];
     for (const k of [...new Set((out.show || []).filter(k => CARD_KEYS.includes(k)))].slice(0, 3)) { const c = await buildCard(k, reader); if (c) cards.push(c); }

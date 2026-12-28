@@ -65,20 +65,20 @@ test('the plan is agreed and the workspace opens by itself: nothing to review, a
   assert.ok(types.has('task'), 'the plan’s first steps are tasks');
 });
 
-test('Rodo’s modules from the interview are on at once, and no ready-made list is offered', async () => {
+test('BaseLattice’s modules from the interview are on at once, and no ready-made list is offered', async () => {
   const { owner } = await interviewed('huda.modules@example.com');
   const p = await workspace(owner);
   const made = ok(await p('/api/ws/made'));
-  assert.ok(made.modules.length > 0, 'Rodo designed from the interview');
+  assert.ok(made.modules.length > 0, 'BaseLattice designed from the interview');
   const statuses = made.modules.map(m => m.status);
   assert.ok(statuses.every(st => ['ACTIVE', 'AWAITING_INTERNAL_REVIEW'].includes(st)), `nothing waits for the owner, got ${statuses}`);
   assert.ok(statuses.includes('ACTIVE'));
   assert.deepEqual(ok(await p('/api/ws/manifest')).modules, [], 'no Products, Orders, Suppliers, Contracts or Wholesale');
-  assert.ok(ok(await p('/api/ws/notices')).notices.some(x => /switched (it|them) on/.test(x.text || '')), 'Rodo says what he made');
+  assert.ok(ok(await p('/api/ws/notices')).notices.some(x => /switched (it|them) on/.test(x.text || '')), 'BaseLattice says what it made');
   assert.equal((await p('/api/ws/interview/start', {})).status, 409, 'no second interview');
 });
 
-test('the owner can ask Rodo to design again from the interview with no requirement list', async () => {
+test('the owner can ask BaseLattice to design again from the interview with no requirement list', async () => {
   const { owner } = await interviewed('huda.again@example.com');
   const p = await workspace(owner);
   assert.equal((await p('/api/ws/made/design', {})).status, 200);

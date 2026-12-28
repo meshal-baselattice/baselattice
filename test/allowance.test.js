@@ -28,7 +28,7 @@ function client() {
 }
 const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 
-test('US$10 per client: Rodo stops, records go on, contact us reaches the team, and the admin adds more', async () => {
+test('US$10 per client: BaseLattice stops, records go on, contact us reaches the team, and the admin adds more', async () => {
   const owner = client(), email = 'noor@example.com';
   await owner('/api/session/start', {});
   await owner('/api/session/consent', { agree: true });
@@ -72,7 +72,7 @@ test('US$10 per client: Rodo stops, records go on, contact us reaches the team, 
   assert.equal(d.credits.requested_at, null);
   c = ok(await p('/api/assistant')).credits;
   assert.deepEqual(c.ai, { pct: 50, out: false });
-  assert.equal((await p('/api/assistant', { text: 'What is late?', operationId: 'allowance-0002' })).status, 200, 'Rodo answers again');
+  assert.equal((await p('/api/assistant', { text: 'What is late?', operationId: 'allowance-0002' })).status, 200, 'BaseLattice answers again');
 
   assert.equal((await a('/api/admin/access', { client_total_usd: -1 })).status, 400);
   assert.equal(ok(await a('/api/admin/access', { client_total_usd: 0 })).usage.client_total_usd, 0);

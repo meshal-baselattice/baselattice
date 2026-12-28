@@ -184,7 +184,7 @@ const CHECK_SCHEMA = { type: 'object', additionalProperties: false, required: ['
   items: { type: 'string', description: 'What the customer asks for, in a few words ("chicken biriyani for 20").' },
   summary: { type: 'string', description: 'One short line for the owner.' },
 } };
-const CHECK_SYSTEM = `You read one message a customer sent a small business on WhatsApp or Instagram, for Rodo, the business's assistant.
+const CHECK_SYSTEM = `You read one message a customer sent a small business on WhatsApp or Instagram, for BaseLattice, the business's assistant.
 Decide which of the business's modules the message belongs to, using each module's check (the owner's words). Use "" when none fits, and for greetings or spam.
 kind: order when the customer asks for something to be made, sold, booked or delivered; question when they only ask something; else other.
 values_json: the values for the list the flow adds to, by field key, only what the message says. Never invent prices, totals, stock or dates. For a choice field use one of its options exactly, or leave it out. For a link field give the name as written. For rows give an array of objects by column key.
@@ -214,7 +214,7 @@ export async function handleMessage(pilotId, msg, { dry = false } = {}) {
   const quiet = !dry && (secret?.stopped || []).includes(msg.from);
   if (STOP.test(msg.text)) {
     if (!dry && secret) await store.putConnectorSecret(pilotId, msg.kind, { ...secret, stopped: [...new Set([...(secret.stopped || []), msg.from])].slice(-1000) });
-    say('The customer asked for no more messages. Rodo will not reply to them again.');
+    say('The customer asked for no more messages. BaseLattice will not reply to them again.');
     return out;
   }
 
@@ -248,7 +248,7 @@ export async function handleMessage(pilotId, msg, { dry = false } = {}) {
     const mod = specs.get(k), flow = c.flows[k], add = flow.steps.find(s => s.do === 'add');
     return { key: k, mod, flow, entity: add ? mod.entities.find(e => e.key === add.entity) : null };
   });
-  if (!flows.length) say(c.modules.length ? 'No flow is switched on, so Rodo only kept the message.' : 'No module is linked yet, so Rodo only kept the message.');
+  if (!flows.length) say(c.modules.length ? 'No flow is switched on, so BaseLattice only kept the message.' : 'No module is linked yet, so BaseLattice only kept the message.');
   let check = null;
   if (flows.length || c.replies.questions.mode !== 'off') {
     const brief = flows.map(f => ({ key: f.key, name: f.mod.name, purpose: f.mod.purpose || '', check: f.flow.check, list: f.entity && { name: f.entity.name, fields: (f.entity.fields || []).filter(x => !x.formula && !x.rollup).map(x => ({ key: x.key, label: x.label, type: x.type, ...(x.options && { options: x.options }), ...(x.columns && { columns: x.columns.map(col => ({ key: col.key, label: col.label, type: col.type })) }) })) } }));
@@ -256,7 +256,7 @@ export async function handleMessage(pilotId, msg, { dry = false } = {}) {
       check = await assistantCall({ pilotId, purpose: 'assistant', system: CHECK_SYSTEM, schema: CHECK_SCHEMA, mock: () => mockCheck(msg, flows),
         messages: [{ role: 'user', content: JSON.stringify({ business, channel: KINDS[msg.kind].name, customer: msg.name || '', message: msg.text, modules: brief }) }] });
     } catch (e) {
-      say(usedUp(e) ? 'All the AI in your workspace is used, so this message waits for you.' : e instanceof LimitError ? 'Rodo’s daily limit is reached, so this message waits for you.' : 'Rodo could not read this message just now. It waits for you.');
+      say(usedUp(e) ? 'All the AI in your workspace is used, so this message waits for you.' : e instanceof LimitError ? 'BaseLattice’s daily limit is reached, so this message waits for you.' : 'BaseLattice could not read this message just now. It waits for you.');
       return out;
     }
   }
@@ -265,11 +265,11 @@ export async function handleMessage(pilotId, msg, { dry = false } = {}) {
   const f = check && flows.find(x => x.key === check.module);
   if (!f) {
     if (check?.kind === 'question' || (check && !flows.length)) { if (!closed) await reply('questions'); }
-    else if (flows.length) say('Rodo found nothing for your modules in it.');
+    else if (flows.length) say('BaseLattice found nothing for your modules in it.');
     return out;
   }
   out.module = f.key;
-  say(`Rodo matched it to ${f.mod.name}.`);
+  say(`BaseLattice matched it to ${f.mod.name}.`);
   let values = {};
   try { const v = JSON.parse(check.values_json || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) values = v; } catch { /* nothing read */ }
   let made = null, madeEntity = null;
@@ -316,7 +316,7 @@ export async function runConnectorMessage(pilotId, key) {
     return result;
   } catch (e) {
     console.error('connector message failed', e?.message);
-    await store.updateConnectorMessage(pilotId, key, { status: 'done', result: { lines: ['Rodo could not work on this message. It waits for you.'], replies: [], tasks: [] } }).catch(() => {});
+    await store.updateConnectorMessage(pilotId, key, { status: 'done', result: { lines: ['BaseLattice could not work on this message. It waits for you.'], replies: [], tasks: [] } }).catch(() => {});
     return null;
   }
 }
@@ -395,7 +395,7 @@ export function installConnectorRoutes({ app, wrap, needPilot }) {
     if (!Object.hasOwn(MORE, kind)) fail(404, 'That connector does not exist.');
     const records = await store.wsList(req.pilot.id);
     if (!records.some(r => r.type === 'connector_request' && r.kind === kind && !r.deleting)) {
-      const cr = await askTeam(req.pilot, `Add a connector: ${MORE[kind].name}`, `${MORE[kind].about} Link it to Rodo's modules like WhatsApp.`);
+      const cr = await askTeam(req.pilot, `Add a connector: ${MORE[kind].name}`, `${MORE[kind].about} Link it to BaseLattice's modules like WhatsApp.`);
       await store.wsCreate(req.pilot.id, { type: 'connector_request', id: kind, kind, request_id: cr.id });
     }
     res.json(await view(req));

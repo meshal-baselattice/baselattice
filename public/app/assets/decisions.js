@@ -54,7 +54,7 @@
       form: d => field('goal', 'What matters most', areaIn('goal', d.goal, 600, 'For example: keep this customer, and protect cash this month.', 2)) + field('effect', 'What could this do to the business?', areaIn('effect', d.effect, 600, 'For example: we cannot pay salaries on time if it slips past the 25th.', 2), 'Optional.'),
       read: f => ({ goal: f.goal.value, effect: f.effect.value }) },
     { key: 'limits', q: 'What are you not willing to do?', done: d => !!d.limits,
-      form: d => field('limits', 'Your limits', areaIn('limits', d.limits, 600, 'For example: no more than 20,000 of unpaid work, and no legal action this quarter.', 2), 'Rodo keeps options inside these limits.'),
+      form: d => field('limits', 'Your limits', areaIn('limits', d.limits, 600, 'For example: no more than 20,000 of unpaid work, and no legal action this quarter.', 2), 'BaseLattice keeps options inside these limits.'),
       read: f => ({ limits: f.limits.value }) },
     { key: 'evidence', q: 'What do you know, and when did you learn it?', done: d => (d.evidence || []).length > 0, list: true,
       form: d => listItems(d.evidence || [], factLine, 'evidence') + field('ev_text', (d.evidence || []).length ? 'Add another fact' : 'A fact', textIn('ev_text', '', 400, 'For example: Invoice 104 for 60,000 was due on 15 Oct.')) + field('ev_date', 'Date', dateIn('ev_date', '')) + field('ev_source', 'Where it came from', textIn('ev_source', '', 200, 'For example: email from the customer')) + `<div class="ws-f wide"><span class="dc-label">How sure is this?</span>${stateIn('ev_state', 'confirmed')}</div>`,
@@ -83,10 +83,10 @@
     const s = ui.suggest?.id === d.id ? ui.suggest : null;
     const have = new Set((d.options || []).map(o => o.title.toLowerCase()));
     const list = s?.options?.filter(o => !have.has(o.title.toLowerCase())) || [];
-    return `<div class="dc-suggest">${s?.loading ? '<p class="ws-small" role="status">Rodo is thinking…</p>'
-      : s ? `${list.length ? `<p class="ws-small">Rodo’s suggestions. Add the ones that fit.</p><ul class="dc-items">${list.map((o, i) => `<li>${optionLine(o)}<button type="button" class="ws-btn small" data-dc-add-suggest="${i}">Add</button></li>`).join('')}</ul>` : '<p class="ws-small">You have added all of Rodo’s suggestions.</p>'}${s.unknowns?.length ? `<p class="ws-small">Worth finding out: ${s.unknowns.map(esc).join(' · ')}</p>` : ''}`
-      : d.ai_private === true ? '<p class="ws-small">This decision is private from AI, so Rodo cannot suggest options. You can still add your own.</p>'
-      : `<button type="button" class="ws-btn ghost small" data-dc-suggest>Ask Rodo for options</button><small class="ws-small"> Uses 1 credit. Nothing is saved until you add it.</small>`}</div>`;
+    return `<div class="dc-suggest">${s?.loading ? '<p class="ws-small" role="status">BaseLattice is thinking…</p>'
+      : s ? `${list.length ? `<p class="ws-small">BaseLattice’s suggestions. Add the ones that fit.</p><ul class="dc-items">${list.map((o, i) => `<li>${optionLine(o)}<button type="button" class="ws-btn small" data-dc-add-suggest="${i}">Add</button></li>`).join('')}</ul>` : '<p class="ws-small">You have added all of BaseLattice’s suggestions.</p>'}${s.unknowns?.length ? `<p class="ws-small">Worth finding out: ${s.unknowns.map(esc).join(' · ')}</p>` : ''}`
+      : d.ai_private === true ? '<p class="ws-small">This decision is private from AI, so BaseLattice cannot suggest options. You can still add your own.</p>'
+      : `<button type="button" class="ws-btn ghost small" data-dc-suggest>Ask BaseLattice for options</button><small class="ws-small"> Uses 1 credit. Nothing is saved until you add it.</small>`}</div>`;
   }
 
   function stepCard(d) {
@@ -130,7 +130,7 @@
     const ev = d.evidence || [], ops = d.options || [], rk = d.accepted_risks || [];
     return `<a class="ws-link dc-back" href="#decisions">← All decisions</a>
       <header class="dc-head"><h2>${esc(d.title)}</h2><div class="ws-row">${chip(KIND_SHORT[d.kind] || 'Change')}${statusChip(d)}${d.decide_by && d.status === 'open' ? `<span class="ws-small ${daysTo(d.decide_by) < 0 ? 'bad' : ''}">Decide by ${esc(when(d.decide_by))}</span>` : ''}</div>
-        <p class="ws-small dc-priv">${d.ai_private === true ? 'Private from AI: Rodo does not see this decision.' : 'Rodo can use this decision.'} <button type="button" class="ws-link" data-dc-private="${d.ai_private === true ? 'off' : 'on'}">${d.ai_private === true ? 'Allow AI' : 'Keep private from Rodo'}</button></p></header>
+        <p class="ws-small dc-priv">${d.ai_private === true ? 'Private from AI: BaseLattice does not see this decision.' : 'BaseLattice can use this decision.'} <button type="button" class="ws-link" data-dc-private="${d.ai_private === true ? 'off' : 'on'}">${d.ai_private === true ? 'Allow AI' : 'Keep private from BaseLattice'}</button></p></header>
       ${nowCard(d)}${stepCard(d)}
       <details class="dc-all" ${ui.openAll ? 'open' : ''}><summary>Everything in this decision</summary>
         ${section('What changed', 'changed', d.changed ? `<p>${esc(d.changed)}</p><p class="ws-small">${d.changed_on ? `On ${esc(fmtDate(d.changed_on))}` : ''}${d.decide_by ? ` · decide by ${esc(fmtDate(d.decide_by))}` : ''}</p>` : '<p class="ws-muted">Not added</p>')}
@@ -241,7 +241,7 @@
     else if ('dcPrivate' in ds) {
       const on = ds.dcPrivate === 'on';
       const out = await send('/api/ws/ai-private', { type: 'decision', id: d.id, private: on }, d);
-      A.toast(out ? (on ? 'Kept private from Rodo.' : 'Rodo can suggest options again.') : ui.err); A.draw();
+      A.toast(out ? (on ? 'Kept private from BaseLattice.' : 'BaseLattice can suggest options again.') : ui.err); A.draw();
     }
     else if ('dcSuggest' in ds) {
       ui.suggest = { id: d.id, loading: true }; A.draw();

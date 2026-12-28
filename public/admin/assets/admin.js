@@ -244,7 +244,7 @@ function feedHtml() {
   const groups = [];
   for (const c of shown) { const l = dayLabel(c.at); (groups.at(-1)?.[0] === l ? groups.at(-1)[1] : (groups.push([l, []]), groups.at(-1)[1])).push(c); }
   return `<section class="hm-card fd"><div class="hm-head"><h2>What’s new${open.length ? ` <i class="hm-n">${open.length}</i>` : ''}</h2>${open.length > 1 ? '<button class="hm-more" type="button" id="fd-all">Close all</button>' : ''}</div>
-    ${groups.length ? groups.map(([l, list]) => `<h3 class="fd-day">${esc(l)}</h3><ul class="fd-list">${list.map(c => feedCard(c)).join('')}</ul>`).join('') : `<p class="hm-empty">You’re up to date. New requests, clients and anything Rodo can’t build show up here.</p>`}
+    ${groups.length ? groups.map(([l, list]) => `<h3 class="fd-day">${esc(l)}</h3><ul class="fd-list">${list.map(c => feedCard(c)).join('')}</ul>`).join('') : `<p class="hm-empty">You’re up to date. New requests, clients and anything BaseLattice can’t build show up here.</p>`}
     ${open.length > shown.length ? `<button class="btn ghost ec-load" type="button" id="fd-more">Show all ${open.length}</button>` : ''}
   </section>`;
 }
@@ -331,7 +331,7 @@ const homeCtx = () => ({ ...ctx, home: true, homeExtra: newsStack });
 let homeOn = false; // Home's chat is on screen (render keeps it instead of redrawing it)
 
 
-const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to Rodo', generating: 'Rodo is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
+const SESSION_STAGE = { consent: 'Reading the privacy note', interview: 'Talking to BaseLattice', generating: 'BaseLattice is writing the plan', framework: 'Plan ready to check', confirmed: 'Plan confirmed' };
 const greetingNow = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 const PAGES = {
   // Home is Rodo's chat, like ChatGPT: everything is asked through him. Pages are in the menu (☰).
@@ -402,12 +402,12 @@ const PAGES = {
         ${stat('Spent this month', price(sp.month.usd), `The monthly cap is ${usd(L.monthlyUsd)}. AI calls that could go over it are refused.`, meter(sp.month.usd, L.monthlyUsd))}
         ${stat('Average per onboarding', price(D.avgPerOnboardingUsd), 'What the interview and plan cost on average, counting only onboardings that reached a plan.')}
         ${stat('Onboardings left this month', D.onboardingsLeftThisMonth ?? '–', 'How many more onboardings fit in what is left of the monthly cap, at that average.')}
-        ${stat('Rodo per customer this month', price(D.rodoPerCustomerMonthUsd), `What Rodo costs this month for a customer who uses it, averaged over the ${int(D.rodoCustomersThisMonth)} customer${D.rodoCustomersThisMonth === 1 ? '' : 's'} who used Rodo this month.`)}
+        ${stat('BaseLattice per customer this month', price(D.rodoPerCustomerMonthUsd), `What BaseLattice costs this month for a customer who uses it, averaged over the ${int(D.rodoCustomersThisMonth)} customer${D.rodoCustomersThisMonth === 1 ? '' : 's'} who used BaseLattice this month.`)}
       </div>
       <section class="adm-sec" id="bill">${billHtml()}</section>
       <section class="adm-sec"><h2>Each customer</h2>
-        <p class="sub">Added up from every AI call. Onboarding is the interview and plan (paid once). Rodo is the workspace assistant, the checkups and module design: the running cost each month.</p>
-        ${table('<th>Business</th><th class="n">This month</th><th class="n">Rodo this month</th><th class="n">Onboarding</th><th class="n">Rodo all time</th><th class="n">Total</th><th class="n">AI calls</th><th>Last AI use</th>', (D.customers || []).map(c => `<tr><td>${esc(c.business_name || '(not given yet)')}${c.deleted ? ' <span class="tag">deleted</span>' : ''}<br><span class="sub mono">${esc(c.invite_code || '')}</span></td><td class="n">${price(c.month_usd)}</td><td class="n">${price(c.rodo_month_usd)}</td><td class="n">${price(c.onboarding_usd)}</td><td class="n">${price(c.rodo_usd)}</td><td class="n"><b>${price(c.total_usd)}</b></td><td class="n">${int(c.calls)}</td><td class="mono">${when(c.last_at)}</td></tr>`).join('') + (D.unlinkedCost ? `<tr><td class="sub">Not linked to a customer (tests, smoke checks)</td><td class="n">${price(D.unlinkedCost.month_usd)}</td><td></td><td></td><td></td><td class="n">${price(D.unlinkedCost.total_usd)}</td><td class="n">${int(D.unlinkedCost.calls)}</td><td></td></tr>` : ''), 'No customers yet.', 8)}</section>
+        <p class="sub">Added up from every AI call. Onboarding is the interview and plan (paid once). BaseLattice is the workspace assistant, the checkups and module design: the running cost each month.</p>
+        ${table('<th>Business</th><th class="n">This month</th><th class="n">BaseLattice this month</th><th class="n">Onboarding</th><th class="n">BaseLattice all time</th><th class="n">Total</th><th class="n">AI calls</th><th>Last AI use</th>', (D.customers || []).map(c => `<tr><td>${esc(c.business_name || '(not given yet)')}${c.deleted ? ' <span class="tag">deleted</span>' : ''}<br><span class="sub mono">${esc(c.invite_code || '')}</span></td><td class="n">${price(c.month_usd)}</td><td class="n">${price(c.rodo_month_usd)}</td><td class="n">${price(c.onboarding_usd)}</td><td class="n">${price(c.rodo_usd)}</td><td class="n"><b>${price(c.total_usd)}</b></td><td class="n">${int(c.calls)}</td><td class="mono">${when(c.last_at)}</td></tr>`).join('') + (D.unlinkedCost ? `<tr><td class="sub">Not linked to a customer (tests, smoke checks)</td><td class="n">${price(D.unlinkedCost.month_usd)}</td><td></td><td></td><td></td><td class="n">${price(D.unlinkedCost.total_usd)}</td><td class="n">${int(D.unlinkedCost.calls)}</td><td></td></tr>` : ''), 'No customers yet.', 8)}</section>
       <section class="card strong">
         <div class="toggle"><b>AI is ${D.aiEnabled ? 'ON' : 'PAUSED'}</b>
           <button class="btn sm ${D.aiEnabled ? 'ghost' : ''}" id="toggle-ai" type="button">${D.aiEnabled ? 'Pause all AI now' : 'Turn AI back on'}</button>
@@ -776,14 +776,14 @@ function paintRail(t, badge) {
   const item = (k, l, ic, cls = '') => `<a href="#${k}" class="rail-i${k === t ? ' on' : ''}${cls}"${k === t ? ' aria-current="page"' : ''} title="${esc(l)}">${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
   const mods = SPACES.filter(x => x.module);
   const phoneMore = !RAIL.slice(0, 4).includes(t), more = !RAIL.includes(t) && !mods.some(m => m.key === t);
-  $('rail-links').innerHTML = RAIL.map((k, i) => item(k, k === 'chat' ? 'Rodo' : k === 'requests' ? 'Leads' : label(k), k, i >= 4 ? ' rail-x' : '')).join('')
+  $('rail-links').innerHTML = RAIL.map((k, i) => item(k, k === 'chat' ? 'Chat' : k === 'requests' ? 'Leads' : label(k), k, i >= 4 ? ' rail-x' : '')).join('')
     + mods.map(m => item(m.key, m.label, m.icon, ' rail-x')).join('')
     + `<button type="button" class="rail-i${more ? ' on' : ''}${phoneMore ? ' on-sm' : ''}" id="rail-more" title="More">${icon('more')}<span>More</span></button>`;
   $('rail-more').onclick = e => openMore(e.currentTarget, badge);
   // Phones: a slim top bar with the menu (☰) and the page name; the chat page shows ☰ in Rodo's own header.
   lastBadge = badge;
   paintDock(t);
-  $('page-title').textContent = t === 'chat' ? 'Rodo' : label(t);
+  $('page-title').textContent = t === 'chat' ? 'Chat' : label(t);
   $('menu-dot').hidden = !Object.values(badge).some(Boolean);
 }
 /* More: every page, the admin's own modules (hidden ones can come back), and signing out. */
@@ -805,7 +805,7 @@ function openMore(trigger, badge = {}) {
         .map(([h, keys]) => `<h3 class="more-h">${esc(h)}</h3><div class="more-list">${keys.filter(k => TABS.some(x => x[0] === k)).map(k => row(k, TABS.find(x => x[0] === k)[1], MENU_ICON[k] || k)).join('')}</div>`).join('');
     })()}
     <h3 class="more-h">Your modules</h3>
-    <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask Rodo, for example “add a module for suppliers”.</p>'}
+    <div class="more-list">${mods.filter(m => !m.hidden).map(m => row(`m-${m.key}`, m.name, m.icon)).join('') || '<p class="sub">None yet. Ask BaseLattice, for example “add a module for suppliers”.</p>'}
       ${mods.filter(m => m.hidden).map(m => `<div class="more-i off">${icon(m.icon)}<span>${esc(m.name)} <small class="sub">hidden</small></span><button class="linkbtn" type="button" data-unhide="${esc(m.key)}">Show</button></div>`).join('')}</div>
     </div>
     <div class="more-foot"><button class="more-i" type="button" id="more-out">${icon('signout')}<span>Sign out</span></button>${until && until !== 'Admin' ? `<p class="sub">${esc(until)}</p>` : ''}</div>`, trigger);
@@ -907,16 +907,16 @@ function bind() {
     }
     if (t.dataset.jstage) {
       const pid = t.dataset.jid, est = document.querySelector(`[data-est-for="${pid}"]`)?.value || '', note = document.querySelector(`[data-note-for="${pid}"]`)?.value || '';
-      const ask = t.dataset.jstage === 'preparing' ? `Send ${t.dataset.label} an estimated ready date of ${est || '(no date)'}? Rodo tells them in their chat.` : `Mark the modules ready for ${t.dataset.label}? Rodo tells them, and their three free months start when they tap Start.`;
+      const ask = t.dataset.jstage === 'preparing' ? `Send ${t.dataset.label} an estimated ready date of ${est || '(no date)'}? BaseLattice tells them in their chat.` : `Mark the modules ready for ${t.dataset.label}? BaseLattice tells them, and their three free months start when they tap Start.`;
       if (confirm(ask)) action(`journey-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/journey`, { stage: t.dataset.jstage, ...(est && { estimateReadyBy: est }), ...(note.trim() && { note: note.trim() }) }); await loadPilots({ throwOnFailure: true }); }, t.dataset.jstage === 'preparing' ? 'Estimate sent.' : 'Marked ready. The owner has been told.');
     }
     if (t.dataset.jmove) {
       const pid = t.dataset.jmove, est = document.querySelector(`[data-est-for="${pid}"]`)?.value || '';
-      if (confirm(`Move the estimate to ${est}? Rodo tells the owner the new date.`)) action(`estimate-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/estimate`, { estimateReadyBy: est }); await loadPilots({ throwOnFailure: true }); }, 'Estimate updated. The owner has been told.');
+      if (confirm(`Move the estimate to ${est}? BaseLattice tells the owner the new date.`)) action(`estimate-${pid}`, t.closest('.pil-setup'), async () => { await api(`/api/admin/pilots/${encodeURIComponent(pid)}/estimate`, { estimateReadyBy: est }); await loadPilots({ throwOnFailure: true }); }, 'Estimate updated. The owner has been told.');
     }
     if ('crSave' in t.dataset) {
       const li = t.closest('[data-cr]');
-      action(`cr-${li.dataset.cr}`, li, async () => { await api(`/api/admin/pilots/${encodeURIComponent(li.dataset.crPilot)}/change-requests/${encodeURIComponent(li.dataset.cr)}`, { status: li.querySelector('[data-cr-status]').value, estimate: li.querySelector('[data-cr-estimate]').value.trim(), credit_impact: li.querySelector('[data-cr-credits]').value.trim() }); await loadPilots({ throwOnFailure: true }); }, 'Saved. If the status changed, Rodo told the owner.');
+      action(`cr-${li.dataset.cr}`, li, async () => { await api(`/api/admin/pilots/${encodeURIComponent(li.dataset.crPilot)}/change-requests/${encodeURIComponent(li.dataset.cr)}`, { status: li.querySelector('[data-cr-status]').value, estimate: li.querySelector('[data-cr-estimate]').value.trim(), credit_impact: li.querySelector('[data-cr-credits]').value.trim() }); await loadPilots({ throwOnFailure: true }); }, 'Saved. If the status changed, BaseLattice told the owner.');
     }
     if (t.dataset.preset && confirm(`Reset the password for ${t.dataset.label}? They will need a sign-in link to choose a new one.`)) {
       action(`password-${t.dataset.preset}`, t, async () => { await api(`/api/admin/pilots/${encodeURIComponent(t.dataset.preset)}/reset-password`, {}); P = null; await loadPilots({ throwOnFailure: true }); }, 'Password reset. Get a sign-in link so the owner can choose a new password.');
@@ -930,7 +930,7 @@ const CR_NAMES = { recorded: 'Recorded', reviewing: 'Reviewing', accepted: 'Acce
 function setupBlock(x) {
   const j = x.journey; if (!j) return '';
   const id = esc(x.id), req = x.requirements, crs = x.changeRequests || [];
-  const scope = req?.total ? `<details class="pil-scope"><summary>${int(req.total)} agreed item${req.total === 1 ? '' : 's'}</summary>${req.groups.filter(g => g.items.length).map(g => `<p class="pil-sh">${esc(g.label)}</p><ul>${g.items.map(i => `<li>${esc(i.title)}${i.details ? ` <span class="sub">· ${esc(i.details)}</span>` : ''}</li>`).join('')}</ul>`).join('')}</details>` : `<p class="sub">${j.stage === 'pilot' ? 'Nothing agreed yet. The owner is still talking it through with Rodo.' : 'No agreed items.'}</p>`;
+  const scope = req?.total ? `<details class="pil-scope"><summary>${int(req.total)} agreed item${req.total === 1 ? '' : 's'}</summary>${req.groups.filter(g => g.items.length).map(g => `<p class="pil-sh">${esc(g.label)}</p><ul>${g.items.map(i => `<li>${esc(i.title)}${i.details ? ` <span class="sub">· ${esc(i.details)}</span>` : ''}</li>`).join('')}</ul>`).join('')}</details>` : `<p class="sub">${j.stage === 'pilot' ? 'Nothing agreed yet. The owner is still talking it through with BaseLattice.' : 'No agreed items.'}</p>`;
   const dates = [j.submittedAt && `sent ${esc(j.submittedAt)}`, j.estimateReadyBy && `estimate ${esc(j.estimateReadyBy)}${j.estimateChangedAt ? ' (moved)' : ''}`, j.activatedAt && `live ${esc(j.activatedAt)}`, j.freeUntil && `free until ${esc(j.freeUntil)}`].filter(Boolean).join(' · ');
   const controls = j.stage === 'submitted' ? `<div class="pil-row"><label>Ready by <input type="date" data-est-for="${id}"></label><input type="text" maxlength="600" placeholder="Note to the owner (optional)" data-note-for="${id}"><button class="btn sm" type="button" data-jstage="preparing" data-jid="${id}" data-label="${esc(x.businessName)}">Send estimate</button></div>`
     : j.stage === 'preparing' ? `<div class="pil-row"><label>New date <input type="date" data-est-for="${id}" value="${esc(j.estimateReadyBy || '')}"></label><button class="linkbtn" type="button" data-jmove="${id}">Change estimate</button><input type="text" maxlength="600" placeholder="Note to the owner (optional)" data-note-for="${id}"><button class="btn sm" type="button" data-jstage="ready" data-jid="${id}" data-label="${esc(x.businessName)}">Mark modules ready</button></div>` : '';
@@ -960,9 +960,9 @@ async function createInvite(body) {
 function newClientSheet(trigger) {
   openDialog(`<form class="nc" id="nc-form">
       <div class="inv-head"><h2 id="dialog-title">New client</h2><button class="inv-x" id="close" type="button" aria-label="Close">×</button></div>
-      <p class="nc-sub">Rodo will interview them and write their plan.</p>
+      <p class="nc-sub">BaseLattice will interview them and write their plan.</p>
       <label class="nc-f"><span>Business name</span><input id="nc-label" required maxlength="120" placeholder="For example, Sara Bakes" autocomplete="off"></label>
-      <label class="nc-f"><span>What they do</span><input id="nc-about" maxlength="200" placeholder="Optional: Rodo starts the interview from it" autocomplete="off"></label>
+      <label class="nc-f"><span>What they do</span><input id="nc-about" maxlength="200" placeholder="Optional: BaseLattice starts the interview from it" autocomplete="off"></label>
       <label class="nc-f"><span>Their first name</span><input id="nc-name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
       <label class="nc-f"><span>Their email</span><input id="nc-email" type="email" maxlength="200" placeholder="Optional: we email the link for you" autocomplete="off"></label>
       <details class="nc-more"><summary>More options</summary>
@@ -993,7 +993,7 @@ const SH = {
 };
 function inviteSheet(r, label, name) {
   if (!r?.link) return;
-  const text = `Hi${name ? ` ${name.trim()}` : ''}, here is your BaseLattice invitation. Open this link to start planning with Rodo: ${r.link}` + (D?.iosAppUrl ? ` Prefer your iPhone? Get the BaseLattice app (${D.iosAppUrl}) and enter code ${r.code}.` : '');
+  const text = `Hi${name ? ` ${name.trim()}` : ''}, here is your BaseLattice invitation. Open this link to start planning with BaseLattice: ${r.link}` + (D?.iosAppUrl ? ` Prefer your iPhone? Get the BaseLattice app (${D.iosAppUrl}) and enter code ${r.code}.` : '');
   const enc = encodeURIComponent;
   const status = r.existing ? 'This invite already existed. No new email was sent.'
     : r.email?.sent ? `Emailed to ${r.email.to}. Inbox delivery is not confirmed.`
@@ -1191,7 +1191,7 @@ $('login-form').addEventListener('submit', async e => {
   button.disabled = true; button.textContent = 'Signing in…'; $('login-err').hidden = true;
   try {
     await api('/api/admin/login', { password: $('pw').value }); $('pw').value = ''; $('admin-status').hidden = true;
-    if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on Rodo, whose first card is cost (ADM-2)
+    if (location.hash.slice(1).split('?')[0] !== HOME) history.replaceState(null, '', `#${HOME}`); // sign-in lands on BaseLattice, whose first card is cost (ADM-2)
     await load();
   } catch (err) { $('login-err').textContent = err.message; $('login-err').hidden = false; $('pw').focus(); }
   finally { pending.delete('login'); button.disabled = false; button.textContent = 'Sign in'; }
@@ -1225,7 +1225,7 @@ function paintDock(t) {
   const rest = dockGroups().flat().filter(k => !pins.includes(k));
   const moreN = rest.reduce((a, k) => a + (Number(lastBadge[k]) || 0), 0);
   const tabItem = k => { const on = k === t, n = lastBadge[k];
-    return `<a class="tb-i${on ? ' on' : ''}" href="#${esc(k)}" title="${esc(k === 'home' ? 'Rodo' : labelOf(k))}"${on ? ' aria-current="page"' : ''}><span class="tb-ic">${icon(k === 'home' ? 'chat' : iconOf(k))}${n ? `<i class="tb-b">${n}</i>` : ''}</span><span class="tb-l">${esc(k === 'home' ? 'Rodo' : labelOf(k))}</span>${k !== 'home' && DOCK.includes(k) ? '<i class="tb-dot"></i>' : ''}</a>`; };
+    return `<a class="tb-i${on ? ' on' : ''}" href="#${esc(k)}" title="${esc(k === 'home' ? 'Chat' : labelOf(k))}"${on ? ' aria-current="page"' : ''}><span class="tb-ic">${icon(k === 'home' ? 'chat' : iconOf(k))}${n ? `<i class="tb-b">${n}</i>` : ''}</span><span class="tb-l">${esc(k === 'home' ? 'Chat' : labelOf(k))}</span>${k !== 'home' && DOCK.includes(k) ? '<i class="tb-dot"></i>' : ''}</a>`; };
   const moreOn = !pins.includes(t);
   $('dock').hidden = false;
   $('dock').classList.add('tabbar');
@@ -1250,7 +1250,7 @@ function shortLede() {
 function paintSide(t) {
   const has = k => k === 'home' || TABS.some(x => x[0] === k);
   const item = k => { const n = lastBadge[k], mod = (MODS || []).find(m => `m-${m.key}` === k);
-    return `<a class="sd-i${k === t ? ' on' : ''}" href="#${esc(k)}"${k === t ? ' aria-current="page"' : ''}>${icon(k === 'home' ? 'chat' : mod ? mod.icon : iconOf(k))}<span>${esc(k === 'home' ? 'Ask Rodo' : labelOf(k))}</span>${n ? `<i class="sd-b">${n}</i>` : ''}</a>`; };
+    return `<a class="sd-i${k === t ? ' on' : ''}" href="#${esc(k)}"${k === t ? ' aria-current="page"' : ''}>${icon(k === 'home' ? 'chat' : mod ? mod.icon : iconOf(k))}<span>${esc(k === 'home' ? 'Ask BaseLattice' : labelOf(k))}</span>${n ? `<i class="sd-b">${n}</i>` : ''}</a>`; };
   const listed = new Set([...PINNED, ...MENU_GROUPS.flatMap(g => g[1])]);
   const main = [...PINNED, ...RAIL.filter(k => !PINNED.includes(k) && k !== 'home')].filter(has);
   main.forEach(k => listed.add(k));
@@ -1272,7 +1272,7 @@ function openModules(trigger) {
     <div class="mt-grid" id="mt-grid">${keys.map(tile).join('')}</div>
     <p class="mt-none" id="mt-none" hidden>Nothing with that name.</p>
     ${hidden.length ? `<p class="ms-hidden">Hidden: ${hidden.map(m => `<button class="linkbtn" type="button" data-unhide="${esc(m.key)}">${esc(m.name)}</button>`).join(' · ')}</p>` : ''}
-    <p class="mt-hint">Rodo, Clients, Students, Requests and Cost are in the bar.</p>
+    <p class="mt-hint">BaseLattice, Clients, Students, Requests and Cost are in the bar.</p>
     <label class="mt-search"><span class="sr">Search pages</span>${icon('research')}<input id="mt-q" type="search" placeholder="Search" autocomplete="off"></label></div>`, trigger);
   const d = $('dialog');
   d.querySelectorAll('[data-more]').forEach(a => a.addEventListener('click', () => closeDialog()));
@@ -1329,7 +1329,7 @@ const qaPilot = () => new URLSearchParams(location.hash.split('?')[1] || '').get
 async function loadIncidents() { try { INC = (await api('/api/admin/incidents')).incidents; } catch (e) { INC = []; notice(`Could not load incidents: ${e.message}`, 'error'); } if (tab() === 'incidents') render(); }
 async function loadQa(id) { try { QA = { id, ...(await api(`/api/admin/pilots/${encodeURIComponent(id)}/qa`)) }; } catch (e) { QA = { id, error: e.message }; } if (tab() === 'qa') render(); }
 PAGES.incidents = () => {
-  const head = '<h1 class="adm-h1">Incidents</h1><p class="sub">Files and rows Rodo could not import. The owner was told nothing was imported from them. Set a status: “Waiting for the owner” and “Resolved” email the owner with your note.</p>';
+  const head = '<h1 class="adm-h1">Incidents</h1><p class="sub">Files and rows BaseLattice could not import. The owner was told nothing was imported from them. Set a status: “Waiting for the owner” and “Resolved” email the owner with your note.</p>';
   if (!INC) return head + '<p class="sub">Loading…</p>';
   return head + `<div class="pil-list">${INC.map(i => `<article class="pil" data-inc-card="${esc(i.sk || `${i.created_at}#${i.id}`)}">
     <div class="pil-top"><div><h2>${esc(i.business || 'Workspace')} · ${esc(i.file?.name || 'Unnamed file')}${i.file?.version ? ` v${esc(i.file.version)}` : ''}</h2><p class="sub">${esc(when(i.created_at))} · ${esc(i.entity || '')} · ${esc(i.error)}</p></div><span class="tag">${esc((INC_STATES.find(s => s[0] === i.status) || [, i.status])[1])}</span></div>
@@ -1341,7 +1341,7 @@ PAGES.incidents = () => {
       <button class="btn sm" type="submit">Save</button></form></article>`).join('') || '<p class="sub">No incidents. Every file so far was read.</p>'}</div>`;
 };
 PAGES.qa = () => {
-  const head = '<h1 class="adm-h1">QA review</h1><p class="sub">Check each approved requirement against the modules before you call the workspace delivered. A critical issue stops that module from being used until it is fixed. A missed need sends the owner one follow-up question through Rodo; a defect is fixed by the team without asking the owner.</p>';
+  const head = '<h1 class="adm-h1">QA review</h1><p class="sub">Check each approved requirement against the modules before you call the workspace delivered. A critical issue stops that module from being used until it is fixed. A missed need sends the owner one follow-up question through BaseLattice; a defect is fixed by the team without asking the owner.</p>';
   const id = qaPilot();
   const pick = `<form class="field qa-pick" data-qa-pick><label for="qa-p">Workspace to check</label><select id="qa-p" name="p"><option value="">Choose a workspace…</option>${(P || []).map(x => `<option value="${esc(x.id)}" ${x.id === id ? 'selected' : ''}>${esc(x.businessName)}</option>`).join('')}</select></form>`;
   if (!id) return head + pick;

@@ -10,7 +10,7 @@
   const fmt = day => { if (!day) return ''; const d = new Date(`${day}T12:00:00`); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
   const ago = day => { if (!day) return ''; const n = Math.round((new Date(`${localDay()}T12:00:00`) - new Date(`${day}T12:00:00`)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
   const LABELS = { open: 'Open the decision', later: 'Move the date a week', not_now: 'Not now', paid: 'Yes, paid', part: 'Part of it', not_yet: 'Not yet', dont_know: 'Don’t know', done: 'Yes, done', right: 'Still right', changed: 'It changed' };
-  const DONE_TEXT = { paid: 'Marked paid.', done: 'Marked done.', right: 'Kept as right.', later: 'Decision date moved a week.', dont_know: 'Noted. Rodo will ask again later.', not_yet: 'Noted. Rodo will check again in a few days.', not_now: 'No problem. It can wait.', changed: 'Correct it below.', open: '', part: 'Record what arrived.' };
+  const DONE_TEXT = { paid: 'Marked paid.', done: 'Marked done.', right: 'Kept as right.', later: 'Decision date moved a week.', dont_know: 'Noted. BaseLattice will ask again later.', not_yet: 'Noted. BaseLattice will check again in a few days.', not_now: 'No problem. It can wait.', changed: 'Correct it below.', open: '', part: 'Record what arrived.' };
   const KIND_LINK = { task: '#tasks', invoice: '#money-in', bill: '#money-out', decision: '#decisions', fact: '#facts', reminder: '#reminders' };
 
   const link = i => i.kind === 'decision' ? `#decisions?id=${encodeURIComponent(i.id)}` : i.kind === 'fact' ? '#facts' : `${KIND_LINK[i.kind] || '#home'}?record=${encodeURIComponent(i.id)}`;
@@ -41,7 +41,7 @@
     const q = d.question;
     if (!q) {
       if (!d.answeredToday) return '';
-      return `<section class="ws-card br-q done" aria-live="polite"><div class="ws-card-head"><h3>Today’s question</h3></div><p>${esc(DONE_TEXT[d.answeredToday.answer] || 'Thanks.')} That’s today’s question. Rodo will ask the next one tomorrow.</p>${d.waiting ? `<p class="ws-small">${d.waiting} more can wait. Find them in the review queue and business records.</p>` : ''}</section>`;
+      return `<section class="ws-card br-q done" aria-live="polite"><div class="ws-card-head"><h3>Today’s question</h3></div><p>${esc(DONE_TEXT[d.answeredToday.answer] || 'Thanks.')} That’s today’s question. BaseLattice will ask the next one tomorrow.</p>${d.waiting ? `<p class="ws-small">${d.waiting} more can wait. Find them in the review queue and business records.</p>` : ''}</section>`;
     }
     return `<section class="ws-card br-q" aria-labelledby="br-q-h"><div class="ws-card-head"><h3 id="br-q-h">Today’s question</h3><span class="ws-small">1 a day</span></div>
       <p class="br-text">${esc(q.text)}</p>

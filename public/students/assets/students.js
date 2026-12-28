@@ -190,7 +190,7 @@
   function showCourseSetup(token, inv) {
     const C = inv.course;
     showAuth(`<h1>Welcome${inv.name ? `, ${esc(firstName(inv.name))}` : ''}</h1>
-      <p class="sub">Your free course: <b>${esc(inv.track)}</b>. ${C.videos} short videos in Malayalam, with every business term in English. ${C.chat_first ? 'Choose a password, have a short chat with Rodo about your work, then start video 1.' : 'Choose a password and start.'}</p>
+      <p class="sub">Your free course: <b>${esc(inv.track)}</b>. ${C.videos} short videos in Malayalam, with every business term in English. ${C.chat_first ? 'Choose a password, have a short chat with BaseLattice about your work, then start video 1.' : 'Choose a password and start.'}</p>
       <form id="setup">
         <div class="field"><label for="s-name">Your name</label><input id="s-name" type="text" maxlength="80" required value="${esc(inv.name)}"><span class="hint">Your certificate shows this name.</span></div>
         <div class="field"><label for="s-email">Email</label><input id="s-email" type="email" readonly value="${esc(inv.email)}"></div>
@@ -215,7 +215,7 @@
         await api('/api/student/setup', { token, name: $('s-name').value, password: $('s-pw').value });
         history.replaceState(null, '', `${location.pathname}#onboarding`);
         await boot(); scrollTo(0, 0);
-        toast(C.chat_first ? 'You are all set. First, a short chat with Rodo.' : 'You are all set. Start with video 1.');
+        toast(C.chat_first ? 'You are all set. First, a short chat with BaseLattice.' : 'You are all set. Start with video 1.');
       } catch (x) { err(x.message); } finally { btn.disabled = false; }
     });
   }
@@ -232,7 +232,7 @@
     workday: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 12.5h18"/>',
   };
   const icon = k => `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
-  const PAGES = () => watch() ? [['onboarding', 'Course'], ['profile', 'Profile']] : course() ? [['onboarding', 'Course'], ...(D.workday?.open ? [['workday', 'Today at work']] : []), ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask Rodo'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
+  const PAGES = () => watch() ? [['onboarding', 'Course'], ['profile', 'Profile']] : course() ? [['onboarding', 'Course'], ...(D.workday?.open ? [['workday', 'Today at work']] : []), ...((D.work || []).length ? [['work', 'Assignments']] : []), ['reading', 'Reading'], ['profile', 'Profile']] : [['start', 'Start here'], ['today', 'Today'], ['ask', 'Ask BaseLattice'], ['week', 'Week plan'], ['onboarding', 'Onboarding'], ['reading', 'Reading'], ['log', D.track.log.label], ['suggestions', 'Suggestions'], ['history', 'Attendance'], ['profile', 'Profile']];
   const page = () => { const h = location.hash.slice(1); return PAGES().some(p => p[0] === h) ? h : course() ? 'onboarding' : 'today'; };
 
   function nav() {
@@ -350,10 +350,10 @@
       <img src="/students/assets/rodo-round-small.svg" width="64" height="64" alt="">
       <h2 id="dialog-title">It’s 4:30, ${first}</h2>
       <p>Don’t rush it. Good work takes time.</p>
-      <p>${noteSent ? 'Your end-of-day note is in. Clock out when you finish' : 'Talk to Rodo about your day, then clock out'}, and we’ll see you ${friday ? 'on Monday' : 'tomorrow'}.</p>
+      <p>${noteSent ? 'Your end-of-day note is in. Clock out when you finish' : 'Talk to BaseLattice about your day, then clock out'}, and we’ll see you ${friday ? 'on Monday' : 'tomorrow'}.</p>
       <p class="wrap-praise">${first}, you’re doing a great job. Your work and effort are noticed.</p>
       <p>We really value the time and effort you are putting into BaseLattice. Let’s grow together.</p>
-      <div class="wrap-acts"><button class="btn wine" type="button" id="wrap-go">${noteSent ? 'Clock out' : 'Talk to Rodo about today'}</button><button class="btn ghost" type="button" id="wrap-close">Close</button></div></div>`;
+      <div class="wrap-acts"><button class="btn wine" type="button" id="wrap-go">${noteSent ? 'Clock out' : 'Talk to BaseLattice about today'}</button><button class="btn ghost" type="button" id="wrap-close">Close</button></div></div>`;
     $('overlay').hidden = false; $('dialog').focus();
     $('wrap-close').addEventListener('click', closeDialog);
     $('wrap-go').addEventListener('click', () => {
@@ -445,7 +445,7 @@
   const FIRST_STANDUP = 'On your first day: what you want from this week, what you will do today, anything blocking you.';
   const fieldLabel = (mode, k, l) => mode === 'standup' && k === 'yesterday' && firstDay() ? 'This week I want to' : l;
   function chatCard(mode) {
-    const t = D.today, c = t[mode], fields = D.modes[mode], title = mode === 'standup' ? 'Standup with Rodo' : 'End-of-day note to Rodo';
+    const t = D.today, c = t[mode], fields = D.modes[mode], title = mode === 'standup' ? 'Standup with BaseLattice' : 'End-of-day note to BaseLattice';
     const sentChip = c?.submitted_at ? `<span class="chip ok">Sent ${fmtTime(c.submitted_at)}${c.late ? ' · late' : ''}</span>` : '';
     const head = `<div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${title}</h2><span class="sub">${mode === 'standup' ? (firstDay() ? 'Your week · today · blockers' : 'Yesterday · today · blockers') : `Due by ${esc(D.rhythm.eodDue)} · what you did and what you learned`}</span></div></div>${sentChip}</div>`;
     if (c?.submitted_at) return `<section class="card">${head}<div class="summary done">${Object.entries(fields).map(([k, l]) => `<p><b>${esc(fieldLabel(mode, k, l))}</b>${nl(c.summary?.[k] || '—')}</p>`).join('')}</div></section>`;
@@ -455,7 +455,7 @@
     const isNow = (mode === 'standup' && t.clock_in) || (mode === 'eod' && t.standup?.submitted_at && minsUntil(D.rhythm.eodDue) <= 90);
     return `<section class="card ${isNow ? 'now' : ''}" data-chat="${mode}">${head}
       <div class="chat" id="chat-${mode}">${msgs.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
-      ${ready ? '' : `<form class="chat-form" data-chat-form="${mode}"><textarea name="m" rows="1" maxlength="1500" placeholder="Answer Rodo…" required></textarea><button class="btn wine" type="submit">Send</button></form>
+      ${ready ? '' : `<form class="chat-form" data-chat-form="${mode}"><textarea name="m" rows="1" maxlength="1500" placeholder="Answer BaseLattice…" required></textarea><button class="btn wine" type="submit">Send</button></form>
       <p class="sub" style="margin:8px 0 0"><button class="linkbtn" type="button" data-manual="${mode}">Write the note myself</button></p>`}
       ${ready ? summaryForm(mode, c?.summary || {}) : ''}</section>`;
   }
@@ -463,13 +463,13 @@
     const fields = D.modes[mode];
     return `<form class="summary" data-summary="${mode}"><p class="eyebrow">${mode === 'standup' ? 'Your standup' : 'Your end-of-day note'} · check it, then send</p>
       ${Object.entries(fields).map(([k, l]) => `<div class="field"><label for="sum-${mode}-${k}">${esc(fieldLabel(mode, k, l))}</label><textarea id="sum-${mode}-${k}" name="${k}" rows="2" maxlength="1500">${esc(sum[k] || '')}</textarea></div>`).join('')}
-      <button class="btn wine" type="submit">Send to Rodo</button></form>`;
+      <button class="btn wine" type="submit">Send to BaseLattice</button></form>`;
   }
   function taskItem(t, { compact = false } = {}) {
     const pday = D.programme.day, over = !t.done_at && t.day < pday;
     return `<li class="task ${t.done_at ? 'done' : ''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done_at ? 'checked' : ''} aria-label="Done: ${esc(t.title)}">
       <div><div class="t-title">${t.at ? `<span class="t-at mono">${esc(t.at)}</span>` : ''}${esc(t.title)}</div>${t.detail ? `<div class="t-detail">${nl(t.detail)}</div>` : ''}
-      ${!compact && (over || t.source === 'self' || t.source === 'rodo') ? `<div class="t-tags">${over ? `<span class="chip warn">From day ${t.day}</span>` : ''}${t.source === 'self' ? '<span class="chip">Added by you</span>' : ''}${t.source === 'rodo' ? '<span class="chip">From Rodo</span>' : ''}</div>` : ''}</div>
+      ${!compact && (over || t.source === 'self' || t.source === 'rodo') ? `<div class="t-tags">${over ? `<span class="chip warn">From day ${t.day}</span>` : ''}${t.source === 'self' ? '<span class="chip">Added by you</span>' : ''}${t.source === 'rodo' ? '<span class="chip">From BaseLattice</span>' : ''}</div>` : ''}</div>
       ${!compact && t.source === 'self' ? `<button class="linkbtn" type="button" data-task-rm="${esc(t.id)}" aria-label="Remove">Remove</button>` : '<span></span>'}</li>`;
   }
   function todayTasks() {
@@ -479,8 +479,8 @@
     // Every task up to today ticked: Rodo hands out the next one from the area's list.
     const allDone = pday > 0 && done === list.length && D.next_tasks_left > 0;
     return `<section class="card"><div class="card-h"><h2>Today’s tasks</h2><span class="sub">${done}/${list.length} done</span></div>
-      ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t)).join('')}</ul>` : `<p class="sub">${pday ? 'Nothing planned for today. Ask Rodo for a task, or add what you are working on.' : 'Your programme has not started yet.'}</p>`}
-      ${allDone ? `<div class="add-row" style="align-items:center;justify-content:space-between"><span class="sub">${list.length ? 'All done. ' : ''}Rodo has your next task ready.</span><button class="btn wine sm" type="button" id="next-task">Next task from Rodo</button></div>` : ''}
+      ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t)).join('')}</ul>` : `<p class="sub">${pday ? 'Nothing planned for today. Ask BaseLattice for a task, or add what you are working on.' : 'Your programme has not started yet.'}</p>`}
+      ${allDone ? `<div class="add-row" style="align-items:center;justify-content:space-between"><span class="sub">${list.length ? 'All done. ' : ''}BaseLattice has your next task ready.</span><button class="btn wine sm" type="button" id="next-task">Next task from BaseLattice</button></div>` : ''}
       <form class="add-row" id="add-task"><input type="text" name="title" maxlength="200" placeholder="Add a task for today" required><button class="btn ghost sm" type="submit">Add</button></form></section>`;
   }
   /* Test businesses: "Get my onboarding link" makes a one-use owner sign-up link straight away. */
@@ -522,7 +522,7 @@
     if (p.started) return `<section class="card"><div class="card-h"><h2>Not a working day</h2></div>
       <p>${esc(p.off || 'Nothing is due today.')}</p><p class="sub">Nothing is due today. Rest well.</p></section>`;
     return `<section class="card now"><div class="card-h"><h2>Before you start</h2></div>
-      <p>Your internship starts on <b>${esc(fmtDate(D.student.join_date, { weekday: 'long', day: 'numeric', month: 'long' }))}</b> at ${esc(D.student.start_time)} (${esc(D.zone || 'your time')}). That morning you clock in here and do a short standup with Rodo.</p>
+      <p>Your internship starts on <b>${esc(fmtDate(D.student.join_date, { weekday: 'long', day: 'numeric', month: 'long' }))}</b> at ${esc(D.student.start_time)} (${esc(D.zone || 'your time')}). That morning you clock in here and do a short standup with BaseLattice.</p>
       <p class="sub" style="margin:12px 0 6px">Nothing is needed before then. If you want to look around first:</p>
       <ol class="start-steps">
         <li><a href="#start">Read how your week works</a><span class="sub">A few minutes.</span></li>
@@ -540,22 +540,22 @@
       const vids = D.videos.length, vidsDone = D.videos.filter(v => v.progress?.done_at && v.check?.done_at).length;
       const step = (title, text, link = '') => `<li><b>${title}</b><span class="sub">${text}</span>${link ? `<span class="start-act">${link}</span>` : ''}</li>`;
       const now = p.ended ? step('Your internship has ended', `Thank you for your work${first ? `, ${esc(first)}` : ''}. Your letter, your stipend and, once Meshal issues them, your certificate and contribution report are on your Profile.`, '<a class="btn wine sm" href="#profile">Open my Profile</a>')
-        : p.started ? (p.open ? step(`Today is day ${p.day}`, `Go to Today: clock in, do your standup with Rodo, work through your tasks and send your end-of-day note by ${esc(D.rhythm.eodDue)}.`, '<a class="btn wine sm" href="#today">Go to Today</a>')
+        : p.started ? (p.open ? step(`Today is day ${p.day}`, `Go to Today: clock in, do your standup with BaseLattice, work through your tasks and send your end-of-day note by ${esc(D.rhythm.eodDue)}.`, '<a class="btn wine sm" href="#today">Go to Today</a>')
           : step('Today is not a working day', esc(p.off || 'Nothing is due today.'), '<a class="btn ghost sm" href="#week">Open the week plan</a>'))
-        : [step(`Your first day is ${esc(longDate(s.join_date))}`, `At ${esc(s.start_time)} (${esc(D.zone)}) open Today and press Clock in. Then a short standup with Rodo: what you want from this week, your plan for the day and anything blocking you.`),
+        : [step(`Your first day is ${esc(longDate(s.join_date))}`, `At ${esc(s.start_time)} (${esc(D.zone)}) open Today and press Clock in. Then a short standup with BaseLattice: what you want from this week, your plan for the day and anything blocking you.`),
           step('Nothing is needed before then', 'If you want to look around first, read your week plan.', '<a class="btn ghost sm" href="#week">Open the week plan</a>'),
-          vids ? step(`The onboarding videos${vidsDone ? ` (${vidsDone} of ${vids} done)` : ''}`, 'They are part of your first day. After each one, tell Rodo in a few words what you understood, and the next one opens.', `<a class="btn ghost sm" href="#onboarding">${vidsDone ? 'Continue the videos' : 'See the videos'}</a>`) : ''].join('');
+          vids ? step(`The onboarding videos${vidsDone ? ` (${vidsDone} of ${vids} done)` : ''}`, 'They are part of your first day. After each one, tell BaseLattice in a few words what you understood, and the next one opens.', `<a class="btn ghost sm" href="#onboarding">${vidsDone ? 'Continue the videos' : 'See the videos'}</a>`) : ''].join('');
       // One week of days: the whole programme when it is a week, otherwise the current week.
       const wk = Math.max(1, p.week || 1), days = (p.all || []).filter(d => p.all.length <= 7 || Math.ceil(d.day / 5) === wk);
       const dayItem = d => {
         const list = D.tasks.filter(t => t.day === d.day), when = d.date === today ? 'today' : d.date < today ? 'past' : '';
         return `<li class="${when}"><div class="dp-h"><b>Day ${d.day}</b><span class="sub">${esc(fmtDate(d.date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span>${when === 'today' ? '<span class="chip wine">Today</span>' : ''}</div>
           ${list.length ? `<ul>${list.map(t => `<li${t.done_at ? ' class="done"' : ''}>${t.at ? `<span class="mono">${esc(t.at)}</span>` : ''}<span>${esc(t.title)}</span></li>`).join('')}</ul>`
-            : `<p class="sub">Your tasks come as you go: when the ones you have are done, press “Next task from Rodo” on the Today page.</p>`}</li>`;
+            : `<p class="sub">Your tasks come as you go: when the ones you have are done, press “Next task from BaseLattice” on the Today page.</p>`}</li>`;
       };
       const STEP_TIME = { clock_in: s.start_time, lunch: '13:00', eod: `By ${D.rhythm.eodDue}`, clock_out: s.end_time };
       const log = D.track.log;
-      const where = [['today', 'Today', 'Clock in and out, your standup, your tasks and your end-of-day note.'], ['ask', 'Ask Rodo', 'Any question about your work, the tools or BaseLattice.'],
+      const where = [['today', 'Today', 'Clock in and out, your standup, your tasks and your end-of-day note.'], ['ask', 'Ask BaseLattice', 'Any question about your work, the tools or BaseLattice.'],
         ['week', 'Week plan', 'What your area is for, this week’s goal and the tasks day by day.'], ['onboarding', 'Onboarding', 'The videos for your first day.'],
         ['reading', 'Reading', 'Documents from the BaseLattice team.'], ['log', log.label, `Where you write each ${log.one}.`],
         ['suggestions', 'Suggestions', 'Ideas to make BaseLattice or this programme better.'], ['history', 'Attendance', `Your days and hours${st ? ', and what you earned' : ''}.`],
@@ -574,7 +574,7 @@
             ${st ? `<p class="note" style="margin:12px 0 0">You earn ${esc(st.money.hourly_rate)} an hour for the hours you clock${st.estimate > 0 ? `: up to ${esc(st.money.estimate)} for the week if you clock every working day in full` : ''}. Clock in when you start and out when you finish, so every hour counts.</p>` : ''}</section>
           <section class="card"><div class="card-h"><h2>If you need help</h2></div>
             <ul class="where">
-              <li><a href="#ask">Ask Rodo</a><span class="sub">A question about a task, a tool or BaseLattice. No question is too small.</span></li>
+              <li><a href="#ask">Ask BaseLattice</a><span class="sub">A question about a task, a tool or BaseLattice. No question is too small.</span></li>
               <li><a href="#${D.track.log.kind === 'bug' ? 'log' : 'suggestions'}">Something does not work?</a><span class="sub">${D.track.log.kind === 'bug' ? 'Report it on the Bugs page, with the steps to repeat it.' : 'Write it on the Suggestions page, and choose the part it is in.'}</span></li>
               <li><a href="mailto:hello@baselattice.com">hello@baselattice.com</a><span class="sub">Pay, dates, or anything private.</span></li>
             </ul></section>
@@ -609,7 +609,7 @@
         <div class="weekdays" style="--n:${days.length}">${days.map(n => {
           const list = D.tasks.filter(t => t.day === n), date = D.programme.dates?.[n];
           return `<div class="wd ${n === p.day ? 'today' : ''}"><div class="wd-h"><b>Day ${n}</b><span class="sub">${date ? esc(fmtDate(date)) : ''}</span></div>
-            ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t, { compact: true })).join('')}</ul>` : `<p class="sub">${D.next_tasks_left > 0 ? 'Nothing planned yet. When your tasks are done, press “Next task from Rodo” on the Today page.' : 'Nothing planned yet.'}</p>`}</div>`;
+            ${list.length ? `<ul class="tasks">${list.map(t => taskItem(t, { compact: true })).join('')}</ul>` : `<p class="sub">${D.next_tasks_left > 0 ? 'Nothing planned yet. When your tasks are done, press “Next task from BaseLattice” on the Today page.' : 'Nothing planned yet.'}</p>`}</div>`;
         }).join('')}</div>`;
     },
     onboarding() {
@@ -628,12 +628,12 @@
       const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">
           <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
           <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
-          <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${pending ? 'Talk to Rodo' : started ? 'Continue' : 'Play'}: ${esc(cur.title)}">${pending ? CHAT : PLAY}</button>
-          <span class="hero-cap">${pending ? 'Talk to Rodo' : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`}</span>
+          <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${pending ? 'Talk to BaseLattice' : started ? 'Continue' : 'Play'}: ${esc(cur.title)}">${pending ? CHAT : PLAY}</button>
+          <span class="hero-cap">${pending ? 'Talk to BaseLattice' : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`}</span>
           <div class="hero-in">
             <p class="hero-k">${pending ? 'Before the next video' : started ? 'Continue watching' : i === 0 ? 'Start here' : 'Up next'} · Video ${i + 1} of ${total} · ${esc(cur.short || '')}</p>
             <h2 class="hero-t">${esc(cur.title)}</h2>
-            <p class="hero-s">${esc(pending ? 'You watched it. Now tell Rodo what you understood, and the next video opens.' : cur.summary)}</p>
+            <p class="hero-s">${esc(pending ? 'You watched it. Now tell BaseLattice what you understood, and the next video opens.' : cur.summary)}</p>
             ${pending ? `<button class="linkbtn hero-again" type="button" data-open="${esc(cur.id)}" data-mode="play">Watch it again</button>` : ''}
           </div>
           ${started ? `<div class="hero-bar"><i style="width:${Math.round(cur.progress.seconds / cur.seconds * 100)}%"></i></div>` : ''}
@@ -647,9 +647,9 @@
             <p class="hero-s">Well done. You can watch any of them again below.</p>
           </div>
         </section>`;
-      const status = v => v.locked ? '🔒 Locked' : isDone(v) ? '✓ Done' : v.progress?.done_at ? 'Rodo check-in' : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
+      const status = v => v.locked ? '🔒 Locked' : isDone(v) ? '✓ Done' : v.progress?.done_at ? 'BaseLattice check-in' : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
       return `${hero}
-        <div class="row-h"><h2>All videos</h2><span class="sub">${done} of ${total} done · watch each one, then tell Rodo what you understood</span></div>
+        <div class="row-h"><h2>All videos</h2><span class="sub">${done} of ${total} done · watch each one, then tell BaseLattice what you understood</span></div>
         <div class="rail-wrap">
           <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
           <div class="rail" id="vrail">${D.videos.map((v, k) => `<button class="vt${v.locked ? ' locked' : ''}${v === cur ? ' now' : ''}" type="button" data-video="${esc(v.id)}" data-i="${k}">
@@ -678,11 +678,11 @@
       if (workOpen) return workPage(workOpen);
       const list = D.work || [], C = D.course.work, done = list.filter(w => w.done_at).length;
       const state = w => w.locked ? `🔒 Opens after the test on video ${w.after.n}` : w.done_at ? `✓ Done · ${w.best} of ${C.total}`
-        : w.last?.status === 'pending' ? 'Waiting for Rodo’s marks' : w.last ? `${w.last.marks} of ${C.total} · send a new version` : `Open · about ${w.minutes} min`;
+        : w.last?.status === 'pending' ? 'Waiting for BaseLattice’s marks' : w.last ? `${w.last.marks} of ${C.total} · send a new version` : `Open · about ${w.minutes} min`;
       const card = (w, k) => `<button class="reading-card work-card${w.locked ? ' locked' : ''}" type="button" data-work="${esc(w.id)}">
         <span class="sub">Assignment ${k + 1} · after video ${w.after.n}</span><b>${esc(w.title)}</b>
         <span class="work-state${w.done_at ? ' ok' : w.last && !w.locked ? ' warn' : ''}">${esc(state(w))}</span></button>`;
-      return `${header('Assignments', `Real work for your job, such as the weekly report. Each one opens after the test on its video. Rodo marks it out of ${C.total}, and ${C.pass} marks it done.`)}
+      return `${header('Assignments', `Real work for your job, such as the weekly report. Each one opens after the test on its video. BaseLattice marks it out of ${C.total}, and ${C.pass} marks it done.`)}
         <div class="readings">${list.map(card).join('')}</div>
         <section class="card" style="margin-top:22px"><div class="card-h"><h2>Your assignments</h2><span class="sub">${done} of ${list.length} done</span></div>
           <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${done}" aria-label="Assignments done"><i style="width:${list.length ? Math.round(done / list.length * 100) : 0}%"></i></div>
@@ -699,22 +699,22 @@
       const A = D.ask, msgs = askChat?.messages || [];
       const money = n => `$${Number(n).toFixed(2)}`, used = A.budget_usd ? Math.min(100, Math.round(A.spent_usd / A.budget_usd * 100)) : 100;
       const starters = ASK_STARTERS[D.track.key] || [];
-      return `${header('Ask Rodo', 'Ask anything about your work, BaseLattice or what you are learning. Type it, or speak in Malayalam or English.')}
+      return `${header('Ask BaseLattice', 'Ask anything about your work, the company or what you are learning. Type it, or speak in Malayalam or English.')}
         <div class="cols ask-cols"><div class="stack"><section class="card ask-card"><div class="card-h"><h2>${askChat ? esc(askChat.title) : 'New question'}</h2>${askChat ? '<button class="btn ghost sm" type="button" id="ask-new">New question</button>' : ''}</div>
           <div class="chat ask-chat" id="ask-chat">${msgs.length ? msgs.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : `<div class="msg rodo">${rich(m.content)}</div>`).join('')
             : `<div class="msg rodo">Hi ${esc(firstName(D.student.name) || 'there')}! What would you like to know? No question is too small.</div>${starters.length ? `<div class="ask-starters">${starters.map(q => `<button class="chip-btn" type="button" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}`}</div>
-          ${A.open ? `<form class="chat-form ask-form" id="ask-form"><textarea id="ask-m" name="m" rows="1" maxlength="1500" placeholder="Ask Rodo…" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('ask-m')}`
-            : `<p class="note">You have used your Rodo budget for this internship. If you need more, ask Meshal. Your standup, end-of-day note and video check-ins with Rodo still work.</p>`}
+          ${A.open ? `<form class="chat-form ask-form" id="ask-form"><textarea id="ask-m" name="m" rows="1" maxlength="1500" placeholder="Ask BaseLattice…" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('ask-m')}`
+            : `<p class="note">You have used your BaseLattice budget for this internship. If you need more, ask Meshal. Your standup, end-of-day note and video check-ins with BaseLattice still work.</p>`}
         </section></div>
-        <div class="stack"><section class="card"><div class="card-h"><h2>Your Rodo budget</h2></div>
-          <div class="ask-meter" role="meter" aria-valuemin="0" aria-valuemax="${A.budget_usd}" aria-valuenow="${A.spent_usd}" aria-label="Rodo budget used"><i style="width:${used}%"></i></div>
+        <div class="stack"><section class="card"><div class="card-h"><h2>Your BaseLattice budget</h2></div>
+          <div class="ask-meter" role="meter" aria-valuemin="0" aria-valuemax="${A.budget_usd}" aria-valuenow="${A.spent_usd}" aria-label="BaseLattice budget used"><i style="width:${used}%"></i></div>
           <p class="sub"><b>${money(A.left_usd)}</b> left of ${money(A.budget_usd)}. Every answer costs a little; long chats cost more, so start a new question for a new topic.</p></section>
           <section class="card"><div class="card-h"><h2>Your chats</h2><span class="sub">${A.chats.length}</span></div>
           <div class="ask-list">${A.chats.map(c => `<div class="ask-item${askChat?.id === c.id ? ' on' : ''}"><button type="button" data-ask="${esc(c.id)}"><b>${esc(c.title)}</b><span class="sub">${esc(fmtDate(c.updated_at.slice(0, 10)))} · ${c.questions} question${c.questions === 1 ? '' : 's'}</span></button><button class="ask-rm" type="button" data-ask-rm="${esc(c.id)}" aria-label="Delete this chat" title="Delete">×</button></div>`).join('') || '<p class="sub">Your questions will show here.</p>'}</div></section></div></div>`;
     },
     suggestions() {
       const L = D.suggest, list = D.suggestions || [];
-      return `${header(L.label, 'An idea to make BaseLattice, Rodo or this programme better? Write it, or speak it in Malayalam or English. The team reads every one.')}
+      return `${header(L.label, 'An idea to make BaseLattice or this programme better? Write it, or speak it in Malayalam or English. The team reads every one.')}
         <div class="cols"><div class="stack"><section class="card"><div class="card-h"><h2>${esc(L.add)}</h2></div>${logForm(L)}</section></div>
         <div class="stack"><section class="card"><div class="card-h"><h2>Your suggestions</h2><span class="sub">${list.length}</span></div>
           <div class="log-list">${list.map(e => logEntry(L, e)).join('') || '<p class="sub">Nothing yet. Your first suggestion will show here.</p>'}</div></section></div></div>`;
@@ -761,7 +761,7 @@
   const ivFoot = I => I.can_finish ? `${I.answers} answers. Said what you wanted to say? <button class="linkbtn" type="button" id="iv-finish">That’s all for now: open video 1</button>`
     : `${I.answers ? `${I.answers} of at least ${I.min} answers. ` : ''}Video 1 opens after this chat.`;
   function interviewCard(I) {
-    return `<section class="card now iv-card" id="iv-card"><div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Before the videos: a chat with Rodo</h2><span class="sub">About 10 minutes · your work, what goes well and what feels hard</span></div></div></div>
+    return `<section class="card now iv-card" id="iv-card"><div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Before the videos: a chat with BaseLattice</h2><span class="sub">About 10 minutes · your work, what goes well and what feels hard</span></div></div></div>
       <div class="chat iv-chat" id="iv-chat">${I.messages.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
       <form class="chat-form" id="iv-form"><textarea id="iv-m" name="m" rows="2" maxlength="2000" placeholder="Your answer…" required></textarea><button class="btn wine" type="submit">Send</button></form>
       ${micRow('iv-m')}<p class="sub iv-foot" id="iv-foot">${ivFoot(I)}</p></section>`;
@@ -778,7 +778,7 @@
     async function afterInterview(I) {
       D.interview = I;
       if (I.status === 'done') {
-        quiet(api('/api/student/interview/summary', {})); // Rodo writes the summary for the team; nobody waits for it
+        quiet(api('/api/student/interview/summary', {})); // BaseLattice writes the summary for the team; nobody waits for it
         D = await api('/api/student/me'); TZ = D.time_zone;
         render(); scrollTo(0, 0);
         return toast('Thank you! Video 1 is open now.');
@@ -792,7 +792,7 @@
       const message = ta.value.trim();
       if (!message) return;
       if (micRec) micRec.stop();
-      box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is reading…</div>`); box.scrollTop = box.scrollHeight;
+      box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">BaseLattice is reading…</div>`); box.scrollTop = box.scrollHeight;
       ta.value = ''; ta.disabled = true;
       act('interview', btn, async () => {
         try { await afterInterview((await api('/api/student/interview', { message })).interview); }
@@ -811,8 +811,8 @@
     const left = cur ? Math.max(1, Math.ceil((cur.seconds - (cur.progress?.seconds || 0)) / 60)) : 0;
     const mode = due ? 'quiz' : 'play';
     const cap = !cur ? '' : due ? (waiting ? 'See your test' : last ? 'Try the test again' : 'Take the test') : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`;
-    const sub = !cur ? '' : !due ? cur.summary : waiting ? 'Rodo has not marked your written answer yet. Open the test and press “Mark it again”.'
-      : last ? `Your last try: ${last.total} of ${C.total}. You need ${C.pass}. Watch the video again or let Rodo explain in Malayalam, then try again.`
+    const sub = !cur ? '' : !due ? cur.summary : waiting ? 'BaseLattice has not marked your written answer yet. Open the test and press “Mark it again”.'
+      : last ? `Your last try: ${last.total} of ${C.total}. You need ${C.pass}. Watch the video again or let BaseLattice explain in Malayalam, then try again.`
         : `You watched it. Now the test: 5 questions and 1 short written answer. ${C.pass} of ${C.total} passes and opens the next video.`;
     const art = '<img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
     const hero = chatFirst ? interviewCard(D.interview) : cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">${art}
@@ -838,7 +838,7 @@
       : v.progress?.done_at ? (v.quiz?.last?.status === 'pending' ? 'Test: waiting for marks' : v.quiz?.last ? `Test: ${v.quiz.last.total} of ${C.total} · try again` : 'Take the test')
         : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
     return `${planWaits() && !chatFirst ? `${workdayNudge(chatFirst)}${hero}` : `${hero}${workdayNudge(chatFirst)}`}
-      <div class="row-h"><h2>All videos</h2><span class="sub">${chatFirst ? 'Video 1 opens after your chat with Rodo' : `${done} of ${total} passed · watch each video, then pass its test (${C.pass} of ${C.total})`}</span></div>
+      <div class="row-h"><h2>All videos</h2><span class="sub">${chatFirst ? 'Video 1 opens after your chat with BaseLattice' : `${done} of ${total} passed · watch each video, then pass its test (${C.pass} of ${C.total})`}</span></div>
       <div class="rail-wrap">
         <button class="rail-btn prev" type="button" aria-label="Previous videos" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="rail" id="vrail">${D.videos.map((v, k) => `<button class="vt${v.locked ? ' locked' : ''}${v === cur ? ' now' : ''}" type="button" data-video="${esc(v.id)}" data-i="${k}">
@@ -904,27 +904,27 @@
      manager asks them (each one a task). The team may have made it; Rodo keeps it from the chat. */
   const planWaits = () => ['pending', 'open'].includes(D.workday?.plan?.review);
   const wdPlan = P => `<div class="card-h"><h2>${P.made ? 'Your plan' : 'Your tasks'}</h2><span class="sub">${P.open} open</span></div>
-    ${['pending', 'open'].includes(P.review) ? '<p class="sub wd-plan-note">Rodo is going through it with you in the chat. Tell him what is missing or wrong.</p>' : ''}
-    ${P.places.length ? P.places.map(g => `<p class="wd-place">${esc(g.label)}</p><ul class="wd-tasks">${g.tasks.map(t => wdTask(t, !D.viewing)).join('')}</ul>`).join('') : '<p class="sub">Rodo writes your tasks here as you tell him about them.</p>'}
+    ${['pending', 'open'].includes(P.review) ? '<p class="sub wd-plan-note">BaseLattice is going through it with you in the chat. Tell it what is missing or wrong.</p>' : ''}
+    ${P.places.length ? P.places.map(g => `<p class="wd-place">${esc(g.label)}</p><ul class="wd-tasks">${g.tasks.map(t => wdTask(t, !D.viewing)).join('')}</ul>`).join('') : '<p class="sub">BaseLattice writes your tasks here as you tell it about them.</p>'}
     ${P.done.length ? `<details class="wd-done"><summary>Done lately (${P.done.length})</summary><ul class="wd-tasks">${P.done.map(t => wdTask(t, false)).join('')}</ul></details>` : ''}`;
   // On the Course page: today's day at work, under the video banner; above it while the team's plan waits.
   function workdayNudge(chatFirst) {
     const B = D.workday;
     if (!B?.open || chatFirst) return '';
-    if (planWaits()) return `<section class="card wd-nudge wd-plan-first"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Rodo has a plan for you</h2>
-      <span class="sub">${B.plan.review === 'open' ? 'Let’s finish it together: a few more questions from Rodo.' : 'We looked at your situation at work and made a plan for you. To make it better, Rodo has a few questions.'}</span></div></div>
+    if (planWaits()) return `<section class="card wd-nudge wd-plan-first"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>BaseLattice has a plan for you</h2>
+      <span class="sub">${B.plan.review === 'open' ? 'Let’s finish it together: a few more questions from BaseLattice.' : 'We looked at your situation at work and made a plan for you. To make it better, BaseLattice has a few questions.'}</span></div></div>
       <a class="btn wine sm" href="#workday">Open my plan</a></section>`;
     return `<section class="card wd-nudge"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>Today at work · Day ${B.day} of ${B.of}</h2>
-      <span class="sub">${B.answers ? `You told Rodo about ${B.tasks} task${B.tasks === 1 ? '' : 's'} today. Add more, or tell him how one went.` : B.working_day ? 'Tell Rodo the tasks you got today: he helps you understand each one, plan it and write your reply.' : 'It’s your weekend. On your next working day, tell Rodo the tasks you get: he helps with each one.'}</span></div></div>
-      <a class="btn wine sm" href="#workday">${B.answers ? 'Open today' : 'Tell Rodo'}</a></section>`;
+      <span class="sub">${B.answers ? `You told BaseLattice about ${B.tasks} task${B.tasks === 1 ? '' : 's'} today. Add more, or tell it how one went.` : B.working_day ? 'Tell BaseLattice the tasks you got today: it helps you understand each one, plan it and write your reply.' : 'It’s your weekend. On your next working day, tell BaseLattice the tasks you get: it helps with each one.'}</span></div></div>
+      <a class="btn wine sm" href="#workday">${B.answers ? 'Open today' : 'Tell BaseLattice'}</a></section>`;
   }
   function courseWorkday() {
     const W = WD, B = D.workday;
-    const head = header('Today at work', 'Every working day, tell Rodo the tasks you got at work: he helps you understand each one, plan it and write your reply.');
+    const head = header('Today at work', 'Every working day, tell BaseLattice the tasks you got at work: it helps you understand each one, plan it and write your reply.');
     if (!W) return `${head}<section class="card"><p class="sub">Opening your day…</p></section>`;
     const T = wdShown || W.workday, past = !T.today, S = W.settings, review = ['pending', 'open'].includes(W.plan?.review);
     return `${head}
-      <div class="cols"><div class="stack"><section class="card now iv-card wd-card" id="wd-card"><div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${past ? `Day ${T.day} · ${esc(fmtDate(T.date))}` : `Today · Day ${T.day} of ${T.of}`}</h2><span class="sub">${past ? 'An earlier day, to read again' : review ? 'Your plan: a few questions from Rodo' : W.working_day ? 'Your tasks from work, one by one' : 'Your weekend: plan the week ahead, if you like'}</span></div></div>${past ? '<button class="btn ghost sm" type="button" id="wd-back">Back to today</button>' : ''}</div>
+      <div class="cols"><div class="stack"><section class="card now iv-card wd-card" id="wd-card"><div class="card-h"><div class="rodo-h"><img src="/students/assets/rodo-round-small.svg" alt=""><div><h2>${past ? `Day ${T.day} · ${esc(fmtDate(T.date))}` : `Today · Day ${T.day} of ${T.of}`}</h2><span class="sub">${past ? 'An earlier day, to read again' : review ? 'Your plan: a few questions from BaseLattice' : W.working_day ? 'Your tasks from work, one by one' : 'Your weekend: plan the week ahead, if you like'}</span></div></div>${past ? '<button class="btn ghost sm" type="button" id="wd-back">Back to today</button>' : ''}</div>
         <div class="chat iv-chat" id="wd-chat">${T.messages.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>` : `<div class="msg rodo">${rich(m.content)}</div>`).join('')}</div>
         ${past ? '' : `<form class="chat-form" id="wd-form"><textarea id="wd-m" name="m" rows="2" maxlength="2000" placeholder="${review ? 'Your answer…' : 'A task from today…'}" required></textarea><button class="btn wine" type="submit">Send</button></form>${micRow('wd-m')}<p class="sub iv-foot" id="wd-foot">${wdFoot(T)}</p>`}</section></div>
       <div class="stack"><section class="card" id="wd-tasks">${past ? wdTasks(T) : wdPlan(W.plan)}</section>
@@ -933,7 +933,7 @@
         <section class="card"><div class="card-h"><h2>Reminder</h2></div>
           <form class="wd-remind" id="wd-remind"><label class="terms-ok"><input type="checkbox" name="remind"${S.remind ? ' checked' : ''}> <span>Remind me by email at</span></label>
           <select name="remind_at" aria-label="Reminder time">${S.times.map(t => `<option${t === S.remind_at ? ' selected' : ''}>${t}</option>`).join('')}</select></form>
-          <p class="sub" style="margin:8px 0 0">On working days, only when you haven’t told Rodo anything yet. Times are in ${esc(S.zone)} time.</p></section></div></div>`;
+          <p class="sub" style="margin:8px 0 0">On working days, only when you haven’t told BaseLattice anything yet. Times are in ${esc(S.zone)} time.</p></section></div></div>`;
   }
   async function loadWorkday() {
     if (wdLoading) return;
@@ -989,7 +989,7 @@
       WD.workday = T; if (P) WD.plan = P;
       D.workday = { ...D.workday, answers: T.answers, tasks: T.tasks.length, ...(P && { plan: { made: P.made, review: P.review, open: P.open } }) };
       if (T.status === 'done' && was !== 'done') {
-        quiet(api('/api/student/workday/summary', { date: T.date })); // Rodo sums up the day for the team; nobody waits for it
+        quiet(api('/api/student/workday/summary', { date: T.date })); // BaseLattice sums up the day for the team; nobody waits for it
         render(); return toast('Done for today. Thank you!');
       }
       box.querySelector('.typing')?.remove();
@@ -1006,7 +1006,7 @@
       const message = ta.value.trim();
       if (!message) return;
       if (micRec) micRec.stop();
-      box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is reading…</div>`); box.scrollTop = box.scrollHeight;
+      box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">BaseLattice is reading…</div>`); box.scrollTop = box.scrollHeight;
       ta.value = ''; ta.disabled = true;
       act('workday', btn, async () => {
         try { const r = await api('/api/student/workday', { message }); after(r.workday, r.plan); }
@@ -1029,7 +1029,7 @@
         <form id="profile"><div class="field"><label for="p-name">Name</label><input id="p-name" type="text" maxlength="80" value="${esc(s.name)}" required><span class="hint">${watch() ? 'The name the BaseLattice team sees.' : 'Your certificate shows this name. Write it as you want it printed.'}</span></div>
         <button class="btn sm" type="submit">Save name</button></form></section>
         <section class="card"><div class="card-h"><h2>Your course</h2></div><p><b>${esc(D.track.name)}</b></p><p class="sub">${watch() ? `Private · ${C.videos} videos · ${C.watched || 0} of ${C.videos} watched` : `Free · ${C.videos} videos · ${C.passed} of ${C.videos} tests passed`}</p>
-        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. ${watch() ? 'They also see which videos you watched. Nothing else: no screen recording.' : 'They also see your chat with Rodo, your test answers, your assignments and their marks. Nothing else: no screen recording, and nothing you type until you send it.'}</p>
+        <p class="sub track-note"><b>What the team can see:</b> while the portal is open, the team sees which page you are on and, in a video, where you are and whether it is playing. ${watch() ? 'They also see which videos you watched. Nothing else: no screen recording.' : 'They also see your chat with BaseLattice, your test answers, your assignments and their marks. Nothing else: no screen recording, and nothing you type until you send it.'}</p>
         <hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><button class="btn ghost" type="button" id="logout">Sign out on every device</button></section></div>
       ${watch() ? '' : `<section class="card" style="margin-top:18px"><div class="card-h"><h2>Your certificate</h2></div>
         ${cert ? `<p class="sub">You passed every test. Open, print or save it as a PDF.</p><div class="doc-links"><a class="btn wine" href="${esc(cert.link)}" target="_blank" rel="noopener">${esc(cert.label)}</a></div>`
@@ -1044,16 +1044,16 @@
   const workDraft = id => { try { return localStorage.getItem(workDraftKey(id)); } catch { return null; } };
   const keepWorkDraft = (id, t) => { try { if (t.trim()) localStorage.setItem(workDraftKey(id), t); else localStorage.removeItem(workDraftKey(id)); } catch { /* private mode */ } };
   function workResult(a, w) {
-    const pend = a.status === 'pending', title = a.done ? 'Done' : pend ? 'Waiting for Rodo’s marks' : `Not yet: you need ${w.pass}`;
+    const pend = a.status === 'pending', title = a.done ? 'Done' : pend ? 'Waiting for BaseLattice’s marks' : `Not yet: you need ${w.pass}`;
     const note = x => `<li class="${x.marks >= x.of ? 'ok-i' : x.marks > 0 ? 'part-i' : 'no-i'}">${esc(x.note)} <span class="sub">(${x.marks} of ${x.of})</span></li>`;
     const marked = a.status === 'marked' ? `${a.by === 'team' ? `<p class="note"><b>Marked by the BaseLattice team: ${a.marks} of ${w.total}.</b>${a.team_note ? ` ${esc(a.team_note)}` : ''}</p>` : ''}
-        ${a.notes.length ? `${a.by === 'team' ? '<p class="sub">Rodo’s notes:</p>' : ''}<ul class="quiz-list">${a.notes.map(note).join('')}</ul>` : ''}
+        ${a.notes.length ? `${a.by === 'team' ? '<p class="sub">BaseLattice’s notes:</p>' : ''}<ul class="quiz-list">${a.notes.map(note).join('')}</ul>` : ''}
         ${a.feedback ? `<p class="quiz-fb">${esc(a.feedback)}</p>` : ''}${a.feedback_ml ? `<p class="quiz-ml" lang="ml">${esc(a.feedback_ml)}</p>` : ''}`
-      : '<p class="note">Rodo could not mark this yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
+      : '<p class="note">BaseLattice could not mark this yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
     return {
       head: `<div class="quiz-res ${a.done ? 'ok' : pend ? '' : 'no'}"><div class="quiz-score"><b class="mono">${pend ? '…' : a.marks}</b><span>of ${w.total}</span></div>
         <div><b>${title}</b><span class="sub">Version ${a.n} · ${esc(fmtDate(a.at.slice(0, 10)))}</span></div></div>`,
-      body: `<h3 class="quiz-h">Rodo’s notes</h3>${marked}<details class="quiz-old"><summary>What you sent</summary><p class="quiz-text">${nl(a.text)}</p></details>`,
+      body: `<h3 class="quiz-h">BaseLattice’s notes</h3>${marked}<details class="quiz-old"><summary>What you sent</summary><p class="quiz-text">${nl(a.text)}</p></details>`,
     };
   }
   function workPage(w) {
@@ -1069,7 +1069,7 @@
     if (done) acts.push(`<button class="btn ${k + 1 < list.length && !list[k + 1].locked ? 'ghost' : 'wine'}" type="button" data-work-back>All assignments</button>`);
     if (done && k + 1 < list.length && !list[k + 1].locked) acts.push(`<button class="btn wine" type="button" data-work="${esc(list[k + 1].id)}">Next: ${esc(list[k + 1].title)}</button>`);
     const res = !form && last ? workResult(last, w) : null;
-    const limit = !done && !waiting && !w.locked && w.tries_left <= 0 ? `<p class="note">You have sent this assignment ${w.tries_per_day} times today. Read Rodo’s notes and send it again tomorrow.</p>` : '';
+    const limit = !done && !waiting && !w.locked && w.tries_left <= 0 ? `<p class="note">You have sent this assignment ${w.tries_per_day} times today. Read BaseLattice’s notes and send it again tomorrow.</p>` : '';
     const d = w.data;
     const table = d ? `<section class="card"><div class="card-h"><h2>The numbers</h2><span class="sub">${esc(d.caption)}</span></div>
         <table class="tbl"><thead><tr>${d.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.rows.map(r => `<tr>${r.map((c, i) => i ? `<td class="mono">${esc(c)}</td>` : `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
@@ -1080,15 +1080,15 @@
         <div class="field quiz-w">
           <textarea id="work-text" name="text" rows="14" maxlength="8000" aria-label="Your work" placeholder="Write in English. You can explain in Malayalam too, but keep the terms and the numbers in English.">${esc(text)}</textarea>
           ${micRow('work-text')}<span class="sub" id="work-count"></span></div>
-        <p class="sub">${w.tries_left} of ${w.tries_per_day} tries left today. Your draft stays in this browser until you send it. Rodo marks it in a few seconds.</p>
+        <p class="sub">${w.tries_left} of ${w.tries_per_day} tries left today. Your draft stays in this browser until you send it. BaseLattice marks it in a few seconds.</p>
         <p class="err" id="work-err" hidden></p>
-        <div class="quiz-acts"><button class="btn wine" type="submit">Send to Rodo</button>${last ? '<button class="btn ghost" type="button" id="wk-cancel">Back to Rodo’s notes</button>' : ''}</div></form>` : '';
+        <div class="quiz-acts"><button class="btn wine" type="submit">Send to BaseLattice</button>${last ? '<button class="btn ghost" type="button" id="wk-cancel">Back to BaseLattice’s notes</button>' : ''}</div></form>` : '';
     return `<div class="head"><div><p class="eyebrow">Assignment ${k + 1} of ${list.length} · about ${esc(w.minutes)} min${done ? ' · ✓ done' : ''}</p><h1>${esc(w.title)}</h1></div><button class="btn ghost sm" type="button" data-work-back>← All assignments</button></div>
       <div class="stack work-page">
         <section class="card"><div class="card-h"><h2>The task</h2>${done ? `<span class="chip ok">✓ Done · ${w.best} of ${w.total}</span>` : ''}</div><p class="work-brief">${esc(w.brief)}</p>
           <h3 class="quiz-h">What to hand in</h3><ol class="course-notes">${w.hand_in.map(h => `<li>${esc(h)}</li>`).join('')}</ol></section>
         ${table}
-        <section class="card"><div class="card-h"><h2>${form ? (last ? `Version ${w.attempts.length + 1}` : 'Your work') : 'Rodo’s marks'}</h2><span class="sub">${w.pass} of ${w.total} marks it done</span></div>
+        <section class="card"><div class="card-h"><h2>${form ? (last ? `Version ${w.attempts.length + 1}` : 'Your work') : 'BaseLattice’s marks'}</h2><span class="sub">${w.pass} of ${w.total} marks it done</span></div>
           <div class="quiz" id="work">${w.locked ? `<p class="note">This assignment opens after you pass the test on video ${after?.n || ''}${after?.title ? `, “${esc(after.title)}”` : ''}. You can read it now.</p>` : ''}
             ${res ? res.head : ''}${limit}${acts.length ? `<div class="quiz-acts">${acts.join('')}</div>` : ''}${res ? res.body : ''}${box}${old}</div></section>
       </div>`;
@@ -1102,8 +1102,8 @@
     workOpen = r.work; D.work = r.list; workForm = null;
     render(); $('work')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     if (a?.done) toast(`Done: ${a.marks} of ${r.work.total}. Well done!`);
-    else if (a?.status === 'pending') toast('Rodo could not mark it yet. Press “Mark it again”.');
-    else if (a) toast(`${a.marks} of ${r.work.total}. You need ${r.work.pass}. Read Rodo’s notes, then send a new version.`);
+    else if (a?.status === 'pending') toast('BaseLattice could not mark it yet. Press “Mark it again”.');
+    else if (a) toast(`${a.marks} of ${r.work.total}. You need ${r.work.pass}. Read BaseLattice’s notes, then send a new version.`);
   }
   function wireWork() {
     document.querySelectorAll('[data-work]').forEach(b => b.addEventListener('click', () => openWorkPage(b.dataset.work, b)));
@@ -1131,13 +1131,13 @@
       $('work-err').hidden = true;
       if (words() < w.min_words) { ta.focus(); return err(`Write a little more first: at least ${w.min_words} words. You have ${words()}.`); }
       if (micRec) micRec.stop();
-      const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Rodo is marking your work…';
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'BaseLattice is marking your work…';
       try {
         const r = await api(`/api/student/work/${encodeURIComponent(w.id)}`, { text: ta.value.trim() });
         keepWorkDraft(w.id, ''); afterWork(r);
       } catch (x) {
         if (x.status === 401) return showLogin('Your session ended. Sign in again.');
-        btn.disabled = false; btn.textContent = 'Send to Rodo';
+        btn.disabled = false; btn.textContent = 'Send to BaseLattice';
         // Done, waiting or out of tries in another window: show it as it is now (the draft is kept).
         if (x.status === 409 || x.status === 429) { toast(x.message, true); return openWorkPage(w.id); }
         err(x.message);
@@ -1173,8 +1173,8 @@
 
   /* ---------- Ask Rodo ---------- */
   const ASK_STARTERS = {
-    qa: ['How do I write a bug report a developer can repeat?', 'What should I test first in BaseLattice?', 'How do I check if Rodo’s answer is right?'],
-    content: ['How do I compare two AI video tools fairly?', 'What makes the first second of a reel work?', 'How do I write a prompt that keeps Rodo looking the same?'],
+    qa: ['How do I write a bug report a developer can repeat?', 'What should I test first in BaseLattice?', 'How do I check if BaseLattice’s answer is right?'],
+    content: ['How do I compare two AI video tools fairly?', 'What makes the first second of a reel work?', 'How do I write a prompt that keeps BaseLattice looking the same?'],
     tech: ['Explain a request from the button to the database', 'What is the difference between a branch and a deploy?', 'How do I start debugging a failed save?'],
   };
   /* Rodo's answers: plain text with **bold**, `code` and ``` blocks. Escaped first, so nothing else becomes HTML. */
@@ -1287,7 +1287,7 @@
   const UP_NEXT = 10;
   let stopVideo = null;
   const quizDrafts = {}; // the free course: a test's answers while typing, kept if the player is closed
-  const quizHelps = {}; // and Rodo's explanations of its questions ("<video>:<question>"), kept the same way
+  const quizHelps = {}; // and BaseLattice's explanations of its questions ("<video>:<question>"), kept the same way
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function openVideo(id, mode) {
     $('dialog').innerHTML = `<div class="dialog-h"><div><p class="eyebrow" id="v-eyebrow"></p><h2 id="dialog-title"></h2></div><button class="x-btn" type="button" id="close" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -1336,8 +1336,8 @@
       if (!checked(v)) {
         const T = course();
         card.innerHTML = `${n ? `<span class="un-thumb">${thumb(n, true, true)}</span>` : ''}
-          <div class="un-b"><span class="un-k">${n ? 'Before the next video' : 'One last step'}</span><b>${T ? 'Take the test on this video: 5 questions and 1 short answer' : 'Tell Rodo what you understood from this video'}</b>
-            <div class="un-acts"><button class="btn sm un-play" type="button" id="un-talk"><span>${T ? 'Take the test' : 'Talk to Rodo'}</span></button><button class="btn sm un-ghost" type="button" id="un-x">Not now</button></div></div>`;
+          <div class="un-b"><span class="un-k">${n ? 'Before the next video' : 'One last step'}</span><b>${T ? 'Take the test on this video: 5 questions and 1 short answer' : 'Tell BaseLattice what you understood from this video'}</b>
+            <div class="un-acts"><button class="btn sm un-play" type="button" id="un-talk"><span>${T ? 'Take the test' : 'Talk to BaseLattice'}</span></button><button class="btn sm un-ghost" type="button" id="un-x">Not now</button></div></div>`;
         card.hidden = false;
         $('un-talk').addEventListener('click', () => openCheck());
         $('un-x').addEventListener('click', () => { cancelled = true; hideCard(); });
@@ -1384,7 +1384,7 @@
       const msgs = c?.messages || [{ role: 'assistant', content: v.check_opener }];
       const n = nextOf(v), done = checked(v);
       box.hidden = false;
-      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="Rodo" width="48" height="48"><div><b>Rodo check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
+      box.innerHTML = `<div class="vcheck-h"><img src="/students/assets/rodo-round-small.svg" alt="BaseLattice" width="48" height="48"><div><b>BaseLattice check-in</b><span class="sub">${done ? 'Done' : 'Unlocks the next video'}</span></div>${done ? '<span class="chip ok">✓</span>' : ''}</div>
         <div class="chat" id="vcheck-chat">${msgs.map(m => `<div class="msg ${m.role === 'user' ? 'me' : 'rodo'}">${esc(m.content)}</div>`).join('')}</div>
         ${done ? `<div class="vcheck-next">${n ? `<button class="btn wine" type="button" id="vc-next">▶ Play next: ${esc(n.title)}</button>` : '<button class="btn wine" type="button" id="vc-back">All videos done · Back to onboarding</button>'}</div>`
           : `<form class="chat-form" id="vcheck-form"><textarea name="m" rows="2" maxlength="1500" placeholder="Your answer…" required></textarea><button class="btn wine" type="submit">Send</button></form>`}`;
@@ -1400,7 +1400,7 @@
         const message = ta.value.trim(), cur = v;
         if (!message) return;
         const btn = form.querySelector('button'); btn.disabled = true; ta.disabled = true;
-        chat.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is reading…</div>`); chat.scrollTop = chat.scrollHeight;
+        chat.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">BaseLattice is reading…</div>`); chat.scrollTop = chat.scrollHeight;
         try {
           await saving;
           const r = await api(`/api/student/videos/${encodeURIComponent(cur.id)}/check`, { message });
@@ -1437,17 +1437,17 @@
     }
     const quizResult = (a, q) => {
       const w = a.written, pend = w.status === 'pending', skip = w.status === 'skipped', cover = q.written.cover || [];
-      const title = a.passed ? 'Passed' : pend ? 'Waiting for Rodo’s marks' : `Not yet: you need ${q.pass}`;
+      const title = a.passed ? 'Passed' : pend ? 'Waiting for BaseLattice’s marks' : `Not yet: you need ${q.pass}`;
       const marks = w.status === 'marked' ? `${w.marks} of ${q.written.marks}` : skip ? 'not marked' : 'waiting';
       const qs = a.mcq.map((m, i) => {
         const Q = q.questions[i], head = `<b>${i + 1}.</b> <span class="quiz-qt">${esc(Q.q)}</span>`;
         return m.right ? `<li class="ok-i">${head}</li>` : `<li class="no-i">${head}<span class="ans">Your answer: ${esc(Q.choices[m.chosen])}</span><span class="ans"><b>The right answer:</b> ${esc(Q.choices[m.answer])}</span>${m.why_ml ? `<span class="quiz-ml" lang="ml">${esc(m.why_ml)}</span>` : ''}</li>`;
       }).join('');
       const written = w.status === 'marked' ? `${w.by === 'team' ? `<p class="note"><b>Marked by the BaseLattice team: ${w.marks} of ${q.written.marks}.</b>${w.team_note ? ` ${esc(w.team_note)}` : ''}</p>` : ''}
-          ${w.notes.length ? `${w.by === 'team' ? '<p class="sub">Rodo’s notes:</p>' : ''}<ul class="quiz-list">${w.notes.map((x, i) => `<li class="${x.met ? 'ok-i' : 'no-i'}">${cover[i] ? `<b>${esc(cover[i])}</b><br>` : ''}${esc(x.note)}</li>`).join('')}</ul>` : ''}
+          ${w.notes.length ? `${w.by === 'team' ? '<p class="sub">BaseLattice’s notes:</p>' : ''}<ul class="quiz-list">${w.notes.map((x, i) => `<li class="${x.met ? 'ok-i' : 'no-i'}">${cover[i] ? `<b>${esc(cover[i])}</b><br>` : ''}${esc(x.note)}</li>`).join('')}</ul>` : ''}
           ${w.feedback ? `<p class="quiz-fb">${esc(w.feedback)}</p>` : ''}${w.feedback_ml ? `<p class="quiz-ml" lang="ml">${esc(w.feedback_ml)}</p>` : ''}`
-        : skip ? `<p class="note">Rodo did not mark the written answer this time: with fewer than 3 questions right, ${q.pass} of ${q.total} is not possible. Watch the video again, then try again.</p>`
-          : '<p class="note">Rodo could not mark your written answer yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
+        : skip ? `<p class="note">BaseLattice did not mark the written answer this time: with fewer than 3 questions right, ${q.pass} of ${q.total} is not possible. Watch the video again, then try again.</p>`
+          : '<p class="note">BaseLattice could not mark your written answer yet. Press “Mark it again”. If it still does not work, the team will mark it for you.</p>';
       return {
         head: `<div class="quiz-res ${a.passed ? 'ok' : pend ? '' : 'no'}"><div class="quiz-score"><b class="mono">${pend ? '…' : a.total}</b><span>of ${q.total}</span></div>
           <div><b>${title}</b><span class="sub">Questions ${a.mcq_marks} of ${q.questions.length} · Written ${marks} · Try ${a.n}</span></div></div>`,
@@ -1459,13 +1459,13 @@
        simple English and in Malayalam, never the answer (students-quizzes.js helpQuiz); "Still not clear?"
        asks Rodo more about it. */
     const helpBody = h => {
-      if (!h.text) return h.err ? `<p class="err">${esc(h.err)}</p><button class="btn ghost sm qh-retry" type="button">Try again</button>` : '<p class="sub">Rodo is reading the question…</p>';
-      return `<p class="qh-who"><img src="/students/assets/rodo-round-small.svg" alt="" width="22" height="22"><b>Rodo</b></p>
+      if (!h.text) return h.err ? `<p class="err">${esc(h.err)}</p><button class="btn ghost sm qh-retry" type="button">Try again</button>` : '<p class="sub">BaseLattice is reading the question…</p>';
+      return `<p class="qh-who"><img src="/students/assets/rodo-round-small.svg" alt="" width="22" height="22"><b>BaseLattice</b></p>
         <p class="qh-t">${esc(h.text)}</p>${h.text_ml ? `<p class="qh-ml" lang="ml">${esc(h.text_ml)}</p>` : ''}
         ${h.asks.map(a => `<p class="qh-you">${esc(a.ask)}</p><p class="qh-t">${esc(a.answer)}</p>`).join('')}
         ${h.err ? `<p class="err">${esc(h.err)}</p>` : ''}
-        <div class="qh-ask"><input type="text" class="qh-in" maxlength="500" placeholder="Still not clear? Ask Rodo" aria-label="Ask Rodo about this question" value="${esc(h.draft || '')}"${h.busy ? ' disabled' : ''}><button class="btn ghost qh-send" type="button"${h.busy ? ' disabled' : ''}>${h.busy ? 'Asking…' : 'Ask'}</button></div>
-        <p class="sub">Rodo explains the question, not the answer. Ask in English or Malayalam.</p>`;
+        <div class="qh-ask"><input type="text" class="qh-in" maxlength="500" placeholder="Still not clear? Ask BaseLattice" aria-label="Ask BaseLattice about this question" value="${esc(h.draft || '')}"${h.busy ? ' disabled' : ''}><button class="btn ghost qh-send" type="button"${h.busy ? ' disabled' : ''}>${h.busy ? 'Asking…' : 'Ask'}</button></div>
+        <p class="sub">BaseLattice explains the question, not the answer. Ask in English or Malayalam.</p>`;
     };
     const helpSlot = (key, label) => {
       const h = quizHelps[`${v.id}:${key}`];
@@ -1483,7 +1483,7 @@
           ${helpSlot('w', 'Explain this task')}
           <textarea id="quiz-text" name="text" rows="6" maxlength="4000"${cover.length ? ' aria-describedby="quiz-cover"' : ''} placeholder="Write in English, Malayalam or both. Use the English terms from the video.">${esc(d.text || '')}</textarea>
           ${micRow('quiz-text')}<span class="sub" id="quiz-count"></span></div>
-        <p class="sub">${q.tries_left} of ${q.tries_per_day} tries left today. Rodo marks the written answer; it takes a few seconds.</p>
+        <p class="sub">${q.tries_left} of ${q.tries_per_day} tries left today. BaseLattice marks the written answer; it takes a few seconds.</p>
         <p class="err" id="quiz-err" hidden></p>
         <button class="btn wine" type="submit">Send my answers</button></form>`;
     };
@@ -1557,7 +1557,7 @@
       });
       f.addEventListener('keydown', e => {
         if (e.key !== 'Enter' || e.isComposing || !e.target.matches('.qh-in')) return;
-        e.preventDefault(); // Enter asks Rodo; it does not send the test
+        e.preventDefault(); // Enter asks BaseLattice; it does not send the test
         e.target.closest('[data-help-box]').querySelector('.qh-send').click();
       });
       f.addEventListener('input', e => { if (e.target.matches('.qh-in')) helpOf(e.target.closest('[data-help-box]').dataset.helpBox).draft = e.target.value; });
@@ -1569,7 +1569,7 @@
         if (missing >= 0) { f.querySelectorAll('.quiz-q')[missing].scrollIntoView({ block: 'center', behavior: 'smooth' }); return err(`Answer question ${missing + 1} first. Every question needs an answer.`); }
         if (words() < q.min_words) { ta.focus(); return err(`Write a little more first: at least ${q.min_words} words. You have ${words()}.`); }
         if (micRec) micRec.stop();
-        const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Rodo is marking your answer…';
+        const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'BaseLattice is marking your answer…';
         try {
           await saving;
           const r = await api(`/api/student/videos/${encodeURIComponent(cur.id)}/quiz`, { answers: d.answers, text: d.text.trim() });
@@ -1598,15 +1598,15 @@
       const first = firstName(D.student.name), more = opened.length ? ` New ${opened.length === 1 ? 'assignment' : 'assignments'} on the Assignments page: ${opened.map(w => `“${w.title}”`).join(' and ')}.` : '';
       if (D.course.done && !wasDone) toast(`You passed every test${first ? `, ${first}` : ''}! Your course certificate is on your Profile.${more}`);
       else if (a?.passed) toast(`Passed: ${a.total} of ${q.total}.${after?.locked ? ` To open video ${vn(after)}, ${lockNeed(after, k + 1)}.` : n ? ' The next video is open.' : ''}${more}`);
-      else if (a?.written.status === 'pending') toast('Rodo could not mark your written answer yet. Press “Mark it again”.');
+      else if (a?.written.status === 'pending') toast('BaseLattice could not mark your written answer yet. Press “Mark it again”.');
       else if (a) toast(`${a.total} of ${q.total}. You need ${q.pass}. Read the explanations, then try again.`);
     }
     // Opens on the spot: the "watched" save runs in the background and sending waits for it.
     function openCheck() {
       const nearEnd = el.ended || ((el.duration || v.seconds) - el.currentTime) <= UP_NEXT + 1;
-      if (!v.progress?.done_at && !nearEnd) { $('vid-msg').textContent = course() ? 'Watch this video to the end first, then take the test.' : 'Watch this video to the end first, then tell Rodo what you understood.'; return; }
+      if (!v.progress?.done_at && !nearEnd) { $('vid-msg').textContent = course() ? 'Watch this video to the end first, then take the test.' : 'Watch this video to the end first, then tell BaseLattice what you understood.'; return; }
       const seen = (v.progress?.watched || 0) + watchedAdd;
-      if (!v.progress?.done_at && seen < v.seconds * 0.9) { hideCard(); $('vid-msg').textContent = `You have watched ${clock(seen)} of ${clock(v.seconds)}. Go back and watch the parts you missed; then ${course() ? 'the test' : 'Rodo’s check-in'} opens.`; return; }
+      if (!v.progress?.done_at && seen < v.seconds * 0.9) { hideCard(); $('vid-msg').textContent = `You have watched ${clock(seen)} of ${clock(v.seconds)}. Go back and watch the parts you missed; then ${course() ? 'the test' : 'BaseLattice’s check-in'} opens.`; return; }
       hideCard(); el.pause();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       stage.classList.remove('pl-max');
@@ -1707,7 +1707,7 @@
       if (!n) return;
       if (checked(v)) return go(n, false);
       if (v.progress?.done_at) return openCheck();
-      $('vid-msg').textContent = course() ? 'Watch this video to the end, then pass its test. The next video opens after that.' : 'Watch this video to the end, then tell Rodo what you understood. The next video opens after that.';
+      $('vid-msg').textContent = course() ? 'Watch this video to the end, then pass its test. The next video opens after that.' : 'Watch this video to the end, then tell BaseLattice what you understood. The next video opens after that.';
     });
     $('close').addEventListener('click', closeDialog);
     stopVideo = () => { save(true); liveVideo = () => null; setTimeout(report, 100); hideCard(); document.removeEventListener('visibilitychange', onHide); removeEventListener('keydown', onKey); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
@@ -1759,7 +1759,7 @@
         e.preventDefault();
         const message = ta.value.trim(); if (!message) return;
         const btn = form.querySelector('button');
-        box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is writing…</div>`); box.scrollTop = box.scrollHeight;
+        box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">BaseLattice is writing…</div>`); box.scrollTop = box.scrollHeight;
         ta.value = ''; ta.disabled = true;
         act(`chat-${mode}`, btn, async () => {
           try { const r = await api('/api/student/chat', { mode, message }); D.today[mode] = r.chat; }
@@ -1786,11 +1786,11 @@
     today() {
       document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => act(`clock`, b, async () => {
         const r = await api('/api/student/clock', { action: b.dataset.clock }); D.today = { ...D.today, ...r.today }; render();
-      }, { in: 'Clocked in. Now your standup with Rodo.', lunch_out: 'Enjoy your lunch. Back in an hour.', lunch_in: 'Welcome back.', out: 'Clocked out. See you tomorrow!' }[b.dataset.clock])));
+      }, { in: 'Clocked in. Now your standup with BaseLattice.', lunch_out: 'Enjoy your lunch. Back in an hour.', lunch_in: 'Welcome back.', out: 'Clocked out. See you tomorrow!' }[b.dataset.clock])));
       wireChat('standup'); wireChat('eod'); wireTasks();
       $('next-task')?.addEventListener('click', e => act('next-task', e.currentTarget, async () => {
         const r = await api('/api/student/tasks/next', {}); D.tasks.push(r.task); D.next_tasks_left = Math.max(0, (D.next_tasks_left || 1) - 1); render();
-      }, 'Rodo added your next task.'));
+      }, 'BaseLattice added your next task.'));
       $('took-break')?.addEventListener('click', () => { localStorage.setItem(breakKey(), new Date().toISOString()); toast('Good. Back to it when you’re ready.'); render(); });
       $('biz-form')?.addEventListener('submit', e => {
         e.preventDefault();
@@ -1817,7 +1817,7 @@
     onboarding() {
       document.querySelectorAll('[data-video]').forEach(b => b.addEventListener('click', () => {
         const i = Number(b.dataset.i), v = D.videos[i];
-        if (v.locked) return toast(course() ? (i === 0 ? 'First, the chat with Rodo above. Video 1 opens after it.' : `First ${lockNeed(v, i)}.`) : `Finish video ${i} first: watch it and tell Rodo what you understood.`, true);
+        if (v.locked) return toast(course() ? (i === 0 ? 'First, the chat with BaseLattice above. Video 1 opens after it.' : `First ${lockNeed(v, i)}.`) : `Finish video ${i} first: watch it and tell BaseLattice what you understood.`, true);
         openVideo(b.dataset.video, 'play');
       }));
       document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openVideo(b.dataset.open, b.dataset.mode); }));
@@ -1891,7 +1891,7 @@
         micRec?.stop();
         const message = ta.value.trim(); if (!message) return;
         box.querySelector('.ask-starters')?.remove();
-        box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">Rodo is thinking…</div>`); box.scrollTop = box.scrollHeight;
+        box.insertAdjacentHTML('beforeend', `<div class="msg me">${esc(message)}</div><div class="msg rodo typing">BaseLattice is thinking…</div>`); box.scrollTop = box.scrollHeight;
         ta.value = ''; ta.disabled = true;
         act('ask', form.querySelector('button'), async () => {
           try {

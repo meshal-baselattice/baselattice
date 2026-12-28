@@ -36,7 +36,7 @@
   let checkupAsked = false;
   let focusScope = null;
   const pending = () => st.sending || st.pendingAction || st.pendingAttention || st.reviewing || st.requestingCredits || st.reading;
-  let lastFile = null;      // the last file sent to Rodo, whole, so "Import into …" can put it into a module as it is
+  let lastFile = null;      // the last file sent to BaseLattice, whole, so "Import into …" can put it into a module as it is
   let file = null;          // { name, kind: 'table'|'image', text?, mediaType?, data?, url?, label }
   // Pictures sent while this page is open, by message key: the server keeps only the picture's name.
   const seen = new Map();
@@ -235,7 +235,7 @@
     finally { if (epoch === sessionEpoch) { st.loadingChat = false; paint(); notifyAttention(); } }
   }
   async function waitForJob(job, activeApi, epoch) {
-    if (!job?.id || !/^[a-zA-Z0-9_-]{1,100}$/.test(job.id)) throw new Error('Rodo couldn’t start this review. Try again.');
+    if (!job?.id || !/^[a-zA-Z0-9_-]{1,100}$/.test(job.id)) throw new Error('BaseLattice couldn’t start this review. Try again.');
     st.jobId = job.id;
     paint();
     for (let attempt = 0; attempt < 180; attempt++) {
@@ -243,11 +243,11 @@
       const result = await activeApi.call(`/api/assistant/jobs/${encodeURIComponent(job.id)}`);
       if (epoch !== sessionEpoch) throw Object.assign(new Error('Sign-in changed.'), { quiet: true });
       if (result.job?.status === 'done') return result;
-      if (result.job?.status === 'failed') throw Object.assign(new Error(result.error || result.job.error || 'Rodo couldn’t finish that request. Please try again.'), { status: 502 });
-      if (!['queued', 'running'].includes(result.job?.status)) throw new Error('Rodo couldn’t confirm this request. Reload to check the latest conversation.');
+      if (result.job?.status === 'failed') throw Object.assign(new Error(result.error || result.job.error || 'BaseLattice couldn’t finish that request. Please try again.'), { status: 502 });
+      if (!['queued', 'running'].includes(result.job?.status)) throw new Error('BaseLattice couldn’t confirm this request. Reload to check the latest conversation.');
       await new Promise(resolve => setTimeout(resolve, 2000));
     }
-    throw new Error('Rodo is still working. Reload to return to this request.');
+    throw new Error('BaseLattice is still working. Reload to return to this request.');
   }
   async function resumeJob(job, activeApi, epoch) {
     if (st.jobId === job.id) return;
@@ -255,9 +255,9 @@
     try {
       const result = await waitForJob(job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
-      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
+      st.messages = result.messages || st.messages; st.credits = result.credits || st.credits; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'BaseLattice replied.'; notifyAttention();
       if (result.chat != null) { st.chat = result.chat; st.nextChat = null; } if (result.chats) st.chats = result.chats;
-      window.BLMade?.refresh?.(); // every reply: a card made into a module, or records Rodo saved (B39)
+      window.BLMade?.refresh?.(); // every reply: a card made into a module, or records BaseLattice saved (B39)
       loadAlerts();
     } catch (error) { if (epoch === sessionEpoch && !error.quiet) { st.jobError = error.message; activeApi.toast(error.message); } }
     finally { if (epoch === sessionEpoch) { st.sending = false; st.jobId = null; paint(); } }
@@ -446,12 +446,12 @@
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
     // All the AI included for this client is used (28 Dec 2026): the chat closes and the way on is to contact us.
-    if (c?.ai?.out) return `<div class="ws-ai-out ws-ai-done"><p><b>You’ve used all the AI in your workspace.</b> ${c.requestedAt ? 'We have your message and will email you. Your lists and records keep working.' : 'Rodo’s chat, files and new modules have stopped. Your lists, orders, stock, reports and team keep working. Ask for a top-up to keep using Rodo.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>'}<p class="ws-small">Or write to <a href="mailto:hello@baselattice.com">hello@baselattice.com</a></p></div>`;
-    if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used this month’s AI.</b> ${c.requestedAt ? 'Request received. Your lists, orders, stock, reports and team keep working.' : 'Your lists, orders, stock, reports and team keep working. Ask for a top-up to go on with Rodo now.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>'}</div>`;
+    if (c?.ai?.out) return `<div class="ws-ai-out ws-ai-done"><p><b>You’ve used all the AI in your workspace.</b> ${c.requestedAt ? 'We have your message and will email you. Your lists and records keep working.' : 'BaseLattice’s chat, files and new modules have stopped. Your lists, orders, stock, reports and team keep working. Ask for a top-up to keep using BaseLattice.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>'}<p class="ws-small">Or write to <a href="mailto:hello@baselattice.com">hello@baselattice.com</a></p></div>`;
+    if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used this month’s AI.</b> ${c.requestedAt ? 'Request received. Your lists, orders, stock, reports and team keep working.' : 'Your lists, orders, stock, reports and team keep working. Ask for a top-up to go on with BaseLattice now.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
-        <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask ${NAME} anything…`}" ${off ? 'disabled' : ''}></textarea>
-        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for Rodo" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1">${attachMenu('ws-ai-menu', 'ws-ai-file', 'ws-ai-cam')}<span class="sp"></span>
+        <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell BaseLattice what to look for, or send the file' : `Ask ${NAME} anything…`}" ${off ? 'disabled' : ''}></textarea>
+        <div class="rz-row"><button type="button" class="rz-btn" data-ai="attach" aria-haspopup="menu" aria-expanded="false" aria-label="Add a file or photo for BaseLattice" ${off ? 'disabled' : ''}>${R ? R.ICONS.ATTACH : '+'}</button><input type="file" id="ws-ai-file" class="vh" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,image/png,image/jpeg,image/webp,image/gif,image/heic" tabindex="-1"><input type="file" id="ws-ai-cam" class="vh" accept="image/*" capture="environment" tabindex="-1">${attachMenu('ws-ai-menu', 'ws-ai-file', 'ws-ai-cam')}<span class="sp"></span>
         ${dictating && R?.canListen && R.langChip ? R.langChip() : ''}${R?.canListen ? `<button type="button" class="rz-btn${dictating ? ' on' : ''}" data-ai="dictate" aria-pressed="${dictating}" aria-label="${dictating ? 'Stop dictation' : 'Dictate a message'}" ${off ? 'disabled' : ''}>${R.ICONS.MIC}</button>` : ''}
         ${R ? `<button type="button" class="rz-btn rz-talk" data-ai="talk" aria-label="Talk with ${NAME}" ${off ? 'disabled' : ''}>${R.ICONS.TALK}</button>` : ''}
         <button type="submit" class="rz-btn rz-go" aria-label="Send" ${off ? 'disabled' : ''}>${R ? R.ICONS.SEND : ICON.send}</button></div></div>
@@ -459,7 +459,7 @@
       </form>`;
   }
   // How Rodo uses your data: in Settings › Rodo and your data (28 Dec 2026), so the start page stays empty.
-  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI. A file uses as much AI as ${st.credits?.fileCost || 5} messages. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from Rodo stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
+  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI. A file uses as much AI as ${st.credits?.fileCost || 5} messages. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from BaseLattice stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
 
   function nudgeCard(a, i) {
     const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date());
@@ -778,7 +778,7 @@
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' && a.which ? whichHtml(a, m, i) : a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Set it up' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Setting up. It’s in Modules, under Being set up. Rodo tells you in the chat when it’s ready.' : 'Setting up. It’s in Setup & requests. Rodo tells you in the chat when it’s ready.') : a.type === 'report' ? 'Saved. It’s on your Reports page.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'report' && a.result?.id ? `<a class="ws-ai-receipt" href="#reports?r=${encodeURIComponent(a.result.id)}">See it in Reports</a>` : ''}${a.state === 'done' && a.type === 'made' && a.result?.id && a.list ? `<a class="ws-ai-receipt" href="#made?m=${encodeURIComponent(a.list.split('.')[0])}&e=${encodeURIComponent(a.list.split('.')[1])}&r=${encodeURIComponent(a.result.id)}">Open ${esc(savedName(a))}</a>` : ''}${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+        ${a.state === 'new' && a.which ? whichHtml(a, m, i) : a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Set it up' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Setting up. It’s in Modules, under Being set up. BaseLattice tells you in the chat when it’s ready.' : 'Setting up. It’s in Setup & requests. BaseLattice tells you in the chat when it’s ready.') : a.type === 'report' ? 'Saved. It’s on your Reports page.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'report' && a.result?.id ? `<a class="ws-ai-receipt" href="#reports?r=${encodeURIComponent(a.result.id)}">See it in Reports</a>` : ''}${a.state === 'done' && a.type === 'made' && a.result?.id && a.list ? `<a class="ws-ai-receipt" href="#made?m=${encodeURIComponent(a.list.split('.')[0])}&e=${encodeURIComponent(a.list.split('.')[1])}&r=${encodeURIComponent(a.result.id)}">Open ${esc(savedName(a))}</a>` : ''}${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -802,13 +802,13 @@
       <div class="rd-head">${R ? R.portrait(null, st.sending ? 'thinking' : 'idle') : ''}<div><b>${NAME}</b><span class="ws-small">${st.sending ? (st.slow ? 'Still waiting for a reply.' : 'Preparing a reply…') : 'Ready'}</span></div></div>
       <p class="ws-ai-new-status" role="status" aria-live="polite" aria-atomic="true">${esc(st.replyNotice || '')}</p>
       <div class="ws-ai-thread">${!st.showAll && msgs.some((m, i) => !isNew(m, i)) ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
-        ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
+        ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for BaseLattice’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
-      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">Rodo saves records for you and can make mistakes. <a href="/privacy">Privacy</a></p></div>
+      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">BaseLattice saves records for you and can make mistakes. <a href="/privacy">Privacy</a></p></div>
     </div>`;
   }
   function dockView() {
-    if (st.messages === null && st.loadError) return '<div class="ws-ai-empty"><p>Rodo couldn’t load. Your workspace is still available.</p><button type="button" class="ws-btn" data-ai="retry">Try again</button></div>';
+    if (st.messages === null && st.loadError) return '<div class="ws-ai-empty"><p>BaseLattice couldn’t load. Your workspace is still available.</p><button type="button" class="ws-btn" data-ai="retry">Try again</button></div>';
     return st.thread ? threadView() : homeView();
   }
   // The page scrolls, not the thread: bring the newest message into view.
@@ -868,7 +868,7 @@
       if (r.job?.id && ['queued', 'running'].includes(r.job.status)) r = await waitForJob(r.job, activeApi, epoch);
       if (epoch !== sessionEpoch) return;
       if (attached?.url) { const mine = [...r.messages].reverse().find(m => m.role === 'user' && m.content === sent && m.key && !before.has(m.key)); if (mine) seen.set(mine.key, attached.url); }
-      st.messages = r.messages; st.credits = r.credits; if (r.chat != null) { st.chat = r.chat; st.nextChat = null; } if (r.chats) st.chats = r.chats; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'Rodo replied.'; notifyAttention();
+      st.messages = r.messages; st.credits = r.credits; if (r.chat != null) { st.chat = r.chat; st.nextChat = null; } if (r.chats) st.chats = r.chats; st.retryOperationId = null; st.retryText = null; st.replyNotice = 'BaseLattice replied.'; notifyAttention();
       // B39: records Rodo saved by himself show in their list at once.
       window.BLMade?.refresh?.();
       // In a new workspace a card guessed from a word in the message only added "See my plan · Tasks" (case 02).
@@ -1231,7 +1231,7 @@
       const review = (last.actions || []).some(a => a.state === 'new') || (last.drafts || []).length > 0 || (last.choices || []).length > 0 || Boolean(last.import || last.insight);
       if (box.isConnected) draw(last.content || '', { review });
     } catch (e) {
-      if (box.isConnected && !e.quiet) draw('', { error: e.message || 'Rodo couldn’t answer just now.' });
+      if (box.isConnected && !e.quiet) draw('', { error: e.message || 'BaseLattice couldn’t answer just now.' });
     } finally { st.sending = false; st.jobId = null; }
   }
   const bar = text => {
@@ -1273,7 +1273,7 @@
   // A file from the bar: read here, then on to the Rodo screen with it attached and the words typed so far.
   document.addEventListener('change', async e => {
     if (e.target.id !== 'ws-bar-file') return;
-    const f = e.target.files?.[0]; e.target.value = ''; if (!f || !canAttach()) { if (f) api?.toast(`${NAME} can’t take a file just now. Open the Rodo screen to see why.`); return; }
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f || !canAttach()) { if (f) api?.toast(`${NAME} can’t take a file just now. Open the BaseLattice screen to see why.`); return; }
     await attachFile(f);
     if (!file) return;
     const ta = api?.app?.querySelector('#ws-bar-text'), words = ta?.value.trim() || '';

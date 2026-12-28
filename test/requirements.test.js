@@ -58,10 +58,10 @@ async function pilotClient() {
 const setup = p => p('/api/ws/setup', { companyName: 'Dana Toys', teamSize: '2-5', currency: 'QAR', theme: 'dark', accent: 'green' });
 const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 
-test('day one opens with no modules assumed; Rodo reads the business, the owner picks the system, and the interview notes proposed requirements', async () => {
+test('day one opens with no modules assumed; BaseLattice reads the business, the owner picks the system, and the interview notes proposed requirements', async () => {
   const { p, id } = await pilotClient();
   const s = ok(await setup(p));
-  assert.deepEqual(s.profile.modules, [], 'no business modules are assumed; Rodo works them out');
+  assert.deepEqual(s.profile.modules, [], 'no business modules are assumed; BaseLattice works them out');
   assert.match((await p('/api/assistant')).body.messages[0].content, /One at a time/);
 
   let v = ok(await p('/api/ws/interview'));
@@ -76,7 +76,7 @@ test('day one opens with no modules assumed; Rodo reads the business, the owner 
 
   v = ok(await p('/api/ws/interview/kind', { kinds: ['erp'] }));
   assert.equal(v.status, 'asking');
-  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Where your records live today', 'When something goes wrong', 'What you will ask Rodo', 'Sample files and data to bring in'], 'every business also gets data, risks and everyday questions (ROD-022/027/028)');
+  assert.deepEqual(v.topics.map(t => t.label), ['Products and stock', 'How you sell', 'Buying from suppliers', 'Invoices and getting paid', 'Reports and daily numbers', 'Team and access', 'Where your records live today', 'When something goes wrong', 'What you will ask BaseLattice', 'Sample files and data to bring in'], 'every business also gets data, risks and everyday questions (ROD-022/027/028)');
   assert.equal(v.topics[0].current, true);
   assert.equal(v.turns.at(-2).role, 'owner');
   assert.equal(v.turns.at(-1).role, 'rodo');
@@ -135,7 +135,7 @@ test('day one opens with no modules assumed; Rodo reads the business, the owner 
   assert.ok(agreedModules.length && agreedModules.every(m => profile.modules.includes(m)), 'the modules the owner agreed switch on');
 });
 
-test('the interview walks every topic to the review, and "not sure" takes Rodo’s pick', async () => {
+test('the interview walks every topic to the review, and "not sure" takes BaseLattice’s pick', async () => {
   const { p } = await pilotClient();
   ok(await setup(p));
   ok(await p('/api/ws/interview/start', {}));
@@ -155,7 +155,7 @@ test('several systems share the reports, team and files topics once', async () =
   assert.ok(keys.includes('crm-leads') && keys.includes('erp-products'));
 });
 
-test('Rodo only picks a kind of system when one clearly fits; otherwise no pick and an open interview', async () => {
+test('BaseLattice only picks a kind of system when one clearly fits; otherwise no pick and an open interview', async () => {
   const { pickByRules } = await import('../server/requirements.js');
   assert.equal(pickByRules('We hold stock in a warehouse and sell to shops'), 'erp');
   assert.equal(pickByRules('We build software for startups and bill them monthly by usage'), null);
@@ -188,10 +188,10 @@ test('the owner can start the interview again: unchecked notes are set aside, ag
   assert.deepEqual(left.map(r => r.id), [keep.id], 'only the agreed one stays');
   const all = (await store.wsList(id)).filter(r => r.type === 'requirement');
   assert.ok(all.length >= 2, 'set-aside notes are kept as history, not deleted');
-  assert.equal(ok(await p('/api/ws/interview/start', {})).status, 'kind', 'Rodo reads the business again');
+  assert.equal(ok(await p('/api/ws/interview/start', {})).status, 'kind', 'BaseLattice reads the business again');
 });
 
-test('notes Rodo sets aside before the check show their reason and can be put back', async () => {
+test('notes BaseLattice sets aside before the check show their reason and can be put back', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
   ok(await p('/api/ws/interview/start', {}));
@@ -205,13 +205,13 @@ test('notes Rodo sets aside before the check show their reason and can be put ba
   const a = v.requirements.find(x => x.id === r.id);
   assert.equal(a.status, 'removed');
   assert.match(a.aside, /client/);
-  assert.ok(v.requirements.filter(x => x.status === 'proposed').every(x => x.why), 'Rodo gives his view on every note he keeps');
+  assert.ok(v.requirements.filter(x => x.status === 'proposed').every(x => x.why), 'BaseLattice gives its view on every note it keeps');
   const back = ok(await p(`/api/ws/r/requirement/${encodeURIComponent(r.id)}`, { status: 'proposed', aside: '', revision: a.revision })).record;
   assert.equal(back.status, 'proposed');
   assert.equal(back.aside || '', '');
 });
 
-test('with many notes, Rodo checks them in batches and every kept note gets his view (15 Dec 2026: 74 notes timed out)', async () => {
+test('with many notes, BaseLattice checks them in batches and every kept note gets its view (15 Dec 2026: 74 notes timed out)', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
   ok(await p('/api/ws/interview/start', {}));

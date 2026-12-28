@@ -48,7 +48,7 @@ export const interviewPending = s => hasInterview(s) && !!s.interview_first && !
 const getRow = async id => strip(await kv.get(`ST#${id}`, 'INTERVIEW', { consistent: true }));
 function opener(s) {
   const f = first(s);
-  return `Hi ${f || 'there'}! I’m Rodo, the AI teammate at BaseLattice. Before the videos, let’s have a short chat, like two colleagues over tea. I want to understand your work, what goes well and what feels hard, so the course can focus on what you need. This is not a test, and there are no wrong answers.
+  return `Hi ${f || 'there'}! I’m BaseLattice, the AI teammate of the BaseLattice team. Before the videos, let’s have a short chat, like two colleagues over tea. I want to understand your work, what goes well and what feels hard, so the course can focus on what you need. This is not a test, and there are no wrong answers.
 
 Write in English, Malayalam or both, or tap Speak. ${ISSUER.name} and the BaseLattice team read this chat and a short summary I write from it, to plan your training. Please don’t write passwords, customer details or your company’s real figures.
 
@@ -87,7 +87,7 @@ const TURN_SCHEMA = {
   additionalProperties: false,
 };
 function turnSystem(s) {
-  return `You are Rodo, the AI teammate at BaseLattice. ${s.name || 'The learner'} is starting a free course on paid marketing for online shops: 10 short videos in Malayalam, with every business term in English. Before the videos you have a first chat with them, like a good colleague and mentor over tea, to understand their work and where they struggle, so that ${ISSUER.name}, who runs the course, can focus the training on what they need. They were told that ${ISSUER.name} and the BaseLattice team read this chat and a short summary you write.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. ${s.name || 'The learner'} is starting a free course on paid marketing for online shops: 10 short videos in Malayalam, with every business term in English. Before the videos you have a first chat with them, like a good colleague and mentor over tea, to understand their work and where they struggle, so that ${ISSUER.name}, who runs the course, can focus the training on what they need. They were told that ${ISSUER.name} and the BaseLattice team read this chat and a short summary you write.
 
 Find out about these topics, one question at a time, roughly in this order, but follow the conversation naturally:
 ${TOPICS.map(([k, q]) => `- ${k}: ${q}`).join('\n')}
@@ -130,7 +130,7 @@ export async function interviewTurn(s, message, { updateStudent }) {
   const msg = text(message, INTERVIEW.chars);
   if (!msg) fail(400, 'Write your answer first.');
   const cur = await getRow(s.id), row = cur || fresh(s);
-  if (row.status === 'done') fail(409, 'Your chat with Rodo is done. Your videos are open.');
+  if (row.status === 'done') fail(409, 'Your chat with BaseLattice is done. Your videos are open.');
   const messages = [...row.messages, { role: 'user', content: msg, at: nowIso() }];
   const next = { ...row, messages };
   const out = answers(next) >= INTERVIEW.max ? { message: closing(s), covered: KEYS, done: true } : await rodoTurn(s, next);
@@ -145,7 +145,7 @@ export async function finishInterview(s, { updateStudent }) {
   if (!hasInterview(s)) fail(404, 'Not found.');
   const cur = await getRow(s.id);
   if (cur?.status === 'done') return interviewView(s, cur);
-  if (!cur || answers(cur) < INTERVIEW.min) fail(400, `Answer a few more of Rodo’s questions first: ${INTERVIEW.min} at least.`);
+  if (!cur || answers(cur) < INTERVIEW.min) fail(400, `Answer a few more of BaseLattice’s questions first: ${INTERVIEW.min} at least.`);
   const saved = await saveRow(s.id, cur, { ...cur, messages: [...cur.messages, { role: 'assistant', content: closing(s), at: nowIso() }], status: 'done', done_at: nowIso() });
   await updateStudent(s.id, { interview_done_at: saved.done_at });
   return interviewView({ ...s, interview_done_at: saved.done_at }, saved);
@@ -167,7 +167,7 @@ const SUMMARY_SCHEMA = {
 };
 function summarySystem(s) {
   const vids = videosFor(s.track).map((v, i) => `${videoNo(v, i)}. ${v.title.replace(/^\d+[A-Z]?\.\s*/, '')}`).join('\n'), work = assignmentsFor(s).map(a => `- ${a.title}`).join('\n');
-  return `You are Rodo, the AI teammate at BaseLattice. Below is your first chat with ${s.name || 'a learner'}, who is starting a free course on paid marketing for online shops. Write a short, honest summary of it for ${ISSUER.name}, who runs the course and will plan the training from it.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. Below is your first chat with ${s.name || 'a learner'}, who is starting a free course on paid marketing for online shops. Write a short, honest summary of it for ${ISSUER.name}, who runs the course and will plan the training from it.
 
 Use only what the learner said in the chat: never guess or add facts. Translate Malayalam into plain English. Write in plain English, short sentences, kind and factual.
 - headline: one sentence: who they are at work and the main thing they need.
@@ -208,7 +208,7 @@ export async function summarizeInterview(s, { again = false } = {}) {
   let summary;
   try {
     if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) throw new Error('daily AI limit');
-    const chat = cur.messages.map(m => `${m.role === 'user' ? (s.name || 'Learner') : 'Rodo'}: ${m.content}`).join('\n\n');
+    const chat = cur.messages.map(m => `${m.role === 'user' ? (s.name || 'Learner') : 'BaseLattice'}: ${m.content}`).join('\n\n');
     const out = await assistantCall({
       pilotId: `student:${s.id}`, purpose: 'assistant', system: summarySystem(s), schema: SUMMARY_SCHEMA,
       messages: [{ role: 'user', content: chat }], mock: async () => mockSummary(cur),

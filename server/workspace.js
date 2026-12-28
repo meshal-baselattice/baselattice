@@ -189,7 +189,7 @@ export function validProfile(body, partial) {
   if (has('invoiceSettings')) out.invoiceSettings = validInvoiceSettings(body.invoiceSettings);
   if (has('moveOffered')) { if (body.moveOffered !== true) fail(400, 'Check the request.'); out.moveOffered = true; }
   if (has('aiCheckupEnabled')) { if (typeof body.aiCheckupEnabled !== 'boolean') fail(400, 'Choose whether to enable AI review.'); out.aiCheckupEnabled = body.aiCheckupEnabled; }
-  if (has('rodoWatchEnabled')) { if (typeof body.rodoWatchEnabled !== 'boolean') fail(400, 'Choose whether to enable Rodo watch.'); out.rodoWatchEnabled = body.rodoWatchEnabled; }
+  if (has('rodoWatchEnabled')) { if (typeof body.rodoWatchEnabled !== 'boolean') fail(400, 'Choose whether to enable BaseLattice watch.'); out.rodoWatchEnabled = body.rodoWatchEnabled; }
   if (has('watchCadence')) { if (!['daily', 'weekly'].includes(body.watchCadence)) fail(400, 'Choose a daily or weekly review.'); out.watchCadence = body.watchCadence; }
   if (has('watchTimeZone')) {
     if (typeof body.watchTimeZone !== 'string' || body.watchTimeZone.length > 80) fail(400, 'Choose a valid time zone.');
@@ -431,7 +431,7 @@ export function installWorkspaceRoutes({ app, wrap, needPilot, limited }) {
     const records = await store.wsList(req.pilot.id);
     if (records.filter(r => r.type === type).length >= MAX_PER_TYPE) fail(409, `You have reached ${MAX_PER_TYPE} ${type} records. Ask us about moving to a larger plan.`);
     // In Pilot, extra needs join the setup being agreed; after submitting they become change requests.
-    if (type === 'change_request' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'While your setup is being agreed, changes go straight into your modules. Say what to change and Rodo makes it.');
+    if (type === 'change_request' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'While your setup is being agreed, changes go straight into your modules. Say what to change and BaseLattice makes it.');
     const { ai_private: aiPrivate, ...fields } = req.body || {};
     let data = validate(type, fields, { refs: refsOf(records) });
     if (type === 'task') data = resolveAssignee(data, records);

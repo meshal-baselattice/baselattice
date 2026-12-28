@@ -19,10 +19,10 @@
   const steps = (c, list) => `<ol class="cl-steps">${list.map(s => `<li class="${s.done ? 'done' : ''}"><i></i><span>${c.esc(s.label)}</span></li>`).join('')}</ol>`;
 
   /* ---------- documents as plain text, to download ---------- */
-  const chatText = d => [`${d.business || 'Client'}: conversation with Rodo`, '',
-    '== Onboarding ==', ...d.chat.onboarding.map(m => `${m.role === 'user' ? 'Owner' : 'Rodo'}: ${m.content}`), '',
-    ...(d.chat.notes.length ? ['== What Rodo noted ==', ...d.chat.notes.map(n => `- ${n.text}`), ''] : []),
-    ...(d.chat.rodo.length ? ['== In the workspace ==', ...d.chat.rodo.map(m => `${m.at ? `[${String(m.at).slice(0, 16).replace('T', ' ')}] ` : ''}${m.role === 'user' ? 'Owner' : 'Rodo'}: ${m.content}`)] : [])].join('\n');
+  const chatText = d => [`${d.business || 'Client'}: conversation with BaseLattice`, '',
+    '== Onboarding ==', ...d.chat.onboarding.map(m => `${m.role === 'user' ? 'Owner' : 'BaseLattice'}: ${m.content}`), '',
+    ...(d.chat.notes.length ? ['== What BaseLattice noted ==', ...d.chat.notes.map(n => `- ${n.text}`), ''] : []),
+    ...(d.chat.rodo.length ? ['== In the workspace ==', ...d.chat.rodo.map(m => `${m.at ? `[${String(m.at).slice(0, 16).replace('T', ' ')}] ` : ''}${m.role === 'user' ? 'Owner' : 'BaseLattice'}: ${m.content}`)] : [])].join('\n');
   function planText(d) {
     const p = d.business_doc?.plan || {}, out = [`${p.business_name || d.business || 'Business'}: business plan (version ${d.business_doc?.version}${d.business_doc?.confirmed ? ', confirmed' : ''})`, ''];
     const walk = (v, depth = 0) => {
@@ -37,15 +37,15 @@
 
   const BACKGROUND = [
     ['jobs', 'Business checks', 'Every hour, without AI: overdue invoices, unpaid bills, late tasks. No AI cost.'],
-    ['review', 'AI review', 'Rodo reads their records and plan and flags up to 3 things the checks miss. Uses AI.'],
-    ['modules', 'Module suggestions', 'Rodo suggests new modules from what the business records. Uses AI.'],
+    ['review', 'AI review', 'BaseLattice reads their records and plan and flags up to 3 things the checks miss. Uses AI.'],
+    ['modules', 'Module suggestions', 'BaseLattice suggests new modules from what the business records. Uses AI.'],
   ];
   function backgroundHtml(c, d) {
     const b = d.background, ow = d.owner_watch;
-    return `<section class="cl-box"><h3>Rodo behind the scenes</h3>
-      <p class="sub">What Rodo may do for this client when nobody is chatting. It only reads; nothing is changed or sent until the owner says yes.</p>
+    return `<section class="cl-box"><h3>BaseLattice behind the scenes</h3>
+      <p class="sub">What BaseLattice may do for this client when nobody is chatting. It only reads; nothing is changed or sent until the owner says yes.</p>
       ${BACKGROUND.map(([k, name, help]) => `<label class="adm-check cl-bg"><input type="checkbox" data-cl-bg="${k}" ${b[k] ? 'checked' : ''}><span><b>${name}</b><br><span class="sub">${help}</span></span></label>`).join('')}
-      <p class="sub">${ow ? `The owner has ${ow.enabled ? `turned Rodo watch on (${ow.cadence})` : 'not turned Rodo watch on yet, so checks and reviews wait for them'}.` : d.workspace ? 'The owner has not finished setting up their workspace, so nothing runs yet.' : 'No workspace yet, so nothing runs yet.'}${b.updated_at ? ` Changed ${c.esc(c.when(b.updated_at))}.` : ''}</p></section>`;
+      <p class="sub">${ow ? `The owner has ${ow.enabled ? `turned BaseLattice watch on (${ow.cadence})` : 'not turned BaseLattice watch on yet, so checks and reviews wait for them'}.` : d.workspace ? 'The owner has not finished setting up their workspace, so nothing runs yet.' : 'No workspace yet, so nothing runs yet.'}${b.updated_at ? ` Changed ${c.esc(c.when(b.updated_at))}.` : ''}</p></section>`;
   }
 
   const challengeHtml = (c, d) => `<section class="cl-box"><h3>Test business</h3>
@@ -62,19 +62,19 @@
       ${steps(c, d.steps)}
       <div class="cl-facts"><div><span>This month</span><b>$${Number(d.cost.month_usd || 0).toFixed(2)}</b></div><div><span>Credits left</span><b>${d.credits ? c.int(d.credits.left) : '–'}</b></div><div><span>Modules</span><b>${d.modules.length}</b></div><div><span>Open requests</span><b>${open.length}</b></div></div>
       <div class="cl-acts">
-        <button class="btn" type="button" id="cl-ask">Ask Rodo how it went</button>
+        <button class="btn" type="button" id="cl-ask">Ask BaseLattice how it went</button>
         ${w ? `<button class="btn ghost" type="button" id="cl-view" title="Opens their workspace in a new tab, signed in as the owner. No email is sent to them.">View as owner</button>` : ''}
       </div>
-      ${w ? '<p class="sub cl-view-note">View as owner signs you in as them in a new tab. They get no email. What you add or change there is real, and messages to Rodo use their credits.</p>' : ''}
+      ${w ? '<p class="sub cl-view-note">View as owner signs you in as them in a new tab. They get no email. What you add or change there is real, and messages to BaseLattice use their credits.</p>' : ''}
 
-      ${d.allowance ? `<section class="cl-box"><div class="cl-box-top"><h3>AI included</h3>${d.allowance.out ? '<span class="tag">Used up: Rodo has stopped</span>' : ''}</div>
+      ${d.allowance ? `<section class="cl-box"><div class="cl-box-top"><h3>AI included</h3>${d.allowance.out ? '<span class="tag">Used up: BaseLattice has stopped</span>' : ''}</div>
         <p><b>$${d.allowance.used.toFixed(2)}</b> of $${d.allowance.total.toFixed(2)} used${d.credits?.requested_at ? ' · <span class="price">asked you to contact them</span>' : ''}</p>
         <div class="ac-bar"><i style="width:${d.allowance.pct}%"></i></div>
         <button class="btn sm ghost" type="button" id="cl-more-ai">Add $10</button></section>` : ''}
       <section class="cl-box cl-comment ${v ? v[1] : ''}"><div class="cl-box-top"><h3>AI comment</h3>${v ? `<span class="tag">${v[0]}</span>` : ''}</div>
         ${cm ? `<p><b>${c.esc(cm.headline)}</b></p><p><span class="sub">Looking for:</span> ${c.esc(cm.looking_for)}</p><p><span class="sub">Why:</span> ${c.esc(cm.why)}</p>
           ${cm.todo.length ? `<p class="sub">For you to take care of</p><ul>${cm.todo.map(t => `<li>${c.esc(t)}</li>`).join('')}</ul>` : '<p class="sub">Nothing for you to do.</p>'}
-          <p class="sub">Written ${c.esc(c.when(cm.at))} UTC.</p>` : '<p class="sub">No comment yet. Rodo reads this client and writes what they want, whether it looks good, and what to fix.</p>'}
+          <p class="sub">Written ${c.esc(c.when(cm.at))} UTC.</p>` : '<p class="sub">No comment yet. BaseLattice reads this client and writes what they want, whether it looks good, and what to fix.</p>'}
         <button class="btn sm ghost" type="button" id="cl-comment">${cm ? 'Write a new comment' : 'Write AI comment'}</button></section>
 
       ${fold('Workspace and credits', `<div class="cl-grid">
@@ -83,8 +83,8 @@
           <dl class="pil-facts"><div><dt>Module setup</dt><dd>${c.esc(w.stage || 'Pilot')}</dd></div><div><dt>Actions done</dt><dd>${w.progress.completed} of ${w.progress.total}</dd></div><div><dt>Last sign-in</dt><dd>${w.last_sign_in ? c.esc(c.when(w.last_sign_in)) : 'Never with a password'}</dd></div><div><dt>Team members</dt><dd>${c.int(w.team)}</dd></div><div><dt>Created</dt><dd>${c.esc(c.when(w.created_at).slice(0, 10))}</dd></div></dl>`
           : '<p class="sub">No workspace yet. It is created when the owner confirms their plan.</p>'}</section>
         <section class="cl-box"><h3>Credits and cost</h3>
-          <dl class="pil-facts"><div><dt>Rodo credits used</dt><dd>${d.credits ? c.int(d.credits.used) : '0'}</dd></div><div><dt>Credits left</dt><dd>${d.credits ? `${c.int(d.credits.left)} of ${c.int(d.credits.granted)}` : 'Not started'}${d.credits?.requested_at ? ' · <span class="price">asked for more</span>' : ''}</dd></div>
-          <div><dt>Rodo this month</dt><dd>${c.int(d.cost.rodo_month_calls)} AI calls · ${c.price(d.cost.rodo_month_usd)}</dd></div><div><dt>AI cost this month</dt><dd>${c.price(d.cost.month_usd)}</dd></div><div><dt>AI cost all time</dt><dd>${c.price(d.cost.total_usd)}</dd></div></dl></section>
+          <dl class="pil-facts"><div><dt>BaseLattice credits used</dt><dd>${d.credits ? c.int(d.credits.used) : '0'}</dd></div><div><dt>Credits left</dt><dd>${d.credits ? `${c.int(d.credits.left)} of ${c.int(d.credits.granted)}` : 'Not started'}${d.credits?.requested_at ? ' · <span class="price">asked for more</span>' : ''}</dd></div>
+          <div><dt>BaseLattice this month</dt><dd>${c.int(d.cost.rodo_month_calls)} AI calls · ${c.price(d.cost.rodo_month_usd)}</dd></div><div><dt>AI cost this month</dt><dd>${c.price(d.cost.month_usd)}</dd></div><div><dt>AI cost all time</dt><dd>${c.price(d.cost.total_usd)}</dd></div></dl></section>
       </div>`)}
 
       ${fold(`What they want${open.length ? ` · ${open.length} open` : ''}`, `<section class="cl-box"><h3>What they are looking for</h3>
@@ -92,7 +92,7 @@
         ${d.wanted.requests.length ? `<p class="pil-sh">Features and modules they asked for</p><ul>${d.wanted.requests.map(r => `<li>${c.esc(r.title)} <span class="tag">${c.esc(REQ[r.status] || r.status)}</span>${r.details ? `<br><span class="sub">${c.esc(r.details)}</span>` : ''}</li>`).join('')}</ul>` : ''}
         ${d.wanted.notes.length ? `<p class="pil-sh">From the onboarding notes</p><ul>${d.wanted.notes.map(n => `<li>${c.esc(n)}</li>`).join('')}</ul>` : ''}
         ${!req?.total && !d.wanted.requests.length && !d.wanted.notes.length ? '<p class="sub">Nothing noted yet.</p>' : ''}
-        ${open.length ? `<p class="sub">Answer them on <a href="#pilots?record=${encodeURIComponent(d.id)}">Workspaces</a>, or ask Rodo.</p>` : ''}</section>`)}
+        ${open.length ? `<p class="sub">Answer them on <a href="#pilots?record=${encodeURIComponent(d.id)}">Workspaces</a>, or ask BaseLattice.</p>` : ''}</section>`)}
 
       ${fold(`Modules · ${d.modules.length}`, `<section class="cl-box"><h3>Modules they have</h3>
         ${d.modules.length ? `<div class="cl-mods">${d.modules.map(m => `<article class="cl-mod"><div class="cl-mod-top"><span class="cl-ico" aria-hidden="true">${ICON[m.icon] || '📄'}</span><b>${c.esc(m.name)}</b><span class="tag">${c.esc(MOD_STATUS[m.status] || m.status)}</span></div>
@@ -102,12 +102,12 @@
 
       ${fold('Chat and plan', `<section class="cl-box"><h3>Documents</h3>
         <div class="cl-docs">
-          <div class="cl-doc"><b>Chat doc</b><span class="sub">What they told Rodo: ${c.int(d.chat.onboarding.filter(m => m.role === 'user').length)} onboarding answers, ${c.int(d.chat.rodo.filter(m => m.role === 'user').length)} workspace messages</span><span class="adm-actions"><button class="linkbtn" type="button" data-cl-show="chat">Read</button><button class="linkbtn" type="button" id="cl-dl-chat">Download</button></span></div>
+          <div class="cl-doc"><b>Chat doc</b><span class="sub">What they told BaseLattice: ${c.int(d.chat.onboarding.filter(m => m.role === 'user').length)} onboarding answers, ${c.int(d.chat.rodo.filter(m => m.role === 'user').length)} workspace messages</span><span class="adm-actions"><button class="linkbtn" type="button" data-cl-show="chat">Read</button><button class="linkbtn" type="button" id="cl-dl-chat">Download</button></span></div>
           <div class="cl-doc"><b>Business doc</b><span class="sub">${d.business_doc ? `Plan version ${d.business_doc.version}${d.business_doc.confirmed ? ', confirmed' : ', not confirmed yet'}` : 'No plan yet'}</span>${d.business_doc ? '<span class="adm-actions"><button class="linkbtn" type="button" data-cl-show="plan">Read</button><button class="linkbtn" type="button" id="cl-dl-plan">Download</button></span>' : ''}</div>
         </div>
         <div id="cl-doc-view"></div></section>`)}
 
-      ${fold('Rodo behind the scenes', backgroundHtml(c, d))}
+      ${fold('BaseLattice behind the scenes', backgroundHtml(c, d))}
 
       ${fold(`Contract${ct ? (ct.sent_at ? ' · sent' : ' · not sent') : ''}`, `<section class="cl-box"><h3>Contract</h3>
         ${ct ? `<p><b>${c.esc(ct.title)}</b>${ct.sent_at ? ` · sent ${c.esc(ct.sent_at)}` : ' · <span class="price">not marked as sent</span>'}</p>${ct.note ? `<p class="sub">${c.esc(ct.note)}</p>` : ''}
@@ -131,7 +131,7 @@
     const box = document.getElementById('dialog');
     const reopen = async () => { c.closeDialog(); await openClient(c, id, trigger); };
     box.querySelectorAll('[data-cl-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.clCopy); c.notice('Link copied.'); } catch { prompt('Copy this address', b.dataset.clCopy); } }));
-    document.getElementById('cl-comment').addEventListener('click', e => c.action(`cl-comment-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/comment`, {}); S.list = null; await reopen(); }, 'Comment written.', 'Rodo is reading this client…'));
+    document.getElementById('cl-comment').addEventListener('click', e => c.action(`cl-comment-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/comment`, {}); S.list = null; await reopen(); }, 'Comment written.', 'BaseLattice is reading this client…'));
     document.getElementById('cl-more-ai')?.addEventListener('click', e => c.action(`cl-ai-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/allowance`, { add_usd: 10 }); S.list = null; await reopen(); }, 'Added $10 of AI.', 'Adding…'));
     document.getElementById('cl-view')?.addEventListener('click', e => {
       const tab = window.open('about:blank', '_blank'); // open now, so the browser does not block it as a pop-up
@@ -148,7 +148,7 @@
     box.querySelectorAll('[data-cl-show]').forEach(b => b.addEventListener('click', () => {
       const view = document.getElementById('cl-doc-view');
       view.innerHTML = b.dataset.clShow === 'plan' ? c.planSummary(d.business_doc.plan)
-        : `${d.chat.notes.length ? `<details class="adm-detail"><summary>What Rodo noted · ${d.chat.notes.length}</summary><ul>${d.chat.notes.map(n => `<li>${c.esc(n.text)}</li>`).join('')}</ul></details>` : ''}
+        : `${d.chat.notes.length ? `<details class="adm-detail"><summary>What BaseLattice noted · ${d.chat.notes.length}</summary><ul>${d.chat.notes.map(n => `<li>${c.esc(n.text)}</li>`).join('')}</ul></details>` : ''}
            <details class="adm-detail" open><summary>Onboarding conversation</summary><div class="thread">${d.chat.onboarding.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}">${c.esc(m.content)}</div>`).join('') || '<p class="sub">No messages.</p>'}</div></details>
            ${d.chat.rodo.length ? `<details class="adm-detail"><summary>In the workspace · ${d.chat.rodo.length} messages</summary><div class="thread">${d.chat.rodo.map(m => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}">${c.esc(m.content)}</div>`).join('')}</div></details>` : ''}`;
       view.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -208,7 +208,7 @@
           <div class="field"><label for="ac-usd">AI per client per day (US$)</label><input id="ac-usd" type="number" inputmode="decimal" min="0" max="1000" step="0.5" value="${Number(u.client_daily_usd)}" required></div>
           <button class="btn sm" type="submit">Save</button>
         </form>
-        <p class="sub">A client who uses all of their total sees “Contact us” and Rodo stops for them until you add more in their sheet. A client who reaches the daily amount is told when Rodo can answer again. Their lists and records keep working.</p>
+        <p class="sub">A client who uses all of their total sees “Contact us” and BaseLattice stops for them until you add more in their sheet. A client who reaches the daily amount is told when BaseLattice can answer again. Their lists and records keep working.</p>
         <p class="sub">AI today: ${usd(u.today_usd)} of ${usd(u.daily_usd)} for everyone, ${usd(u.onboarding_today_usd)} of ${usd(u.onboarding_daily_usd)} for onboarding. This month: ${usd(u.month_usd)} of ${usd(u.monthly_usd)}. When a limit is reached, new visitors see the high traffic page. Change these on <a href="#cost">AI cost</a>.</p>
         <p class="sub">Counted from ${c.esc(c.when(a.since))} UTC. Businesses marked as test, in the client’s sheet, take no place.</p>
       </details></section>`;

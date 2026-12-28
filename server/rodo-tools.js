@@ -459,7 +459,7 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
         .filter(f => words.every(w => norm(`${f.text} ${f.subject_title || ''} ${f.source_ref || ''}`).includes(w)))
         .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
       const selected = facts.slice(offset, offset + limit);
-      if (selected.length) evidence.set('summary:facts', { type: 'summary', id: 'facts', title: 'What Rodo knows', href: '#facts', updatedAt: selected[0].updated_at || null });
+      if (selected.length) evidence.set('summary:facts', { type: 'summary', id: 'facts', title: 'What BaseLattice knows', href: '#facts', updatedAt: selected[0].updated_at || null });
       return { total: facts.length, offset, limit, nextOffset: offset + selected.length < facts.length ? offset + selected.length : null, asOf: on,
         facts: selected.map(f => ({ id: f.id, text: clipped(f.text, 400), kind: f.kind, state: f.state, stale: isStale(f, on), to_confirm: needsReview(f, on), source: [f.source_kind, f.source_ref].filter(Boolean).join(': '), excerpt: clipped(f.excerpt, 300) || undefined, event_on: f.event_on || undefined, received_at: f.received_at || undefined, confirmed_at: f.confirmed_at || undefined, check_by: f.check_by || undefined, about: f.subject_type ? { type: f.subject_type, id: f.subject_id, title: f.subject_title, field: f.field || undefined, value: f.value ?? undefined } : undefined, conflicts_with: (f.conflicts || []).length ? f.conflicts : undefined, replaces: f.supersedes || undefined, replaced_by: f.superseded_by || undefined })),
         basis: 'Stored facts with their own status. Owner-reported and source-reported are not independent verification. A newer check date is not a newer event.' };

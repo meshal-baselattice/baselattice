@@ -39,13 +39,13 @@
       const m = k?.mcq?.[i], right = !!m && ch === m.answer;
       return `<li>${right ? '✓' : '✗'} ${c.esc(m?.q || `Question ${i + 1}`).replace(/\n/g, '<br>')}<br><span class="sub">Chose: ${c.esc(m?.choices?.[ch] ?? ch)}${right || !m ? '' : ` · right: ${c.esc(m.choices[m.answer])}`}</span></li>`;
     }).join('');
-    const crit = (w.criteria || []).map((x, i) => `<li>${x.met ? '✓' : '✗'} ${c.esc(k?.written?.criteria?.[i] || `Point ${i + 1}`)}${x.note ? `<br><span class="sub">Rodo: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
-    const marks = w.status === 'marked' ? `${w.marks}/5 by ${w.by === 'team' ? 'the team' : 'Rodo'}` : w.status === 'pending' ? 'waiting: Rodo could not mark it' : 'not marked (too few questions right to pass)';
+    const crit = (w.criteria || []).map((x, i) => `<li>${x.met ? '✓' : '✗'} ${c.esc(k?.written?.criteria?.[i] || `Point ${i + 1}`)}${x.note ? `<br><span class="sub">BaseLattice: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
+    const marks = w.status === 'marked' ? `${w.marks}/5 by ${w.by === 'team' ? 'the team' : 'BaseLattice'}` : w.status === 'pending' ? 'waiting: BaseLattice could not mark it' : 'not marked (too few questions right to pass)';
     return `<section class="cl-box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Try ${a.n} · ${a.total ?? '…'}/10${a.passed ? ' · passed' : ''}</b><span class="sub">${c.esc(c.when(a.at))}</span></div>
       <p class="sub">Questions ${a.mcq_marks}/5 · written ${c.esc(marks)}</p>
       <details><summary class="sub">The 5 questions</summary><ul>${mcq}</ul></details>
       <p><b class="sub" style="display:block;font-weight:500">Written answer</b>${c.esc(w.text).replace(/\n/g, '<br>')}</p>
-      ${crit ? `<ul>${crit}</ul>` : ''}${w.feedback ? `<p class="sub">Rodo’s feedback: ${c.esc(w.feedback)}</p>` : ''}${w.team_note ? `<p class="sub">Your note: ${c.esc(w.team_note)}</p>` : ''}
+      ${crit ? `<ul>${crit}</ul>` : ''}${w.feedback ? `<p class="sub">BaseLattice’s feedback: ${c.esc(w.feedback)}</p>` : ''}${w.team_note ? `<p class="sub">Your note: ${c.esc(w.team_note)}</p>` : ''}
       ${w.status === 'skipped' ? '' : `<form class="formrow" data-st-quiz="${c.esc(qz.id)}" data-n="${a.n}"><div class="field"><label for="stq-m-${c.esc(id)}">Written marks (0 to 5)</label><input id="stq-m-${c.esc(id)}" name="marks" type="number" min="0" max="5" step="1" inputmode="numeric" required value="${w.marks ?? ''}" style="width:96px"></div>
         <div class="field" style="flex:1"><label for="stq-n-${c.esc(id)}">Note to the learner (optional)</label><input id="stq-n-${c.esc(id)}" name="note" maxlength="1000" value="${c.esc(w.team_note || '')}"></div><button class="btn sm" type="submit">${w.status === 'pending' ? 'Mark it' : 'Change the mark'}</button></form>`}</section>`;
   }
@@ -59,17 +59,17 @@
     const name = k => (k === 'w' ? 'The written task' : `Question ${Number(k) + 1}`);
     const opened = Object.entries(H?.opened || {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${name(k)} ${n}×`);
     if (!opened.length && !H?.asks?.length) return '';
-    return `<section class="cl-box"><p><b>Asked Rodo to explain</b></p><p class="sub">Opened: ${c.esc(opened.join(' · ') || 'none')}. Rodo explains a question, never its answer.</p>
-      ${H.asks.length ? `<ul>${H.asks.slice().reverse().map(a => `<li><b>${c.esc(name(a.q))}</b> <span class="sub">· ${c.esc(c.when(a.at))}</span><br>“${c.esc(a.ask)}”<br><span class="sub">Rodo: ${c.esc(a.answer).replace(/\n/g, '<br>')}</span></li>`).join('')}</ul>` : ''}</section>`;
+    return `<section class="cl-box"><p><b>Asked BaseLattice to explain</b></p><p class="sub">Opened: ${c.esc(opened.join(' · ') || 'none')}. BaseLattice explains a question, never its answer.</p>
+      ${H.asks.length ? `<ul>${H.asks.slice().reverse().map(a => `<li><b>${c.esc(name(a.q))}</b> <span class="sub">· ${c.esc(c.when(a.at))}</span><br>“${c.esc(a.ask)}”<br><span class="sub">BaseLattice: ${c.esc(a.answer).replace(/\n/g, '<br>')}</span></li>`).join('')}</ul>` : ''}</section>`;
   }
   // One version of an assignment: the work, Rodo's marks on each part against the key, and the marking form (0 to 10).
   function workHtml(c, wk, a, k) {
     const id = `${wk.id}-${a.n}`;
-    const crit = (a.criteria || []).map((x, i) => `<li>${x.marks}/2 ${c.esc(k?.criteria?.[i] || `Part ${i + 1}`)}${x.note ? `<br><span class="sub">Rodo: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
-    const marks = a.status === 'marked' ? `${a.marks}/10 by ${a.by === 'team' ? 'the team' : 'Rodo'}${a.marks >= 8 ? ' · done' : ''}` : 'waiting: Rodo could not mark it';
+    const crit = (a.criteria || []).map((x, i) => `<li>${x.marks}/2 ${c.esc(k?.criteria?.[i] || `Part ${i + 1}`)}${x.note ? `<br><span class="sub">BaseLattice: ${c.esc(x.note)}</span>` : ''}</li>`).join('');
+    const marks = a.status === 'marked' ? `${a.marks}/10 by ${a.by === 'team' ? 'the team' : 'BaseLattice'}${a.marks >= 8 ? ' · done' : ''}` : 'waiting: BaseLattice could not mark it';
     return `<section class="cl-box"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Version ${a.n} · ${c.esc(marks)}</b><span class="sub">${c.esc(c.when(a.at))}</span></div>
       <p>${c.esc(a.text).replace(/\n/g, '<br>')}</p>
-      ${crit ? `<ul>${crit}</ul>` : ''}${a.feedback ? `<p class="sub">Rodo’s feedback: ${c.esc(a.feedback)}</p>` : ''}${a.team_note ? `<p class="sub">Your note: ${c.esc(a.team_note)}</p>` : ''}
+      ${crit ? `<ul>${crit}</ul>` : ''}${a.feedback ? `<p class="sub">BaseLattice’s feedback: ${c.esc(a.feedback)}</p>` : ''}${a.team_note ? `<p class="sub">Your note: ${c.esc(a.team_note)}</p>` : ''}
       <form class="formrow" data-st-work="${c.esc(wk.id)}" data-n="${a.n}"><div class="field"><label for="stw-m-${c.esc(id)}">Marks (0 to 10)</label><input id="stw-m-${c.esc(id)}" name="marks" type="number" min="0" max="10" step="1" inputmode="numeric" required value="${a.marks ?? ''}" style="width:96px"></div>
         <div class="field" style="flex:1"><label for="stw-n-${c.esc(id)}">Note to the learner (optional)</label><input id="stw-n-${c.esc(id)}" name="note" maxlength="1000" value="${c.esc(a.team_note || '')}"></div><button class="btn sm" type="submit">${a.status === 'pending' ? 'Mark it' : 'Change the mark'}</button></form></section>`;
   }
@@ -89,11 +89,11 @@
         <p class="sub" style="margin:10px 0 2px">Strengths</p>${list(S.strengths.map(x => c.esc(x)))}
         <p class="sub" style="margin:10px 0 2px">Train first</p>${list(S.focus.map(x => `<b>${c.esc(x.what)}</b>${x.videos.length ? ` · video${x.videos.length > 1 ? 's' : ''} ${x.videos.join(', ')}` : ''}<br><span class="sub">${c.esc(x.why)}</span>`))}
         ${block('Goal for the next 30 days', S.goal)}${block('Time each day', S.time)}${S.care ? block('Handle with care', S.care) : ''}
-        <p class="sub" style="margin-top:10px">Written by Rodo from the chat ${c.esc(c.when(S.written_at))}. Check it against the chat below.</p></section>`
-      : I.status === 'done' ? `<p class="sub">${I.summary_status === 'failed' ? 'Rodo could not write the summary (the AI was not available).' : 'Rodo has not written the summary yet.'}</p>` : '';
-    const msgs = I.messages.map(m => `<p><b>${m.role === 'user' ? c.esc(s.name || 'Learner') : 'Rodo'}:</b> ${c.esc(m.content).replace(/\n/g, '<br>')}${m.set ? ' <span class="sub">(a set question: Rodo’s AI was not answering)</span>' : ''}</p>`).join('');
-    return `<h3 class="pil-sh" style="margin-top:18px">First chat with Rodo</h3>
-      <p class="sub">${c.esc(state)}. Before video 1, Rodo asks about their work, tools, requests, a hard task, feedback, weak points, strengths, time and goal. They were told that you read it.</p>
+        <p class="sub" style="margin-top:10px">Written by BaseLattice from the chat ${c.esc(c.when(S.written_at))}. Check it against the chat below.</p></section>`
+      : I.status === 'done' ? `<p class="sub">${I.summary_status === 'failed' ? 'BaseLattice could not write the summary (the AI was not available).' : 'BaseLattice has not written the summary yet.'}</p>` : '';
+    const msgs = I.messages.map(m => `<p><b>${m.role === 'user' ? c.esc(s.name || 'Learner') : 'BaseLattice'}:</b> ${c.esc(m.content).replace(/\n/g, '<br>')}${m.set ? ' <span class="sub">(a set question: BaseLattice’s AI was not answering)</span>' : ''}</p>`).join('');
+    return `<h3 class="pil-sh" style="margin-top:18px">First chat with BaseLattice</h3>
+      <p class="sub">${c.esc(state)}. Before video 1, BaseLattice asks about their work, tools, requests, a hard task, feedback, weak points, strengths, time and goal. They were told that you read it.</p>
       ${sum}${I.status === 'done' ? `<p class="adm-actions"><button class="btn sm" type="button" id="st-iv-sum">${S ? 'Write the summary again' : 'Write the summary'}</button> <span class="sub">One AI call.</span></p>` : ''}
       ${I.messages.length ? `<details class="adm-detail"${S ? '' : ' open'}><summary>The whole chat (${I.messages.length} messages)</summary>${msgs}</details>` : ''}`;
   }
@@ -104,7 +104,7 @@
   function workdaysHtml(c, W, s) {
     if (!W) return '';
     const who = c.esc(s.name || 'Learner'), list = xs => (xs.length ? `<ul>${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="sub">—</p>');
-    const task = t => `<b>${c.esc(t.title)}</b> · ${c.esc(KIND[t.kind] || t.kind)} · ${c.esc(TSTATE[t.status] || t.status)}${t.from ? ` · from ${c.esc(t.from)}` : ''}${t.due ? ` · due ${c.esc(t.due)}` : ''}${t.hard ? `<br><span class="sub">Hard: ${c.esc(t.hard)}</span>` : ''}${t.help ? `<br><span class="sub">Rodo: ${c.esc(t.help)}${t.videos?.length ? ` (video${t.videos.length > 1 ? 's' : ''} ${t.videos.join(', ')})` : ''}</span>` : ''}`;
+    const task = t => `<b>${c.esc(t.title)}</b> · ${c.esc(KIND[t.kind] || t.kind)} · ${c.esc(TSTATE[t.status] || t.status)}${t.from ? ` · from ${c.esc(t.from)}` : ''}${t.due ? ` · due ${c.esc(t.due)}` : ''}${t.hard ? `<br><span class="sub">Hard: ${c.esc(t.hard)}</span>` : ''}${t.help ? `<br><span class="sub">BaseLattice: ${c.esc(t.help)}${t.videos?.length ? ` (video${t.videos.length > 1 ? 's' : ''} ${t.videos.join(', ')})` : ''}</span>` : ''}`;
     const day = d => {
       const S = d.summary, state = `${d.status === 'done' ? 'done' : d.date === W.today ? 'going on' : 'left open'} · ${d.answers} message${d.answers === 1 ? '' : 's'} · ${d.tasks.length} task${d.tasks.length === 1 ? '' : 's'}`;
       const sum = S ? `<section class="cl-box"><p><b>${c.esc(S.headline)}</b></p>
@@ -114,16 +114,16 @@
           ${S.progress?.length ? `<p class="sub" style="margin:10px 0 2px">Progress</p>${list(S.progress.map(x => c.esc(x)))}` : ''}
           ${S.video_ideas.length ? `<p class="sub" style="margin:10px 0 2px">Ideas for training videos</p>${list(S.video_ideas.map(x => `<b>${c.esc(x.title)}</b><br><span class="sub">${c.esc(x.why)}${x.task ? ` · from “${c.esc(x.task)}”` : ''}</span>`))}` : ''}
           ${S.mood ? `<p class="sub" style="margin:10px 0 2px">How they seemed</p><p style="margin:0">${c.esc(S.mood)}</p>` : ''}${S.care ? `<p class="sub" style="margin:10px 0 2px">Handle with care</p><p style="margin:0">${c.esc(S.care)}</p>` : ''}
-          <p class="sub" style="margin-top:10px">Written by Rodo from the chat ${c.esc(c.when(S.written_at))}${d.summary_stale ? ', before their last messages' : ''}. Check it against the chat.</p></section>`
-        : `${d.tasks.length ? `<p class="sub" style="margin:10px 0 2px">Tasks so far</p>${list(d.tasks.map(task))}` : ''}<p class="sub">${d.summary_status === 'failed' ? 'Rodo could not write the summary (the AI was not available).' : 'No summary yet: it is written when the day is done.'}</p>`;
-      const msgs = d.messages.map(m => `<p><b>${m.role === 'user' ? who : 'Rodo'}:</b> ${c.esc(m.content).replace(/\n/g, '<br>')}${m.set ? ' <span class="sub">(a set reply: Rodo’s AI was not answering)</span>' : ''}</p>`).join('');
+          <p class="sub" style="margin-top:10px">Written by BaseLattice from the chat ${c.esc(c.when(S.written_at))}${d.summary_stale ? ', before their last messages' : ''}. Check it against the chat.</p></section>`
+        : `${d.tasks.length ? `<p class="sub" style="margin:10px 0 2px">Tasks so far</p>${list(d.tasks.map(task))}` : ''}<p class="sub">${d.summary_status === 'failed' ? 'BaseLattice could not write the summary (the AI was not available).' : 'No summary yet: it is written when the day is done.'}</p>`;
+      const msgs = d.messages.map(m => `<p><b>${m.role === 'user' ? who : 'BaseLattice'}:</b> ${c.esc(m.content).replace(/\n/g, '<br>')}${m.set ? ' <span class="sub">(a set reply: BaseLattice’s AI was not answering)</span>' : ''}</p>`).join('');
       return `<details class="adm-detail"${d === W.days[0] ? ' open' : ''}><summary>Day ${d.day} · ${c.esc(dateOf(d.date))} · ${c.esc(state)}</summary>${sum}
         <p class="adm-actions"><button class="btn sm" type="button" data-st-wd-sum="${c.esc(d.date)}">${S ? 'Write the summary again' : 'Write the summary'}</button> <span class="sub">One AI call.</span></p>
         <details class="adm-detail"><summary>The whole chat (${d.messages.length} messages)</summary>${msgs}</details></details>`;
     };
     const ideas = W.ideas.length ? `<section class="cl-box"><p><b>Ideas for training videos, from their real tasks</b></p>${list(W.ideas.map(x => `<b>${c.esc(x.title)}</b> <span class="sub">· day ${x.day}</span><br><span class="sub">${c.esc(x.why)}${x.task ? ` · from “${c.esc(x.task)}”` : ''}</span>`))}</section>` : '';
     return `<h3 class="pil-sh" style="margin-top:18px">Today at work</h3>
-      <p class="sub">Day ${W.day} of ${W.of} (from ${c.esc(dateOf(W.month_from))}, ${c.esc(W.zone)} time${W.zone_set ? '' : ': not sent by their browser yet'}). Each day they tell Rodo the tasks they got at work and Rodo helps with each one; they were told that you read it. ${W.days.length} day${W.days.length === 1 ? '' : 's'} so far. Reminder email ${W.remind ? `on, at ${c.esc(W.remind_at)} on working days` : 'off (they turned it off)'}${W.reminded ? `, last sent for ${c.esc(dateOf(W.reminded))}` : ''}.</p>
+      <p class="sub">Day ${W.day} of ${W.of} (from ${c.esc(dateOf(W.month_from))}, ${c.esc(W.zone)} time${W.zone_set ? '' : ': not sent by their browser yet'}). Each day they tell BaseLattice the tasks they got at work and BaseLattice helps with each one; they were told that you read it. ${W.days.length} day${W.days.length === 1 ? '' : 's'} so far. Reminder email ${W.remind ? `on, at ${c.esc(W.remind_at)} on working days` : 'off (they turned it off)'}${W.reminded ? `, last sent for ${c.esc(dateOf(W.reminded))}` : ''}.</p>
       ${ideas}${W.days.map(day).join('') || '<p class="sub">Nothing yet.</p>'}`;
   }
   /* The learner's plan with Rodo (students-coach.js): one list of their work tasks across the days (now,
@@ -136,9 +136,9 @@
   function planHtml(c, W) {
     const P = W?.plan;
     if (!P) return '';
-    const state = P.review === 'pending' ? `Waiting: Rodo goes through it with them the next time they open the portal (asked ${c.when(P.review_asked_at)}).`
-      : P.review === 'open' ? `Rodo is going through it with them (since ${dateOf(P.review_date)}).`
-        : P.review === 'done' ? `Gone through with them ${c.when(P.reviewed_at)}.` : P.made_at ? `Made ${c.when(P.made_at)}; not gone through with them.` : 'Not made yet: Rodo keeps their tasks from the chat.';
+    const state = P.review === 'pending' ? `Waiting: BaseLattice goes through it with them the next time they open the portal (asked ${c.when(P.review_asked_at)}).`
+      : P.review === 'open' ? `BaseLattice is going through it with them (since ${dateOf(P.review_date)}).`
+        : P.review === 'done' ? `Gone through with them ${c.when(P.reviewed_at)}.` : P.made_at ? `Made ${c.when(P.made_at)}; not gone through with them.` : 'Not made yet: BaseLattice keeps their tasks from the chat.';
     const opt = (map, v) => Object.entries(map).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join('');
     const row = (t = {}) => `<div class="st-plan-row${t.status === 'dropped' ? ' off' : ''}" data-plan-task="${t.n || 0}" data-kind="${c.esc(t.kind || 'other')}">
         <span class="st-plan-n">${t.n || '+'}</span>
@@ -147,17 +147,17 @@
         <input name="from" maxlength="80" placeholder="From (who asks)" aria-label="From" value="${c.esc(t.from || '')}">
         <input name="due" maxlength="60" placeholder="When" aria-label="When" value="${c.esc(t.due || '')}">
         <select name="status" aria-label="Status">${opt(PSTATE, t.status || 'new')}</select>
-        <span class="sub">${t.help === 'yes' ? 'wants help' : t.help === 'no' ? 'clear' : ''}${t.by === 'rodo' ? `${t.help ? ' · ' : ''}by Rodo` : ''}</span></div>`;
+        <span class="sub">${t.help === 'yes' ? 'wants help' : t.help === 'no' ? 'clear' : ''}${t.by === 'rodo' ? `${t.help ? ' · ' : ''}by BaseLattice` : ''}</span></div>`;
     const people = (P.people || []).map(p => `${p.name}${p.role ? `: ${p.role}` : ''}`).join('\n');
-    return `<h3 class="pil-sh" style="margin-top:18px">Plan with Rodo</h3>
-      <p class="sub">${c.esc(state)} One list of their work tasks across the days: the tasks now, this week, next week, and the questions their manager asks (each one a task). Rodo keeps it from the chat, by task number; they see it on Today at work, each task with “Help me understand”. A plan you make turns Rodo into their workplace coach.</p>
+    return `<h3 class="pil-sh" style="margin-top:18px">Plan with BaseLattice</h3>
+      <p class="sub">${c.esc(state)} One list of their work tasks across the days: the tasks now, this week, next week, and the questions their manager asks (each one a task). BaseLattice keeps it from the chat, by task number; they see it on Today at work, each task with “Help me understand”. A plan you make turns BaseLattice into their workplace coach.</p>
       <form id="st-plan" class="st-plan">
-        <div class="field"><label for="st-p-people">The people they work with (one per line, “Name: role”; Rodo finds the team lead and the manager by their role)</label><textarea id="st-p-people" name="people" rows="3" maxlength="2000">${c.esc(people)}</textarea></div>
-        <div class="field"><label for="st-p-about">About their work (for Rodo; they don’t see it)</label><textarea id="st-p-about" name="about" rows="4" maxlength="3000">${c.esc(P.about)}</textarea></div>
-        <div class="field"><label for="st-p-notes">Notes for Rodo only (never shown to them; Rodo never quotes them)</label><textarea id="st-p-notes" name="notes" rows="3" maxlength="3000">${c.esc(P.notes)}</textarea></div>
+        <div class="field"><label for="st-p-people">The people they work with (one per line, “Name: role”; BaseLattice finds the team lead and the manager by their role)</label><textarea id="st-p-people" name="people" rows="3" maxlength="2000">${c.esc(people)}</textarea></div>
+        <div class="field"><label for="st-p-about">About their work (for BaseLattice; they don’t see it)</label><textarea id="st-p-about" name="about" rows="4" maxlength="3000">${c.esc(P.about)}</textarea></div>
+        <div class="field"><label for="st-p-notes">Notes for BaseLattice only (never shown to them; BaseLattice never quotes them)</label><textarea id="st-p-notes" name="notes" rows="3" maxlength="3000">${c.esc(P.notes)}</textarea></div>
         <p class="sub" style="margin:12px 0 6px">Tasks (this week starts ${c.esc(dateOf(P.this_week))}, next week ${c.esc(dateOf(P.next_week))}; a task left empty is removed)</p>
         <div class="st-plan-tasks">${P.tasks.map(row).join('')}${[0, 1, 2].map(() => row()).join('')}</div>
-        <p class="adm-actions"><button class="btn sm ghost" type="submit" value="save">Save the plan</button> <button class="btn sm" type="submit" value="review">Save, and ask them to go through it with Rodo</button></p>
+        <p class="adm-actions"><button class="btn sm ghost" type="submit" value="save">Save the plan</button> <button class="btn sm" type="submit" value="review">Save, and ask them to go through it with BaseLattice</button></p>
       </form>`;
   }
   function courseDetailHtml(c, r) {
@@ -191,9 +191,9 @@
       ${planHtml(c, r.workdays)}
       ${workdaysHtml(c, r.workdays, s)}
       <h3 class="pil-sh" style="margin-top:18px">Tests</h3>
-      <p class="sub">Rodo marks each written answer out of 5. You can mark one he could not, or change his mark; the learner sees your mark and note. The certificate goes by itself when every test is passed.</p>
+      <p class="sub">BaseLattice marks each written answer out of 5. You can mark one it could not, or change its mark; the learner sees your mark and note. The certificate goes by itself when every test is passed.</p>
       ${tests}
-      ${works ? `<h3 class="pil-sh" style="margin-top:18px">Assignments</h3><p class="sub">Real work, marked by Rodo out of 10 (5 parts, 2 marks each); 8 marks it done. Each opens when the test on its video is passed. They are practice: the certificate does not wait for them. You can mark one Rodo could not, or change his mark.</p>${works}` : ''}
+      ${works ? `<h3 class="pil-sh" style="margin-top:18px">Assignments</h3><p class="sub">Real work, marked by BaseLattice out of 10 (5 parts, 2 marks each); 8 marks it done. Each opens when the test on its video is passed. They are practice: the certificate does not wait for them. You can mark one BaseLattice could not, or change its mark.</p>${works}` : ''}
       <details class="adm-detail"><summary>Name and note</summary>
         <form id="st-edit"><div class="field"><label for="st-e-name">Name (as the certificate prints it)</label><input id="st-e-name" maxlength="80" value="${c.esc(s.name || '')}"></div>
           <div class="field"><label for="st-e-note">Private note (only admins see it)</label><textarea id="st-e-note" rows="2" maxlength="3000">${c.esc(s.admin_note || '')}</textarea></div>
@@ -202,9 +202,9 @@
         <button class="btn sm" type="button" id="st-resend">${s.status === 'active' ? 'Send a link to choose a new password' : 'Send a new invite link'}</button>
         ${s.status === 'active' ? '<button class="btn sm ghost" type="button" id="st-end">End access</button>' : ''}
         ${s.status === 'ended' && s.has_password ? '<button class="btn sm ghost" type="button" id="st-restore">Restore access</button>' : ''}</p>
-        <p class="sub">Ending access signs the learner out everywhere; their videos, chat with Rodo, tests, assignments and certificate are kept.</p><div id="st-link"></div>
+        <p class="sub">Ending access signs the learner out everywhere; their videos, chat with BaseLattice, tests, assignments and certificate are kept.</p><div id="st-link"></div>
         <p class="adm-actions" style="margin-top:14px"><button class="btn sm adm-del" type="button" id="st-delete">Delete learner</button></p>
-        <p class="sub">Deleting removes the learner and everything stored for them: videos, the chat with Rodo, tests, assignments and the certificate. It cannot be undone. You type their email to confirm.</p></details>`;
+        <p class="sub">Deleting removes the learner and everything stored for them: videos, the chat with BaseLattice, tests, assignments and the certificate. It cannot be undone. You type their email to confirm.</p></details>`;
   }
 
   /* ---------- one student ---------- */
@@ -215,7 +215,7 @@
     const days = r.days.map(d => `<details class="adm-detail"><summary>${c.esc(dateOf(d.date))} · ${d.clock_in ? `${timeOf(d.clock_in, tz)}–${timeOf(d.clock_out, tz)}` : 'no clock-in'} · ${hm(d.worked_minutes)}${d.lunch_minutes ? ` · lunch ${d.lunch_minutes} min` : ''} · ${d.standup?.submitted_at ? 'standup ✓' : 'no standup'} · ${d.eod?.submitted_at ? `note ✓${d.eod.late ? ' (late)' : ''}` : 'no note'}</summary>
         <div class="adm-grid"><section class="cl-box"><h3>Standup</h3>${d.standup?.summary ? [['yesterday', 'Yesterday'], ['today', 'Today'], ['blockers', 'Blockers']].map(([k, l]) => block(l, d.standup.summary[k])).join('') : '<p class="sub">Not sent.</p>'}</section>
         <section class="cl-box"><h3>End-of-day note</h3>${d.eod?.summary ? [['did', 'What I did'], ['learned', 'What I learned'], ['blockers', 'Blockers'], ['tomorrow', 'Tomorrow']].map(([k, l]) => block(l, d.eod.summary[k])).join('') : '<p class="sub">Not sent.</p>'}</section></div>
-        ${[d.standup, d.eod].some(x => x?.messages?.length > 1) ? `<details><summary class="sub">Chat with Rodo</summary>${['standup', 'eod'].filter(m => d[m]?.messages?.length).map(m => `<p class="pil-sh">${m === 'standup' ? 'Standup' : 'End of day'}</p>${d[m].messages.map(x => `<p><b>${x.role === 'user' ? c.esc(s.name || 'Student') : 'Rodo'}:</b> ${c.esc(x.content)}</p>`).join('')}`).join('')}</details>` : ''}</details>`).join('') || '<p class="sub">No days yet.</p>';
+        ${[d.standup, d.eod].some(x => x?.messages?.length > 1) ? `<details><summary class="sub">Chat with BaseLattice</summary>${['standup', 'eod'].filter(m => d[m]?.messages?.length).map(m => `<p class="pil-sh">${m === 'standup' ? 'Standup' : 'End of day'}</p>${d[m].messages.map(x => `<p><b>${x.role === 'user' ? c.esc(s.name || 'Student') : 'BaseLattice'}:</b> ${c.esc(x.content)}</p>`).join('')}`).join('')}</details>` : ''}</details>`).join('') || '<p class="sub">No days yet.</p>';
     const byDay = {};
     for (const t of r.tasks) (byDay[t.day] ||= []).push(t);
     const tasks = Object.keys(byDay).sort((a, b) => a - b).map(n => `<p class="pil-sh">Day ${n}${byDay[n][0].date ? ` · ${c.esc(dateOf(byDay[n][0].date))}` : ''}${Number(n) === s.programme_day ? ' · today' : ''}</p>
@@ -228,13 +228,13 @@
         <form class="formrow" data-st-log="${c.esc(e.id)}"><div class="field"><label for="stl-s-${c.esc(e.id)}">Status</label><select id="stl-s-${c.esc(e.id)}" name="status">${Object.entries(L.statuses).map(([k, l]) => `<option value="${k}"${e.status === k ? ' selected' : ''}>${c.esc(l)}</option>`).join('')}</select></div>
         <div class="field" style="flex:1"><label for="stl-n-${c.esc(e.id)}">Note to the student</label><input id="stl-n-${c.esc(e.id)}" name="admin_note" maxlength="2000" value="${c.esc(e.admin_note || '')}"></div><button class="btn sm" type="submit">Save</button></form></section>`;
     }).join('') || `<p class="sub">No ${c.esc(L.label.toLowerCase())} yet.</p>`;
-    const VERDICT = { correct: 'understood', partly: 'partly understood, Rodo corrected', off: 'missed it, Rodo explained', thin: 'answer too short' };
+    const VERDICT = { correct: 'understood', partly: 'partly understood, BaseLattice corrected', off: 'missed it, BaseLattice explained', thin: 'answer too short' };
     // How it was watched (from 20 Dec 2026): time really played, skips stopped, tab left, "Still with us?".
     const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const how = (p, secs) => p?.watched == null ? '' : [` · played ${mmss(p.watched)} of ${mmss(secs)}`, p.skips ? `${p.skips} skip${p.skips === 1 ? '' : 's'} stopped` : '', p.away ? `left the tab ${p.away}×` : '',
       p.asked ? (p.answered_ms != null ? `“still with us?” answered in ${Math.max(1, Math.round(p.answered_ms / 1000))} s` : '“still with us?” not answered yet') : ''].filter(Boolean).join(' · ');
-    const vids = r.videos.map(v => `<li>${v.progress?.done_at ? '✓' : v.progress?.seconds ? '◐' : '○'} ${c.esc(v.title)} <span class="sub">${v.progress?.done_at ? `watched ${c.esc(c.when(v.progress.done_at).slice(0, 10))}` : v.progress?.furthest || v.progress?.seconds ? `reached ${Math.round((v.progress.furthest ?? v.progress.seconds) / v.seconds * 100)}%` : ''}${c.esc(how(v.progress, v.seconds))}${v.check?.done_at ? ` · Rodo check-in: ${c.esc(VERDICT[v.check.verdict] || 'done')}` : v.progress?.done_at ? ' · Rodo check-in not done' : ''}</span>
-      ${v.check?.messages?.length > 1 ? `<details class="adm-detail"><summary>Check-in with Rodo</summary>${v.check.messages.map(m => `<p class="sub"><b>${m.role === 'user' ? 'Student' : 'Rodo'}:</b> ${c.esc(m.content)}</p>`).join('')}</details>` : ''}</li>`).join('');
+    const vids = r.videos.map(v => `<li>${v.progress?.done_at ? '✓' : v.progress?.seconds ? '◐' : '○'} ${c.esc(v.title)} <span class="sub">${v.progress?.done_at ? `watched ${c.esc(c.when(v.progress.done_at).slice(0, 10))}` : v.progress?.furthest || v.progress?.seconds ? `reached ${Math.round((v.progress.furthest ?? v.progress.seconds) / v.seconds * 100)}%` : ''}${c.esc(how(v.progress, v.seconds))}${v.check?.done_at ? ` · BaseLattice check-in: ${c.esc(VERDICT[v.check.verdict] || 'done')}` : v.progress?.done_at ? ' · BaseLattice check-in not done' : ''}</span>
+      ${v.check?.messages?.length > 1 ? `<details class="adm-detail"><summary>Check-in with BaseLattice</summary>${v.check.messages.map(m => `<p class="sub"><b>${m.role === 'user' ? 'Student' : 'BaseLattice'}:</b> ${c.esc(m.content)}</p>`).join('')}</details>` : ''}</li>`).join('');
     return `<div class="adm-dialog-head"><h2 id="dialog-title">${c.esc(s.name || s.email)}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
       <p class="cl-chips"><span class="tag">${c.esc(STATUS[s.status] || s.status)}</span><span class="tag">${c.esc(tr.name)}</span>${s.programme_day ? `<span class="tag">Day ${s.programme_day} · week ${s.week}</span>` : ''}<span class="tag">${c.esc(s.email)}</span></p>
       ${s.status !== 'invited' ? '<p class="adm-actions"><button class="btn sm" type="button" id="st-view">Open their portal</button> <span class="sub">See it exactly as they do, read only.</span></p>' : ''}
@@ -306,7 +306,7 @@
       document.getElementById('ns-purpose').textContent = t.purpose;
       for (const k of ['ns-join-f', 'ns-pay']) document.getElementById(k).style.display = crs ? 'none' : '';
       if (crs) { const sel = document.getElementById('ns-country'); if (sel?.value) { sel.value = ''; sel.dispatchEvent(new Event('change')); } }
-      document.getElementById('ns-sub').textContent = crs ? `A free course: they get an email now with their link. First a short chat with Rodo about their work (you read it here, with Rodo’s summary), then the ${t.videos} videos with a test after each one, and the assignments. No dates, letter, tasks or stipend. Rodo marks the tests and the assignments; the certificate goes by itself when every test is passed.` : intern;
+      document.getElementById('ns-sub').textContent = crs ? `A free course: they get an email now with their link. First a short chat with BaseLattice about their work (you read it here, with BaseLattice’s summary), then the ${t.videos} videos with a test after each one, and the assignments. No dates, letter, tasks or stipend. BaseLattice marks the tests and the assignments; the certificate goes by itself when every test is passed.` : intern;
       document.getElementById('ns-go').textContent = crs ? 'Send the course link' : 'Invite student';
     };
     track.addEventListener('change', sync); sync();
@@ -352,8 +352,8 @@
   function askHtml(c, r) {
     const A = r.ask; if (!A) return '';
     const usd = n => `$${Number(n).toFixed(2)}`;
-    return `<details class="adm-detail"><summary>Ask Rodo · ${usd(A.spent_usd)} of ${usd(A.budget_usd)} used${A.open ? '' : ' · used up'}</summary>
-      <p class="sub">The student's own questions to Rodo. Every answer's real cost counts against this budget; when it is used up, Ask Rodo stops (standups, notes and video check-ins go on).</p>
+    return `<details class="adm-detail"><summary>Ask BaseLattice · ${usd(A.spent_usd)} of ${usd(A.budget_usd)} used${A.open ? '' : ' · used up'}</summary>
+      <p class="sub">The student's own questions to BaseLattice. Every answer's real cost counts against this budget; when it is used up, Ask BaseLattice stops (standups, notes and video check-ins go on).</p>
       <form class="formrow" id="st-ask"><div class="field"><label for="st-ask-usd">Budget (US$, 0 to ${A.max_usd})</label><input id="st-ask-usd" type="number" min="0" max="${A.max_usd}" step="0.5" inputmode="decimal" value="${A.budget_usd}" style="width:140px"></div><button class="btn sm" type="submit">Save budget</button></form>
       ${A.chats.length ? `<p class="sub" style="margin-top:12px">${A.chats.length} chat${A.chats.length === 1 ? '' : 's'} (first question only; the chats stay the student's):</p><ul>${A.chats.map(x => `<li>${c.esc(x.title)} <span class="sub">· ${x.questions} question${x.questions === 1 ? '' : 's'} · ${c.esc(c.when(x.updated_at))}</span></li>`).join('')}</ul>` : '<p class="sub">No questions yet.</p>'}</details>`;
   }
@@ -376,7 +376,7 @@
       <p class="adm-actions">${link(r.documents.offer, 'Offer letter')}${r.documents.certificate ? link(r.documents.certificate, 'Certificate') + link(r.documents.report, 'Contribution report') : ''}</p>
       ${s.has_password ? `<p class="adm-actions"><button class="btn sm ghost" type="button" id="st-offer">Work out the pay again and resend the offer</button>
         <button class="btn sm" type="button" id="st-complete">${done ? 'Write the report again and resend the certificate' : 'Complete the internship and send the certificate'}</button></p>
-        <p class="sub">Completing: Rodo writes a contribution report from the student's standups, notes, tasks and log, the experience certificate is issued as ${c.esc(r.tracks[s.track].role || '')}, and a thank-you email links to both. Their portal access stays until you end it.</p>` : ''}
+        <p class="sub">Completing: BaseLattice writes a contribution report from the student's standups, notes, tasks and log, the experience certificate is issued as ${c.esc(r.tracks[s.track].role || '')}, and a thank-you email links to both. Their portal access stays until you end it.</p>` : ''}
     </details>`;
   }
   /* The next Mondays a student can start on (today too, if today is a Monday). */
@@ -427,7 +427,7 @@
       const f = e.target, review = e.submitter?.value === 'review', v = (r, k) => r.querySelector(`[name=${k}]`).value;
       const people = f.people.value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.indexOf(':'); return i < 0 ? { name: l, role: '' } : { name: l.slice(0, i).trim(), role: l.slice(i + 1).trim() }; });
       const tasks = [...f.querySelectorAll('[data-plan-task]')].map(r => ({ n: Number(r.dataset.planTask) || 0, kind: r.dataset.kind, place: v(r, 'place'), title: v(r, 'title').trim(), from: v(r, 'from'), due: v(r, 'due'), status: v(r, 'status') })).filter(t => t.title);
-      c.action(`st-plan-${id}`, e.submitter || f, async () => { await c.api(`${url}/plan`, { people, about: f.about.value, notes: f.notes.value, tasks, review }); await again(); }, review ? 'Saved. Rodo goes through it with them the next time they open the portal.' : 'Plan saved.');
+      c.action(`st-plan-${id}`, e.submitter || f, async () => { await c.api(`${url}/plan`, { people, about: f.about.value, notes: f.notes.value, tasks, review }); await again(); }, review ? 'Saved. BaseLattice goes through it with them the next time they open the portal.' : 'Plan saved.');
     });
     // Today at work: Rodo sums up a day (again).
     document.querySelectorAll('[data-st-wd-sum]').forEach(b => b.addEventListener('click', () => c.action(`st-wd-${id}-${b.dataset.stWdSum}`, b, async () => { await c.api(`${url}/workday/${encodeURIComponent(b.dataset.stWdSum)}/summary`, {}); await again(); }, 'Summary written.', 'Writing…')));
@@ -460,7 +460,7 @@
     }, '', 'Sending…'));
     document.getElementById('st-ask')?.addEventListener('submit', e => {
       e.preventDefault();
-      c.action(`st-ask-${id}`, e.target, async () => { await c.api(url, { ask_budget_usd: Number(document.getElementById('st-ask-usd').value) }); await again(); }, 'Ask Rodo budget saved.');
+      c.action(`st-ask-${id}`, e.target, async () => { await c.api(url, { ask_budget_usd: Number(document.getElementById('st-ask-usd').value) }); await again(); }, 'Ask BaseLattice budget saved.');
     });
     document.getElementById('st-paid')?.addEventListener('submit', e => {
       e.preventDefault();
@@ -483,8 +483,8 @@
     document.getElementById('st-delete')?.addEventListener('click', e => deleteStudentFlow(c, id, s(r), r.student.email, e.target, () => c.closeDialog()));
     document.getElementById('st-offer')?.addEventListener('click', e => c.action(`st-offer-${id}`, e.target, async () => { await c.api(`${url}/offer`, {}); await again(); }, 'Offer letter sent again.'));
     document.getElementById('st-complete')?.addEventListener('click', e => {
-      if (!confirm(`${r.student.completion ? 'Write the report again and resend' : 'Complete'} ${s(r)}’s internship? Rodo writes the contribution report and the certificate is emailed to ${r.student.email}.`)) return;
-      c.action(`st-complete-${id}`, e.target, async () => { await c.api(`${url}/complete`, { again: !!r.student.completion }); await again(); }, 'Certificate issued and emailed.', 'Rodo is writing the report…');
+      if (!confirm(`${r.student.completion ? 'Write the report again and resend' : 'Complete'} ${s(r)}’s internship? BaseLattice writes the contribution report and the certificate is emailed to ${r.student.email}.`)) return;
+      c.action(`st-complete-${id}`, e.target, async () => { await c.api(`${url}/complete`, { again: !!r.student.completion }); await again(); }, 'Certificate issued and emailed.', 'BaseLattice is writing the report…');
     });
     document.getElementById('st-end')?.addEventListener('click', e => { if (!confirm(`End ${s(r)}’s access to the students portal?`)) return; c.action(`st-end-${id}`, e.target, async () => { await c.api(url, { status: 'ended' }); await again(); }, 'Access ended.'); });
     document.getElementById('st-restore')?.addEventListener('click', e => c.action(`st-restore-${id}`, e.target, async () => { await c.api(url, { status: 'active' }); await again(); }, 'Access restored.'));
@@ -528,7 +528,7 @@
     key: 'students', label: 'Students', order: 24,
     badge() { return (S.data?.students || []).filter(x => x.status === 'active' && (x.logs_new || x.tests_pending)).length || 0; },
     render(c) {
-      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="pg-add" type="button" id="st-new" aria-label="New student" title="New student"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}</div><p class="sub">The students programme at baselattice.com/students, on a phone or a computer. You pick the Monday they start; the week runs Monday to Friday, 10:00 to 17:00 their time. Each day they clock in, do standup with Rodo, take a 1-hour lunch at 1 and send an end-of-day note by 4:30.</p>`;
+      const head = `<div class="st-head"><h1 class="adm-h1">Students</h1>${S.data ? '<button class="pg-add" type="button" id="st-new" aria-label="New student" title="New student"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}</div><p class="sub">The students programme at baselattice.com/students, on a phone or a computer. You pick the Monday they start; the week runs Monday to Friday, 10:00 to 17:00 their time. Each day they clock in, do standup with BaseLattice, take a 1-hour lunch at 1 and send an end-of-day note by 4:30.</p>`;
       if (S.error) return `${head}<p class="msg err">Could not load students: ${c.esc(S.error)} <button class="linkbtn" type="button" data-st-retry>Try again</button></p>`;
       if (!S.data) return `${head}<p class="sub">Loading…</p>`;
       const all = S.data.students, active = all.filter(x => x.status === 'active'), list = shown();

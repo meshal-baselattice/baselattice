@@ -13,11 +13,11 @@
     ['team', 'Team', 'area', 'Made-up people and their roles'],
     ['incident', 'Incident', 'area', 'The event that created the need'],
     ['request', 'Module requested', 'area', 'QC’s exact words, as a customer would say it'],
-    ['rodo_did', 'What Rodo did', 'area', 'What it tried and produced, if anything'],
+    ['rodo_did', 'What BaseLattice did', 'area', 'What it tried and produced, if anything'],
     ['stopped_at', 'Where it stopped', 'area', 'The precise stopping point'],
     ['missing', 'Missing capability', 'area', 'What the system cannot do today, in plain words'],
-    ['suggestion', 'Rodo’s suggested system change', 'area', 'Infrastructure, backend, frontend, data or integration change that makes this automatic next time'],
-    ['exchange', 'Original exchange', 'area', 'Paste the chat with Rodo (optional)'],
+    ['suggestion', 'BaseLattice’s suggested system change', 'area', 'Infrastructure, backend, frontend, data or integration change that makes this automatic next time'],
+    ['exchange', 'Original exchange', 'area', 'Paste the chat with BaseLattice (optional)'],
   ];
   const label = (k, map) => (S.data?.[map] || {})[k] || k;
   const isOpen = x => !['closed', 'rejected'].includes(x.status);
@@ -43,7 +43,7 @@
       `# ${x.id} · ${x.business}`, '',
       `- Date: ${x.date}`, `- Category: ${label(x.category, 'categories')}`, `- Priority: ${PRI[x.priority] || 'Not set'}`,
       `- Effort guess: ${x.effort ? `${x.effort} (a guess)` : 'Not set'}`, `- Status: ${label(x.status, 'statuses')}`, '',
-      ...[['Story', x.story], ['Team', x.team], ['Incident', x.incident], ['Module requested', x.request], ['What Rodo did', x.rodo_did], ['Where it stopped', x.stopped_at], ['Missing capability', x.missing], ['Rodo’s suggested system change', suggestionOf(x)]]
+      ...[['Story', x.story], ['Team', x.team], ['Incident', x.incident], ['Module requested', x.request], ['What BaseLattice did', x.rodo_did], ['Where it stopped', x.stopped_at], ['Missing capability', x.missing], ['BaseLattice’s suggested system change', suggestionOf(x)]]
         .flatMap(([h, v]) => [`## ${h}`, '', v || '—', '']),
       ...(x.implemented_note ? ['## What was implemented', '', x.implemented_note, ''] : []),
       ...(x.retests?.length ? ['## Retests', '', ...x.retests.map(r => `- ${r.at.slice(0, 10)}: ${r.result.toUpperCase()}${r.stopped_at ? ` · stopped at: ${r.stopped_at}` : ''}${r.note ? ` · ${r.note}` : ''}`), ''] : []),
@@ -64,7 +64,7 @@
     const block = (h, v) => `<h3>${c.esc(h)}</h3><p>${c.esc(v || '—').replace(/\n/g, '<br>')}</p>`;
     const body = list.map(x => `<section><h2>${c.esc(x.id)} · ${c.esc(x.business)}</h2>
       <p class="meta">${c.esc(x.date)} · ${c.esc(label(x.category, 'categories'))} · Priority ${c.esc(PRI[x.priority] || 'not set')} · Effort guess ${c.esc(x.effort || 'not set')} · ${c.esc(label(x.status, 'statuses'))}</p>
-      ${block('Story', x.story)}${block('Team', x.team)}${block('Incident', x.incident)}${block('Module requested', x.request)}${block('What Rodo did', x.rodo_did)}${block('Where it stopped', x.stopped_at)}${block('Missing capability', x.missing)}${block('Rodo’s suggested system change', suggestionOf(x))}
+      ${block('Story', x.story)}${block('Team', x.team)}${block('Incident', x.incident)}${block('Module requested', x.request)}${block('What BaseLattice did', x.rodo_did)}${block('Where it stopped', x.stopped_at)}${block('Missing capability', x.missing)}${block('BaseLattice’s suggested system change', suggestionOf(x))}
       ${x.implemented_note ? block('What was implemented', x.implemented_note) : ''}${x.retests?.length ? block('Retests', x.retests.map(r => `${r.at.slice(0, 10)}: ${r.result}${r.stopped_at ? ` (stopped at: ${r.stopped_at})` : ''}${r.note ? ` ${r.note}` : ''}`).join('\n')) : ''}
       ${x.reject_reason ? block('Rejected because', x.reject_reason) : ''}</section>`).join('');
     w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${c.esc(title)}</title>
@@ -92,7 +92,7 @@
       ${FIELDS.map(([k, name, kind, hint]) => `<div class="field"><label for="chf-${k}">${name}</label>${kind === 'input'
         ? `<input id="chf-${k}" maxlength="160" value="${c.esc(x[k] || '')}" placeholder="${c.esc(hint)}"${k === 'business' ? ' required' : ''}>`
         : `<textarea id="chf-${k}" rows="${k === 'exchange' ? 6 : 3}" placeholder="${c.esc(hint)}"${k === 'request' ? ' required' : ''}>${c.esc(x[k] || '')}</textarea>`}</div>`).join('')}
-      <label class="adm-check"><input type="checkbox" id="chf-unknown"${x.suggestion_unknown ? ' checked' : ''}> Rodo could not name the missing technology: unknown, needs research</label>
+      <label class="adm-check"><input type="checkbox" id="chf-unknown"${x.suggestion_unknown ? ' checked' : ''}> BaseLattice could not name the missing technology: unknown, needs research</label>
       <div class="ch-row">
         <div class="field"><label for="chf-date">Date run</label><input id="chf-date" type="date" value="${c.esc(x.date || new Date().toISOString().slice(0, 10))}"${x.id ? ' disabled' : ''}></div>
         <div class="field"><label for="chf-category">Category</label>${sel('chf-category', S.data.categories, x.category || 'technical')}</div>
@@ -115,7 +115,7 @@
   async function openNew(c, trigger) {
     await clientsFor(c);
     c.openDialog(`<div class="adm-dialog-head"><h2 id="dialog-title">New challenge</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
-      <p class="sub">Write it so it makes sense without the chat. A challenge stays New until it has Rodo’s suggestion or “unknown, needs research”.</p>
+      <p class="sub">Write it so it makes sense without the chat. A challenge stays New until it has BaseLattice’s suggestion or “unknown, needs research”.</p>
       ${formHtml(c)}
       <details class="adm-detail"><summary>Or import from a QC run (JSON)</summary>
         <p class="sub">Paste one challenge, a list, or { "challenges": [...] }. Fields: business, story, team, incident, request, rodo_did, stopped_at, missing, suggestion, suggestion_unknown, category, priority, effort, date, exchange.</p>
@@ -140,10 +140,10 @@
     return `<div class="adm-dialog-head"><h2 id="dialog-title">${c.esc(x.id)} · ${c.esc(x.business)}</h2><button class="btn sm ghost" id="close" type="button">Close</button></div>
       <p class="cl-chips"><span class="tag">${c.esc(label(x.status, 'statuses'))}</span><span class="tag">${c.esc(label(x.category, 'categories'))}</span><span class="tag">Priority: ${c.esc(PRI[x.priority] || 'not set')}</span><span class="tag">Effort guess: ${c.esc(x.effort || 'not set')}</span><span class="tag ch-fake">Fake business</span></p>
       <p class="sub">Run ${c.esc(x.date)} · last change ${c.esc(c.when(x.updated_at))}${tenant ? ` · <a href="#clients?record=${encodeURIComponent(tenant.id)}">${c.esc(tenant.business || tenant.code)} in Clients</a>` : ''}</p>
-      ${!x.suggestion && !x.suggestion_unknown ? '<p class="msg err">No suggestion yet. Add Rodo’s suggested change, or mark it “unknown, needs research”, so it can move on from New.</p>' : ''}
+      ${!x.suggestion && !x.suggestion_unknown ? '<p class="msg err">No suggestion yet. Add BaseLattice’s suggested change, or mark it “unknown, needs research”, so it can move on from New.</p>' : ''}
 
-      <section class="cl-box ch-key">${block('Module requested', x.request)}${block('Where it stopped', x.stopped_at)}${block('Missing capability', x.missing)}${block('Rodo’s suggested system change', x.suggestion || (x.suggestion_unknown ? 'Unknown, needs research.' : ''), 'ch-suggest')}</section>
-      <section class="cl-box">${block('Story', x.story)}${block('Team', x.team)}${block('Incident', x.incident)}${block('What Rodo did', x.rodo_did)}</section>
+      <section class="cl-box ch-key">${block('Module requested', x.request)}${block('Where it stopped', x.stopped_at)}${block('Missing capability', x.missing)}${block('BaseLattice’s suggested system change', x.suggestion || (x.suggestion_unknown ? 'Unknown, needs research.' : ''), 'ch-suggest')}</section>
+      <section class="cl-box">${block('Story', x.story)}${block('Team', x.team)}${block('Incident', x.incident)}${block('What BaseLattice did', x.rodo_did)}</section>
       ${x.implemented_note ? `<section class="cl-box">${block('What was implemented', x.implemented_note)}</section>` : ''}
       ${x.retests?.length ? `<section class="cl-box"><h3>Retests</h3><ul>${x.retests.map(r => `<li><b>${r.result === 'pass' ? 'Passed' : 'Failed'}</b> ${c.esc(c.when(r.at))}${r.stopped_at ? `<br><span class="sub">Stopped at: ${c.esc(r.stopped_at)}</span>` : ''}${r.note ? `<br><span class="sub">${c.esc(r.note)}</span>` : ''}</li>`).join('')}</ul></section>` : ''}
       ${x.reject_reason ? `<section class="cl-box">${block('Rejected because', x.reject_reason)}</section>` : ''}
@@ -155,8 +155,8 @@
           <button class="btn sm" type="submit">Save</button></form>` : ''}
         ${!done && x.status !== 'implemented' ? `<form id="ch-impl"><div class="field"><label for="ch-impl-note">Mark implemented: what system change was made</label><textarea id="ch-impl-note" rows="2" required></textarea></div><button class="btn sm" type="submit">Mark implemented</button></form>` : ''}
         ${x.status === 'implemented' ? `<form id="ch-retest"><p class="sub">Rerun the identical request against the updated system, then record what happened.</p>
-          <div class="field"><label for="ch-rt-result">Result</label><select id="ch-rt-result"><option value="pass">Passed: Rodo built the module by itself</option><option value="fail">Failed</option></select></div>
-          <div class="field" id="ch-rt-stop-f" hidden><label for="ch-rt-stop">Where Rodo stopped this time</label><textarea id="ch-rt-stop" rows="2"></textarea></div>
+          <div class="field"><label for="ch-rt-result">Result</label><select id="ch-rt-result"><option value="pass">Passed: BaseLattice built the module by itself</option><option value="fail">Failed</option></select></div>
+          <div class="field" id="ch-rt-stop-f" hidden><label for="ch-rt-stop">Where BaseLattice stopped this time</label><textarea id="ch-rt-stop" rows="2"></textarea></div>
           <div class="field"><label for="ch-rt-note">Note (optional)</label><input id="ch-rt-note" maxlength="500"></div>
           <label class="adm-check"><input type="checkbox" id="ch-rt-same"> The retest used the same request, not an easier one</label>
           <button class="btn sm" type="submit">Record retest</button></form>` : ''}
@@ -208,7 +208,7 @@
     badge: () => S.data?.counts?.retest || 0,
     render(c) {
       const head = `<div class="cl-head"><h1 class="adm-h1">Challengers</h1><button class="btn" type="button" id="ch-add">New challenge</button></div>
-        <p class="sub ch-intro">Modules Rodo could not build for a made-up business. Each closes only when a retest of the same request passes.</p>`;
+        <p class="sub ch-intro">Modules BaseLattice could not build for a made-up business. Each closes only when a retest of the same request passes.</p>`;
       if (S.error) return `<div class="cl">${head}<p class="msg err">Could not load challenges: ${c.esc(S.error)} <button class="linkbtn" type="button" data-ch-retry>Try again</button></p></div>`;
       if (!S.data) return `<div class="cl">${head}<p class="sub">Loading…</p></div>`;
       const n = S.data.counts, list = shown();

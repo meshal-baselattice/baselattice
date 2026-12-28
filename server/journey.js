@@ -19,7 +19,7 @@ import { notifyAdminOfImport } from './mail.js';
 const fail = (status, message) => { throw new PilotError(status, message); };
 export const STAGES = ['pilot', 'submitted', 'preparing', 'ready', 'live'];
 export const STAGE_LABELS = { pilot: 'Pilot', submitted: 'Requirements sent', preparing: 'Preparing your modules', ready: 'Modules ready', live: 'Live' };
-export const REQUIREMENT_KINDS = { module: 'Modules', workflow: 'Workflows', rule: 'Business rules and exceptions', access: 'Team and permissions', document: 'Documents', report: 'Reports', question: 'Questions you will ask Rodo', data_source: 'Data sources and how they come in', file: 'Files and data needed', integration: 'Connections to other systems', open_question: 'Still to clarify' };
+export const REQUIREMENT_KINDS = { module: 'Modules', workflow: 'Workflows', rule: 'Business rules and exceptions', access: 'Team and permissions', document: 'Documents', report: 'Reports', question: 'Questions you will ask BaseLattice', data_source: 'Data sources and how they come in', file: 'Files and data needed', integration: 'Connections to other systems', open_question: 'Still to clarify' };
 /* A short reference the owner can quote for a request (ROD-052). Derived from the id, so it never changes. */
 export const crRef = id => `CR-${String(id).replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase()}`;
 const today = () => new Date(Date.now()).toISOString().slice(0, 10);
@@ -85,9 +85,9 @@ export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
     const profile = await store.wsProfile(req.pilot.id);
     if (!profile?.setupDone) fail(409, 'Finish setting up your workspace first.');
     const j = journeyOf(profile);
-    if (j.stage !== 'pilot') fail(409, j.legacy ? 'Your modules are already live. Ask Rodo for a change instead.' : 'Your requirements were already sent.');
+    if (j.stage !== 'pilot') fail(409, j.legacy ? 'Your modules are already live. Ask BaseLattice for a change instead.' : 'Your requirements were already sent.');
     const s = requirementSummary(await store.wsList(req.pilot.id));
-    if (!s.groups.find(g => g.kind === 'module').items.length && !s.groups.find(g => g.kind === 'workflow').items.length) fail(400, 'Agree at least one module or workflow with Rodo before sending.');
+    if (!s.groups.find(g => g.kind === 'module').items.length && !s.groups.find(g => g.kind === 'workflow').items.length) fail(400, 'Agree at least one module or workflow with BaseLattice before sending.');
     // The scope is approved as a numbered version first (ROD-031): nothing still waiting for a check.
     const { snapshotScope } = await import('./delivery.js');
     const scope = await snapshotScope(req.pilot.id, { business: profile.companyName || req.pilot.businessName });

@@ -148,7 +148,7 @@ test('the pages: start page, menu order, papers, messages and files', async () =
   const { ownerOnly, paperCols } = new Function(`${fn}; return { ownerOnly, paperCols };`)();
   const cols = [F('qty', 'Quantity', 'number'), F('price', 'Price', 'money'), F('cost', 'Unit cost', 'money'), F('m', 'Margin %', 'number')], f = { columns: cols };
   assert.deepEqual(paperCols(f, { role: 'sale' }).map(c => c.key), ['qty', 'price']);
-  assert.deepEqual(paperCols({ columns: [cols[0], { ...cols[1], label: 'Their price', private: 'cost' }] }, { role: 'other' }).map(c => c.key), ['qty'], 'what Rodo marked as the owner’s own');
+  assert.deepEqual(paperCols({ columns: [cols[0], { ...cols[1], label: 'Their price', private: 'cost' }] }, { role: 'other' }).map(c => c.key), ['qty'], 'what BaseLattice marked as the owner’s own');
   assert.deepEqual(paperCols(f, { role: 'purchase' }).map(c => c.key), ['qty', 'price', 'cost']);
   assert.deepEqual(paperCols(f, { role: 'other' }).map(c => c.key), ['qty', 'price']);
   assert.equal(ownerOnly(F('d', 'Delivery cost', 'money'), { role: 'sale', fields: [] }), false);

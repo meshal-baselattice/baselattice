@@ -21,7 +21,7 @@ test('Memory searches actual fact text and keeps status, kind and event dates di
 
 test('unreviewed and replaced facts retain their states and never acquire an event date from review time', () => {
   const records = [
-    { type: 'fact', id: 'assumption', text: 'Rodo suspects a recurring delay', kind: 'assumption', state: 'candidate', source_kind: 'rodo', received_at: '2026-12-09T09:00:00Z', updated_at: '2026-12-10T09:00:00Z' },
+    { type: 'fact', id: 'assumption', text: 'BaseLattice suspects a recurring delay', kind: 'assumption', state: 'candidate', source_kind: 'rodo', received_at: '2026-12-09T09:00:00Z', updated_at: '2026-12-10T09:00:00Z' },
     { type: 'fact', id: 'replaced', text: 'An earlier owner estimate', kind: 'estimate', state: 'superseded', check_by: '2026-01-01', confirmed_at: '2026-12-01T09:00:00Z' },
   ];
   const items = businessMemory({ today: '2026-12-10', records }).items;

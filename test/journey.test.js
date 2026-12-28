@@ -112,7 +112,7 @@ test('workspaces set up before the journey stay live', async () => {
   assert.equal((await p('/api/ws/r/change_request', { title: 'Email invoices' })).status, 200);
 });
 
-test('the Rodo allowance resets once a month and never below a top-up', async () => {
+test('the BaseLattice allowance resets once a month and never below a top-up', async () => {
   const { p, id } = await pilotClient();
   assert.equal((await setup(p)).status, 200);
   let c = (await p('/api/assistant')).body.credits;
@@ -132,7 +132,7 @@ test('the Rodo allowance resets once a month and never below a top-up', async ()
   assert.equal((await store.assistantCredits(id)).left, 13, 'a top-up above the base is kept');
 });
 
-test('admin sends an estimate, marks ready and answers a change request; Rodo tells the owner', async () => {
+test('admin sends an estimate, marks ready and answers a change request; BaseLattice tells the owner', async () => {
   const { p, id } = await pilotClient();
   assert.equal((await setup(p)).status, 200);
   const admin = client();

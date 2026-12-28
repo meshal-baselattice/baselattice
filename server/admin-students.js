@@ -34,7 +34,7 @@ const text = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u00
 
 /* Live now: online = a check-in in the last 2 minutes (the portal checks in every minute, every 20
    seconds while a video plays). Latest actions come from the student's own rows. */
-const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask Rodo', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile', work: 'Assignments', workday: 'Today at work' };
+const PAGE_NAMES = { start: 'Start here', today: 'Today', ask: 'Ask BaseLattice', week: 'Week plan', onboarding: 'Onboarding', reading: 'Reading', log: 'their log', suggestions: 'Suggestions', history: 'Attendance', profile: 'Profile', work: 'Assignments', workday: 'Today at work' };
 async function liveStudents() {
   const now = Date.now(), list = (await listStudents()).filter(s => s.status === 'active');
   const students = await Promise.all(list.map(async s => {
@@ -47,11 +47,11 @@ async function liveStudents() {
     const recent = [
       ...logs.map(l => ({ at: l.created_at, text: `${L.one[0].toUpperCase()}${L.one.slice(1)}: ${l.fields?.[L.fields[0].key] || ''}` })),
       ...Object.values(progress).filter(p => p.done_at).map(p => ({ at: p.done_at, text: `Watched “${videos.find(x => x.id === p.video)?.title || p.video}”` })),
-      ...Object.entries(checks).filter(([, c]) => c.done_at).map(([id, c]) => ({ at: c.done_at, text: `Rodo check-in on “${videos.find(x => x.id === id)?.title || id}”` })),
-      ...asks.map(a => ({ at: a.updated_at, text: `Asked Rodo: ${a.title}` })),
-      ...(s.interview_done_at ? [{ at: s.interview_done_at, text: 'Finished the first chat with Rodo' }] : []),
+      ...Object.entries(checks).filter(([, c]) => c.done_at).map(([id, c]) => ({ at: c.done_at, text: `BaseLattice check-in on “${videos.find(x => x.id === id)?.title || id}”` })),
+      ...asks.map(a => ({ at: a.updated_at, text: `Asked BaseLattice: ${a.title}` })),
+      ...(s.interview_done_at ? [{ at: s.interview_done_at, text: 'Finished the first chat with BaseLattice' }] : []),
       // The free course: the latest day at work told to Rodo.
-      ...(s.workday_last?.answers ? [{ at: s.workday_last.at, text: `Told Rodo about day ${s.workday_last.day} at work: ${s.workday_last.tasks} task${s.workday_last.tasks === 1 ? '' : 's'}` }] : []),
+      ...(s.workday_last?.answers ? [{ at: s.workday_last.at, text: `Told BaseLattice about day ${s.workday_last.day} at work: ${s.workday_last.tasks} task${s.workday_last.tasks === 1 ? '' : 's'}` }] : []),
       // The free course: each test taken, with its mark.
       ...Object.values(tests).flatMap(r => r.attempts.map(a => ({ at: a.at, text: `Test on “${videos.find(x => x.id === r.video)?.title || r.video}”: ${a.total == null ? 'waiting for marks' : `${a.total}/10${a.passed ? ', passed' : ''}`}` }))),
       // and each assignment sent, with its mark.
@@ -145,7 +145,7 @@ export async function studentForRodo(q) {
   if (s.status !== 'active') return line;
   const tz = tzOf(s), date = localDate(new Date(), tz), pday = programmeDay(s.join_date, date), L = TRACKS[s.track].log;
   const [day, tasks, logs, progress, checks] = await Promise.all([getDay(s.id, date), listTasks(s.id), listLogs(s.id), videoProgress(s.id), videoChecks(s.id)]);
-  const chat = c => (c ? { state: c.submitted_at ? `sent at ${clockAt(c.submitted_at, tz)}` : c.status === 'ready' ? 'written with Rodo, not sent yet' : 'started, not finished', ...(c.summary && { summary: c.summary }) } : 'not started');
+  const chat = c => (c ? { state: c.submitted_at ? `sent at ${clockAt(c.submitted_at, tz)}` : c.status === 'ready' ? 'written with BaseLattice, not sent yet' : 'started, not finished', ...(c.summary && { summary: c.summary }) } : 'not started');
   return {
     ...line, standup: chat(day.standup), end_of_day_note: chat(day.eod),
     today_tasks: tasks.filter(t => t.day === pday).map(t => ({ title: t.title, done: !!t.done_at })),
@@ -228,7 +228,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
     if ('admin_note' in b) set.admin_note = text(b.admin_note, 3000);
     if ('ask_budget_usd' in b) {
       const usd = Number(b.ask_budget_usd);
-      if (!Number.isFinite(usd) || usd < 0 || usd > ASK.maxBudgetUsd) fail(400, `The Ask Rodo budget is between $0 and $${ASK.maxBudgetUsd}.`);
+      if (!Number.isFinite(usd) || usd < 0 || usd > ASK.maxBudgetUsd) fail(400, `The Ask BaseLattice budget is between $0 and $${ASK.maxBudgetUsd}.`);
       set.ask_budget_usd = Math.round(usd * 100) / 100;
     }
     // Country and hourly rate (both, or both null to go back to the area's rupee rate). The offer changes when it is sent again.
@@ -310,7 +310,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   // Rodo writes the summary of a day at work again (one AI call), for a day left open or one he could not sum up.
   app.post('/api/admin/students/:id/workday/:date/summary', needAdmin, send(async req => {
     const s = await student(req);
-    if (!isCourse(s)) fail(400, 'Only a learner on the free course tells Rodo about their day at work.');
+    if (!isCourse(s)) fail(400, 'Only a learner on the free course tells BaseLattice about their day at work.');
     await summarizeWorkday(s, req.params.date, { again: true, updateStudent });
     return { workdays: await workdaysForAdmin(await getStudent(s.id)) };
   }));
@@ -318,7 +318,7 @@ export function installStudentAdminRoutes({ app, needAdmin }) {
   // (never shown to them) and the tasks; with review, Rodo goes through it with them when they next open the portal.
   app.post('/api/admin/students/:id/plan', needAdmin, send(async req => {
     const s = await student(req);
-    if (!isCourse(s)) fail(400, 'Only a learner on the free course has a plan with Rodo.');
+    if (!isCourse(s)) fail(400, 'Only a learner on the free course has a plan with BaseLattice.');
     return { plan: await savePlanForStudent(s, req.body || {}) };
   }));
   // and an assignment (0 to 10): one Rodo could not mark, or to change Rodo's mark.

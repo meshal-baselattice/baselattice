@@ -4,16 +4,16 @@
    is sent to BaseLattice until the owner sends the message. Browsers without speech recognition
    (for example Firefox) simply do not show the microphone. */
 (() => {
-  const NAME = 'Rodo';
+  const NAME = 'BaseLattice';
 
   /* The executive assistant keeps the original artwork and motion. The two new
      companions have six aligned frames in a three-column, two-row sprite sheet:
      idle, blink, wave A, wave B, thinking and speaking. This is visual identity,
      not a claim that a role has a separate account or independent permissions. */
   const ROLES = Object.freeze([
-    Object.freeze({ id: 'analyst', name: NAME, label: 'Business Analyst', fullLabel: 'Rodo — Business Analyst', description: 'Makes sense of your business records.', sheet: 'rodo-analyst-sprite.webp', ratio: 1 }),
-    Object.freeze({ id: 'researcher', name: NAME, label: 'Strategic Researcher', fullLabel: 'Rodo — Strategic Researcher', description: 'Explores options using your business context.', sheet: 'rodo-researcher-sprite.webp', ratio: 1 }),
-    Object.freeze({ id: 'assistant', name: NAME, label: 'Executive Assistant', fullLabel: 'Rodo — Executive Assistant', description: 'Keeps your next steps in view.' }),
+    Object.freeze({ id: 'analyst', name: NAME, label: 'Business Analyst', fullLabel: 'BaseLattice — Business Analyst', description: 'Makes sense of your business records.', sheet: 'rodo-analyst-sprite.webp', ratio: 1 }),
+    Object.freeze({ id: 'researcher', name: NAME, label: 'Strategic Researcher', fullLabel: 'BaseLattice — Strategic Researcher', description: 'Explores options using your business context.', sheet: 'rodo-researcher-sprite.webp', ratio: 1 }),
+    Object.freeze({ id: 'assistant', name: NAME, label: 'Executive Assistant', fullLabel: 'BaseLattice — Executive Assistant', description: 'Keeps your next steps in view.' }),
   ]);
   const getRoleMeta = id => ROLES.find(role => role.id === id) || ROLES[2];
   const ROLE_STATES = ['idle', 'listening', 'thinking', 'speaking', 'wave', 'blink'];
@@ -273,7 +273,7 @@
       <form class="rv-bar" novalidate>
         <textarea class="rv-input" rows="1" dir="auto" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}"></textarea>
         ${canListen ? `<button type="button" class="rv-btn rv-icon" data-rv="mute" aria-pressed="false" aria-label="Pause the microphone">${MIC}</button>` : ''}
-        ${canSpeak || natural ? `<button type="button" class="rv-btn rv-icon" data-rv="voice" aria-pressed="${voiceMuted}" aria-label="${voiceMuted ? 'Turn Rodo’s voice on' : 'Mute Rodo’s voice'}">${voiceMuted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
+        ${canSpeak || natural ? `<button type="button" class="rv-btn rv-icon" data-rv="voice" aria-pressed="${voiceMuted}" aria-label="${voiceMuted ? 'Turn BaseLattice’s voice on' : 'Mute BaseLattice’s voice'}">${voiceMuted ? SPEAKER_OFF : SPEAKER_ON}</button>` : ''}
         <button type="submit" class="rv-btn rv-icon rv-send" aria-label="Send" disabled>${SEND}</button>
       </form>
       <p class="rv-note">${canListen ? CONVERSATION_PRIVACY : 'Type your message below. Voice availability depends on your browser and device.'}</p>`;
@@ -297,7 +297,7 @@
       // Typing stays open while a reply is pending, so the owner can correct what they said.
       $('.rv-send').disabled = !(input.value.trim() || (state === 'listening' && said()));
       const m = $('[data-rv=mute]'); if (m) { const ask = awaitTap && muted; m.classList.toggle('rv-tap', ask); m.setAttribute('aria-pressed', String(muted && !ask)); m.innerHTML = muted && !ask ? MIC_OFF : MIC; m.setAttribute('aria-label', ask ? 'Tap to answer' : muted ? 'Turn the microphone on' : 'Pause the microphone'); }
-      const v = $('[data-rv=voice]'); if (v) { v.setAttribute('aria-pressed', String(voiceMuted)); v.innerHTML = voiceMuted ? SPEAKER_OFF : SPEAKER_ON; v.setAttribute('aria-label', voiceMuted ? 'Turn Rodo’s voice on' : 'Mute Rodo’s voice'); }
+      const v = $('[data-rv=voice]'); if (v) { v.setAttribute('aria-pressed', String(voiceMuted)); v.innerHTML = voiceMuted ? SPEAKER_OFF : SPEAKER_ON; v.setAttribute('aria-label', voiceMuted ? 'Turn BaseLattice’s voice on' : 'Mute BaseLattice’s voice'); }
     };
     if (!greeted) setTimeout(() => { if (!closed && !greeted) { greeted = true; paint(); } }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
     const hear = () => {

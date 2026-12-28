@@ -238,7 +238,7 @@ const helpMethod = lastWorkday => `How to help with a task:
 function turnSystem(s, row, ctx) {
   const name = first(s) || 'The learner', P = ctx.plan, coach = madeByTeam(P), manager = people(P).manager || 'their manager';
   return [
-    coach ? coachIntro(s, WORKDAY.month) : `You are Rodo, the AI teammate at BaseLattice. ${name} works in paid marketing for an online shop and is taking a free course on paid marketing for online shops: 10 short videos in Malayalam, with every business term in English. For ${WORKDAY.month} days, ${ISSUER.name}, who runs the course, is helping ${name} do well at work. Every day ${name} tells you the tasks they got at work, and you help like a career adviser and a good senior colleague: practical, warm and honest. ${ISSUER.name} and the BaseLattice team read these chats and your summary, to make the next training videos from their real work; ${name} was told so.`,
+    coach ? coachIntro(s, WORKDAY.month) : `You are BaseLattice, the AI teammate of the BaseLattice team. ${name} works in paid marketing for an online shop and is taking a free course on paid marketing for online shops: 10 short videos in Malayalam, with every business term in English. For ${WORKDAY.month} days, ${ISSUER.name}, who runs the course, is helping ${name} do well at work. Every day ${name} tells you the tasks they got at work, and you help like a career adviser and a good senior colleague: practical, warm and honest. ${ISSUER.name} and the BaseLattice team read these chats and your summary, to make the next training videos from their real work; ${name} was told so.`,
     `Today is ${WEEKDAYS[weekday(row.date)]} ${row.date} (${zoneName(ctx.tz)} time), day ${row.day} of ${WORKDAY.month}.${ctx.lastWorkday ? ' It is the last working day of their week.' : ''}${workingDay(row.date, ctx.tz) ? '' : ' It is their weekend.'}`,
     coach ? coachContext(s, P) : '',
     `What you know about ${name} from their first chat with you:\n${aboutLines(ctx.about)}\nCourse tests passed so far: ${ctx.passed.length ? `videos ${ctx.passed.join(', ')}` : 'none yet'}.`,
@@ -308,12 +308,12 @@ const lastOf = row => ({ date: row.date, day: row.day, answers: answers(row), ta
 /* The learner writes; Rodo replies (or a set reply when he cannot), and keeps the plan. */
 export async function workdayTurn(s, message, { updateStudent }) {
   if (!hasWorkday(s)) fail(404, 'Not found.');
-  if (interviewPending(s)) fail(400, 'First, the chat with Rodo on the Course page.');
+  if (interviewPending(s)) fail(400, 'First, the chat with BaseLattice on the Course page.');
   const msg = text(message, WORKDAY.chars);
   if (!msg) fail(400, 'Write your message first.');
   const tz = zoneOf(s), date = dateIn(new Date(), tz), W = weeksOf(date, tz), plan0 = await getPlan(s.id);
   const cur = await getDayRow(s.id, date), row = cur || freshDay(s, date, tz, await listDayRows(s.id), plan0);
-  if (answers(row) >= WORKDAY.max) fail(429, `That is ${WORKDAY.max} messages today. Rodo is here again tomorrow.`);
+  if (answers(row) >= WORKDAY.max) fail(429, `That is ${WORKDAY.max} messages today. BaseLattice is here again tomorrow.`);
   const { shown, later, step, ctx } = await turnContext(s, row, plan0, tz, date, W);
   const messages = [...row.messages, { role: 'user', content: msg, at: nowIso() }];
   const out = await rodoTurn(s, { ...row, messages }, ctx);
@@ -344,7 +344,7 @@ export async function workdayTurn(s, message, { updateStudent }) {
 export async function finishWorkday(s, { updateStudent }) {
   if (!hasWorkday(s)) fail(404, 'Not found.');
   const tz = zoneOf(s), date = dateIn(new Date(), tz), cur = await getDayRow(s.id, date);
-  if (!cur || !answers(cur)) fail(400, 'Tell Rodo about your day first.');
+  if (!cur || !answers(cur)) fail(400, 'Tell BaseLattice about your day first.');
   if (cur.status === 'done') return dayView(cur, date);
   const saved = await saveDay(s.id, cur, { ...cur, status: 'done', done_at: nowIso(), messages: [...cur.messages, { role: 'assistant', content: closing(s, cur, tz), at: nowIso() }] });
   await updateStudent(s.id, { workday_last: lastOf(saved) });
@@ -367,7 +367,7 @@ const SUMMARY_SCHEMA = {
   additionalProperties: false,
 };
 function summarySystem(s, row) {
-  return `You are Rodo, the AI teammate at BaseLattice. Below is your chat with ${s.name || 'a learner'} on day ${row.day} of ${WORKDAY.month} (${row.date}). They work in paid marketing for an online shop, take a free course on paid marketing, and tell you each day the tasks they got at work. Write a short, honest summary for ${ISSUER.name}, who runs the course and makes its training videos.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. Below is your chat with ${s.name || 'a learner'} on day ${row.day} of ${WORKDAY.month} (${row.date}). They work in paid marketing for an online shop, take a free course on paid marketing, and tell you each day the tasks they got at work. Write a short, honest summary for ${ISSUER.name}, who runs the course and makes its training videos.
 
 Use only what the learner said in the chat: never guess or add facts. Translate Malayalam into plain English. Write in plain English, short sentences, kind and factual.
 - headline: one sentence about the day: the main tasks and how it went.
@@ -412,7 +412,7 @@ export async function summarizeWorkday(s, date, { again = false, updateStudent }
   let summary;
   try {
     if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) throw new Error('daily AI limit');
-    const chat = cur.messages.map(m => `${m.role === 'user' ? (s.name || 'Learner') : 'Rodo'}: ${m.content}`).join('\n\n');
+    const chat = cur.messages.map(m => `${m.role === 'user' ? (s.name || 'Learner') : 'BaseLattice'}: ${m.content}`).join('\n\n');
     const out = await assistantCall({
       pilotId: `student:${s.id}`, purpose: 'assistant', system: summarySystem(s, cur), schema: SUMMARY_SCHEMA,
       messages: [{ role: 'user', content: chat }], mock: async () => mockSummary(cur),
@@ -457,9 +457,9 @@ export async function sendDueWorkdayReminders({ students, send, portal, now = Da
     catch (e) { if (e instanceof ConditionFailed) continue; throw e; }
     const plan = await getPlan(s.id), waiting = madeByTeam(plan) && plan.review === 'pending';
     await send({
-      to: s.email, name: s.name, eyebrow: 'Free course', title: waiting ? 'Rodo has a plan for you' : 'How was work today?', link: `${portal.replace(/\/$/, '')}#workday`,
-      body: waiting ? `We looked at your situation at work and made a plan for your next weeks. To make it better, Rodo has a few questions for you: the tasks you do now, next week's tasks, and anything missing. It takes a few minutes.\n\nDon’t want this email? Turn it off on the Today at work page.`
-        : `Day ${n} of ${WORKDAY.month}. Tell Rodo the tasks you got today: he helps you understand each one, plan it and write your reply. It takes a few minutes.\n\nDon’t want this email? Turn it off on the Today at work page.`,
+      to: s.email, name: s.name, eyebrow: 'Free course', title: waiting ? 'BaseLattice has a plan for you' : 'How was work today?', link: `${portal.replace(/\/$/, '')}#workday`,
+      body: waiting ? `We looked at your situation at work and made a plan for your next weeks. To make it better, BaseLattice has a few questions for you: the tasks you do now, next week's tasks, and anything missing. It takes a few minutes.\n\nDon’t want this email? Turn it off on the Today at work page.`
+        : `Day ${n} of ${WORKDAY.month}. Tell BaseLattice the tasks you got today: it helps you understand each one, plan it and write your reply. It takes a few minutes.\n\nDon’t want this email? Turn it off on the Today at work page.`,
     }).catch(e => console.error('workday reminder', e.message));
     sent++;
   }

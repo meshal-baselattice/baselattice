@@ -143,7 +143,7 @@ test('staff sign in with their password; the owner changes the role or removes t
   assert.equal((await client()('/api/pilot/login', { email: 'sam@example.com', password: 'a long staff phrase', slug })).status, 401);
 });
 
-test('every role adds and changes records in Rodo’s modules; the modules themselves stay with the owner', async () => {
+test('every role adds and changes records in BaseLattice’s modules; the modules themselves stay with the owner', async () => {
   const { p, id, ali, sam } = await business();
   const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
   await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Clients and subscriptions', details: 'x', module: '', status: 'agreed', source: 'interview' });
@@ -299,7 +299,7 @@ test('case 02 row 2: initials are not a first name', async () => {
   assert.equal(firstNameOf(''), '');
 });
 
-test('Rodo’s reply dates read the human way (case 02, row 82)', async () => {
+test('BaseLattice’s reply dates read the human way (case 02, row 82)', async () => {
   const { humanDates } = await import('../server/assistant.js');
   assert.equal(humanDates('Chase by 2026-12-09; contract ends 2027-01-31.', '2026-12-24'), 'Chase by 9 Dec; contract ends 31 Jan 2027.');
   assert.equal(humanDates('/api/x/2026-12-09', '2026-12-24'), '/api/x/2026-12-09');

@@ -530,7 +530,7 @@ export async function finishAssistantJob(id, jobId, messages) {
       if (job?.status !== 'running') throw new WorkspaceConflict('This request is no longer running.');
     }
   }
-  throw new WorkspaceConflict('Messages changed while Rodo was replying. Please try again.');
+  throw new WorkspaceConflict('Messages changed while BaseLattice was replying. Please try again.');
 }
 export async function failAssistantJob(id, jobId, message) {
   const job = await getAssistantJob(id, jobId);

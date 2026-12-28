@@ -18,7 +18,7 @@ import { installPasskeyRoutes } from './passkeys.js';
 import { installAppleRoutes } from './apple.js';
 
 const GENERATION_TIMEOUT_MS = 6 * 60e3;
-const WAIT_READS_SYSTEM = `You are Rodo, a calm business assistant. The owner is waiting about a minute while their business plan is written.
+const WAIT_READS_SYSTEM = `You are BaseLattice, a calm business assistant. The owner is waiting about a minute while their business plan is written.
 Pick 3 short reads worth their minute, each about businesses like theirs: one practical idea (kind "idea"), one common pattern in their kind of business (kind "pattern"), and one thing to keep an eye on (kind "watch").
 Use general, well-established business knowledge only. Never invent news, events, dates, statistics, prices, studies or company names, and never say something happened recently.
 Plain, warm, specific to what they told you. Title up to 8 words; text one or two short sentences. No names of people.`;
@@ -146,8 +146,8 @@ async function interviewStopped(s, err, localNow) {
     if (Date.now() - last > 3600e3) { await store.setSetting('limit_alert_at', Date.now()); await notifyAdminOfLimit({ business: s.business_name || '', code, answers, when: when || 'when the team raises the monthly limit' }); }
   } catch (e) { console.error('limit alert', e?.message); }
   return code === 'monthly'
-    ? 'Rodo needs a break. Your answers are saved, and our team has been told: we’ll email you as soon as Rodo can go on, right where you left off.'
-    : `Rodo needs a short break. Your answers are saved, and our team has been told. Rodo can go on ${when}, right where you left off.`;
+    ? 'BaseLattice needs a break. Your answers are saved, and our team has been told: we’ll email you as soon as BaseLattice can go on, right where you left off.'
+    : `BaseLattice needs a short break. Your answers are saved, and our team has been told. BaseLattice can go on ${when}, right where you left off.`;
 }
 // The Start page asks on every visit, so its answer is kept for a few seconds; starting a conversation always checks again.
 let startSeen = { at: 0, closed: null };
@@ -352,7 +352,7 @@ async function openerFor(s, { name, business, about }) {
   try {
     const out = await Promise.race([
       assistantCall({ pilotId: s.id, purpose: 'interview_opener', system: OPENER_SYSTEM, schema: OPENER_SCHEMA,
-        messages: [{ role: 'user', content: `Business name: ${clean(business, 120) || '(not given)'}\nWhat Rodo was told about the business:\n${about}` }],
+        messages: [{ role: 'user', content: `Business name: ${clean(business, 120) || '(not given)'}\nWhat BaseLattice was told about the business:\n${about}` }],
         mock: () => ({ question: knownQuestion(business) }) }),
       new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('The opening question took too long.')), OPENER_MS); }),
     ]);
@@ -550,7 +550,7 @@ export function installOnboardingRoutes({ app }) {
     let reads = [];
     try {
       const out = await assistantCall({ pilotId: s.id, purpose: 'wait_reads', system: WAIT_READS_SYSTEM, schema: WAIT_READS_SCHEMA,
-        messages: [{ role: 'user', content: `Business: ${s.business_name || 'unnamed'}\nWhat the owner told Rodo:\n${(getNotes(s) || []).map(n => `- ${n.text}`).join('\n') || '(little so far)'}` }],
+        messages: [{ role: 'user', content: `Business: ${s.business_name || 'unnamed'}\nWhat the owner told BaseLattice:\n${(getNotes(s) || []).map(n => `- ${n.text}`).join('\n') || '(little so far)'}` }],
         mock: () => ({ reads: [
           { kind: 'idea', title: 'Ask for a deposit up front', text: 'Many businesses like yours take part of the price when the order is agreed. It protects cash and shows the customer is committed.' },
           { kind: 'pattern', title: 'Repeat customers carry the year', text: 'For most small businesses a handful of regular customers bring most of the profit. Knowing who they are is worth an afternoon.' },
@@ -594,7 +594,7 @@ export function installOnboardingRoutes({ app }) {
     if (req.body?.route === 'change' && !s.entry && !s.turns) {
       const { messages: before } = await store.sessionData(s.id);
       if (before.length === 1 && before[0].role === 'assistant') {
-        const hi = before[0].content.match(/^Hi[^.]*?, I’m Rodo\.|^Hi[^.]*?, I'm Rodo\./)?.[0] || '';
+        const hi = before[0].content.match(/^Hi[^.]*?, I[’']m (?:Rodo|BaseLattice)\./)?.[0] || '';
         await store.deleteMessage(s.id, before[0].key);
         await store.addMessage(s.id, 'assistant', `${hi ? `${hi} ` : ''}${CHANGE_QUESTION}`);
         await store.updateSession(s.id, { entry: 'change' });

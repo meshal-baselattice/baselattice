@@ -9,8 +9,8 @@
   /* Every kind the interview notes (REQ_KINDS in server/requirements.js). A kind missing here was never
      shown for checking, so its notes stayed unchecked (17 Dec 2026: rules, data sources, integrations). */
   const KIND_ORDER = ['module', 'workflow', 'rule', 'document', 'report', 'question', 'access', 'data_source', 'integration', 'open_question', 'file'];
-  const KIND_LABEL = { module: 'Modules', workflow: 'Workflows', rule: 'Business rules', document: 'Documents', report: 'Reports', question: 'Questions for Rodo', access: 'Team and access', data_source: 'Where your records come from', integration: 'Connections to other systems', open_question: 'Still to clarify', file: 'Bulk import plan' };
-  const KIND_ONE = { module: 'Module', workflow: 'Workflow', rule: 'Business rule', document: 'Document', report: 'Report', question: 'Question for Rodo', access: 'Team and access', data_source: 'Where records come from', integration: 'Connection', open_question: 'Still to clarify', file: 'File to bring in' };
+  const KIND_LABEL = { module: 'Modules', workflow: 'Workflows', rule: 'Business rules', document: 'Documents', report: 'Reports', question: 'Questions for BaseLattice', access: 'Team and access', data_source: 'Where your records come from', integration: 'Connections to other systems', open_question: 'Still to clarify', file: 'Bulk import plan' };
+  const KIND_ONE = { module: 'Module', workflow: 'Workflow', rule: 'Business rule', document: 'Document', report: 'Report', question: 'Question for BaseLattice', access: 'Team and access', data_source: 'Where records come from', integration: 'Connection', open_question: 'Still to clarify', file: 'File to bring in' };
   const SYSTEM_ORDER = ['erp', 'crm', 'projects', 'team', 'pa'];
   const touch = () => matchMedia('(hover: none)').matches;
 
@@ -35,7 +35,7 @@
   const rodo = (html, cls = '') => `<div class="sy-b ${cls}">${html}</div>`;
   let restartAsk = false;
   const restartRow = () => restartAsk
-    ? `<div class="sy-restart" role="group" aria-label="Start again"><p class="ws-small">Start again from Rodo’s read of your business? Notes you have not checked yet are set aside; ones you agreed stay.</p><div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy="restart-no">Keep going</button><button type="button" class="ws-btn" data-sy="restart-yes" ${busy ? 'disabled' : ''}>${busy === 'restart' ? 'Starting again…' : 'Start again'}</button></div></div>`
+    ? `<div class="sy-restart" role="group" aria-label="Start again"><p class="ws-small">Start again from BaseLattice’s read of your business? Notes you have not checked yet are set aside; ones you agreed stay.</p><div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy="restart-no">Keep going</button><button type="button" class="ws-btn" data-sy="restart-yes" ${busy ? 'disabled' : ''}>${busy === 'restart' ? 'Starting again…' : 'Start again'}</button></div></div>`
     : `<p class="sy-restart"><button type="button" class="ws-link" data-sy="restart" ${busy ? 'disabled' : ''}>Not what you need? Start again</button></p>`;
   const thinking = text => `<div class="sy-think" role="status">${A.avatar(30)}<span>${esc(text)}</span><i></i><i></i><i></i></div>`;
   const errorRow = () => err ? `<p class="sy-err" role="alert">${esc(err)}${again ? ' <button type="button" class="ws-link" data-sy="retry">Try again</button>' : ''}</p>` : '';
@@ -50,18 +50,18 @@
       ${rodo(`<p>Thank you for the first interview${V.business ? `, ${esc(V.business)}` : ''}. Before I set anything up, I want to be sure we build the right thing.</p>`)}
       ${V.read ? rodo(`<p class="sy-k">My read, from our first talk</p>${para(V.read.text)}`, 'sy-read') : ''}
       <p class="sy-q">What are you mainly looking for? Pick one, or more than one.</p>
-      <div class="sy-kinds" role="group" aria-label="Kind of system">${keys.map(k => `<button type="button" class="sy-kindbtn${picked.has(k) ? ' on' : ''}" data-sy-kind="${k}" aria-pressed="${picked.has(k)}"><b>${esc(V.systems[k].label)}</b><span>${esc(V.systems[k].note)}</span>${k === V.read?.pick ? '<em>Rodo’s pick</em>' : ''}</button>`).join('')}
-        <button type="button" class="sy-kindbtn ghost" data-sy-kind="unsure"><b>Not sure</b><span>${V.read?.pick ? 'Go with Rodo’s pick. You can add more later.' : 'Rodo asks a few questions to work it out with you.'}</span></button></div>
+      <div class="sy-kinds" role="group" aria-label="Kind of system">${keys.map(k => `<button type="button" class="sy-kindbtn${picked.has(k) ? ' on' : ''}" data-sy-kind="${k}" aria-pressed="${picked.has(k)}"><b>${esc(V.systems[k].label)}</b><span>${esc(V.systems[k].note)}</span>${k === V.read?.pick ? '<em>BaseLattice’s pick</em>' : ''}</button>`).join('')}
+        <button type="button" class="sy-kindbtn ghost" data-sy-kind="unsure"><b>Not sure</b><span>${V.read?.pick ? 'Go with BaseLattice’s pick. You can add more later.' : 'BaseLattice asks a few questions to work it out with you.'}</span></button></div>
       ${errorRow()}
       <div class="sy-foot"><button type="button" class="ws-btn primary" data-sy="kind-go" ${picked.size && !busy ? '' : 'disabled'}>${busy === 'kind' ? 'Starting…' : picked.size > 1 ? 'Yes, these' : 'Yes, that’s it'}</button></div>
-      ${busy === 'kind' ? thinking('Rodo is getting his first question ready…') : ''}</div>`;
+      ${busy === 'kind' ? thinking('BaseLattice is getting its first question ready…') : ''}</div>`;
   }
 
   /* ---------- 2 · the interview ---------- */
   function notesHtml() {
     const items = V.requirements.filter(r => r.status !== 'removed');
     const groups = KIND_ORDER.map(k => [k, items.filter(r => r.kind === k)]).filter(([, l]) => l.length);
-    return `<p class="sy-notes-h">Your requirements so far</p><p class="ws-small">${items.length ? `${items.length} noted. You’ll check each one before anything is sent.` : 'Rodo notes what you need here as you talk.'}</p>
+    return `<p class="sy-notes-h">Your requirements so far</p><p class="ws-small">${items.length ? `${items.length} noted. You’ll check each one before anything is sent.` : 'BaseLattice notes what you need here as you talk.'}</p>
       ${groups.map(([k, list]) => `<p class="sy-g">${esc(KIND_LABEL[k])}</p>${list.map(r => `<div class="sy-n${k === 'file' ? ' file' : ''}"><b>${esc(r.title)}</b>${r.details ? `<small>${esc(r.details.length > 110 ? `${r.details.slice(0, 107)}…` : r.details)}</small>` : ''}${r.status === 'agreed' ? '<span class="sy-ok" aria-label="Checked">✓</span>' : ''}</div>`).join('')}`).join('')}`;
   }
   function askView() {
@@ -78,9 +78,9 @@
         <ol class="sy-topics">${topics.map(t => `<li class="${t.done ? 'done' : t.current ? 'now' : ''}"><span>${t.done ? '✓' : ''}</span>${esc(t.label)}</li>`).join('')}</ol>
         <button type="button" class="ws-btn${proposed && !now ? ' primary' : ''}" data-sy="review" ${proposed && !busy ? '' : 'disabled'}>Check what we noted${proposed ? ` (${proposed})` : ''}</button>
         <p class="ws-small">Stop any time. Your answers are saved, and you can carry on later.</p>${restartRow()}</aside>
-      <section class="sy-chat" aria-label="Interview with Rodo">
+      <section class="sy-chat" aria-label="Interview with BaseLattice">
         <p class="sy-strip">${now ? `Topic ${done + 1} of ${topics.length} · ${esc(now.label)}` : 'All topics covered'}${proposed ? ` · <button type="button" class="ws-link" data-sy="review" ${busy ? 'disabled' : ''}>Check ${proposed} noted</button>` : ''}</p>
-        <div class="sy-log" id="sy-log" aria-live="polite">${log}${busy === 'answer' ? thinking(file ? 'Rodo is reading your file…' : 'Rodo is thinking…') : ''}</div>
+        <div class="sy-log" id="sy-log" aria-live="polite">${log}${busy === 'answer' ? thinking(file ? 'BaseLattice is reading your file…' : 'BaseLattice is thinking…') : ''}</div>
         ${options.length ? `<div class="sy-opts" role="group" aria-label="Quick answers">${options.map(o => `<button type="button" class="sy-opt" data-sy-opt="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}
         ${errorRow()}
         <form class="sy-input" id="sy-form">
@@ -109,7 +109,7 @@
   function asideRow() {
     const list = V.requirements.filter(r => r.status === 'removed' && r.aside);
     if (!list.length) return '';
-    return `<details class="sy-aside"><summary>${A.avatar(26)}<span>Rodo set aside ${list.length} ${list.length === 1 ? 'note that does' : 'notes that do'} not fit your business. See why</span></summary>
+    return `<details class="sy-aside"><summary>${A.avatar(26)}<span>BaseLattice set aside ${list.length} ${list.length === 1 ? 'note that does' : 'notes that do'} not fit your business. See why</span></summary>
       <ul>${list.map(r => `<li><div><b>${esc(r.title)}</b><small>${esc(r.aside)}</small></div><button type="button" class="ws-link" data-sy-back="${esc(r.id)}" ${busy ? 'disabled' : ''}>Put back</button></li>`).join('')}</ul></details>`;
   }
   function reviewView() {
@@ -120,8 +120,8 @@
       const added = all.filter(r => r.status === 'agreed').length, later = all.filter(r => r.status === 'deferred').length, removed = total - added - later;
       return `<div class="sy sy-review">${head}
         <div class="sy-cheer">${A.avatar(40)}<p>All ${total} checked: ${added} added${later ? `, ${later} for later` : ''}${removed ? `, ${removed} removed` : ''}. Thank you for your patience. We worked this out together, and that’s what makes the setup right for you.</p></div>
-        ${added ? `<div class="sy-card sy-build">${A.avatar(40)}<div><h3>Let Rodo build your modules now</h3><p>Rodo designs the modules you need from what you agreed: your names, your fields, your documents. You preview them and switch them on.</p><a class="ws-btn primary" href="#made?design=1">Build my modules</a></div></div>` : ''}
-        <div class="sy-card done"><h3>Anything Rodo cannot build?</h3><p>Send the list to the BaseLattice team. They build what Rodo’s modules cannot do yet and send you an estimated date.</p>
+        ${added ? `<div class="sy-card sy-build">${A.avatar(40)}<div><h3>Let BaseLattice build your modules now</h3><p>BaseLattice designs the modules you need from what you agreed: your names, your fields, your documents. You preview them and switch them on.</p><a class="ws-btn primary" href="#made?design=1">Build my modules</a></div></div>` : ''}
+        <div class="sy-card done"><h3>Anything BaseLattice cannot build?</h3><p>Send the list to the BaseLattice team. They build what the modules cannot do yet and send you an estimated date.</p>
           ${errorRow()}
           <p class="sy-d">Read and approve the whole scope as a version, and download it as a PDF, in <a href="#delivery?tab=scope">Delivery &amp; data</a>.</p>
           <div class="sy-btns"><button type="button" class="ws-btn ghost" data-sy="resume" ${busy ? 'disabled' : ''}>Add something else</button><button type="button" class="ws-btn primary" data-sy="send" ${added && !busy ? '' : 'disabled'}>${busy === 'send' ? 'Sending…' : 'Send to the team'}</button></div>
@@ -144,16 +144,16 @@
   function sentView() {
     const n = V.requirements.filter(r => r.status === 'agreed').length;
     return `<div class="sy sy-sent">${crumbs(2)}
-      <div class="sy-sent-h">${A.avatar(56)}<div><h2>Your ${n} requirement${n === 1 ? ' is' : 's are'} with the team. Thank you${V.business ? `, ${esc(V.business)}` : ''}.</h2><p>The modules Rodo built for you are ready to use now. I’ll tell you when the team finishes the rest.</p></div></div>
+      <div class="sy-sent-h">${A.avatar(56)}<div><h2>Your ${n} requirement${n === 1 ? ' is' : 's are'} with the team. Thank you${V.business ? `, ${esc(V.business)}` : ''}.</h2><p>The modules BaseLattice built for you are ready to use now. I’ll tell you when the team finishes the rest.</p></div></div>
       <ol class="sy-next"><li class="done"><span>✓</span>Requirements sent</li><li class="now"><span>2</span>The team prepares your modules and sends an estimated date</li><li><span>3</span>You check them</li><li><span>4</span>Press Start. Your free months begin</li></ol>
       <div class="sy-btns wrap"><a class="ws-btn primary" href="#made">Modules made for you</a><a class="ws-btn" href="#customers">Add customers</a><a class="ws-btn" href="#products">Add products</a><a class="ws-btn ghost" href="#setup">Track your setup</a></div>
-      <p class="ws-small">Need a change? Ask Rodo. It goes to the team as a change request.</p></div>`;
+      <p class="ws-small">Need a change? Ask BaseLattice. It goes to the team as a change request.</p></div>`;
   }
 
   function page(api) {
     A = api;
     if (!V) { if (!loading && !err) load(); return err ? `<div class="sy">${errorRow()}<button type="button" class="ws-btn" data-sy="reload">Try again</button></div>` : `<div class="sy">${thinking('Opening your interview…')}</div>`; }
-    if (V.status === 'new') return `<div class="sy sy-kind">${crumbs(1)}${busy === 'read' ? thinking('Rodo is reading your first interview…') : ''}${errorRow()}${!busy && V.stage === 'pilot' ? '<button type="button" class="ws-btn primary" data-sy="start">Start</button>' : ''}${V.stage !== 'pilot' ? '<p>Your requirements were already sent. <a href="#setup">Track your setup</a>.</p>' : ''}</div>`;
+    if (V.status === 'new') return `<div class="sy sy-kind">${crumbs(1)}${busy === 'read' ? thinking('BaseLattice is reading your first interview…') : ''}${errorRow()}${!busy && V.stage === 'pilot' ? '<button type="button" class="ws-btn primary" data-sy="start">Start</button>' : ''}${V.stage !== 'pilot' ? '<p>Your requirements were already sent. <a href="#setup">Track your setup</a>.</p>' : ''}</div>`;
     if (V.status === 'kind') return kindView();
     if (V.status === 'asking') return askView();
     if (V.status === 'review') return reviewView();

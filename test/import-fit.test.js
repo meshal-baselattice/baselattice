@@ -179,7 +179,7 @@ test('a partners file: the rows of one kind only, names marked OLD left out unle
   assert.deepEqual(names, ['Gulf Time', 'Hamdan Watches', 'Lulu Retail'], 'no supplier and no OLD copy came in');
 });
 
-test('an app that sends back only the columns imports what its preview showed: Rodo’s plan is kept with the file', async () => {
+test('an app that sends back only the columns imports what its preview showed: BaseLattice’s plan is kept with the file', async () => {
   const { p, id, add } = await workspace();
   await add('supplier', { name: 'Al Noor Trading' });
   await add('product', { name: 'Seiko 5' }); await add('product', { name: 'Tissot PRX' });
@@ -202,7 +202,7 @@ test('an app that sends back only the columns imports what its preview showed: R
   assert.ok(Object.values(pv.mapping).every(Number.isInteger));
 });
 
-test('Rodo’s note is never cut mid-word; names marked old; kinds of rows (B65 B10)', () => {
+test('BaseLattice’s note is never cut mid-word; names marked old; kinds of rows (B65 B10)', () => {
   const long = `${'Your file has headings in row one and I matched them. '.repeat(6)}The statuses don't match the list's choices exactly, so check them. Item code, price and stock value have no field yet.`;
   const note = clipNote(long, 400);
   assert.ok(note.length <= 400 && note.endsWith('.'), note);

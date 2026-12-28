@@ -109,7 +109,7 @@ const REPORT_SCHEMA = {
   additionalProperties: false,
 };
 function reportSystem(s, t) {
-  return `You are Rodo, the AI teammate at BaseLattice, an AI business assistant for small businesses. ${s.name || 'A student'} has finished an internship as ${t.role} (${t.name}).
+  return `You are BaseLattice, the AI teammate of the BaseLattice team, an AI business assistant for small businesses. ${s.name || 'A student'} has finished an internship as ${t.role} (${t.name}).
 Write their contribution report from the record below: their daily standups and end-of-day notes, the tasks they finished and their work log.
 - summary: 2 or 3 sentences in the third person, by first name, on what they worked on and what it added to BaseLattice.
 - highlights: 3 to 6 specific contributions, each one short sentence starting with a verb, taken only from the record (name real things: bugs found, reels researched, code they changed).

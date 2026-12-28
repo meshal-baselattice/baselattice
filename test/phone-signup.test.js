@@ -54,7 +54,7 @@ test('notes are read again only when something may be out of date, and only know
 
 test('the monthly message limit on the home page and the pricing page is the server’s own', async () => {
   const n = config.assistantCredits, home = await read('index.html'), pricing = await read('pricing.html');
-  assert.ok(home.includes(`Free to start, with up to ${n} messages to Rodo a month`) && home.includes(`Up to ${n} messages a month`));
+  assert.ok(home.includes(`Free to start, with up to ${n} messages to BaseLattice a month`) && home.includes(`Up to ${n} messages a month`));
   for (const [page, name] of [[home, 'home'], [pricing, 'pricing']]) for (const [, found] of page.matchAll(/up to (\d+) (?:message credits|messages)/gi)) assert.equal(Number(found), n, name);
   assert.match(home.match(/<nav class="mobile-nav[\s\S]*?<\/nav>/)[0], /href="\/pricing"/);
 });

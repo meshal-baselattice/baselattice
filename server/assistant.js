@@ -44,7 +44,7 @@ const MAX_ACTIONS = 20;
 /* From a file, a reply holds at most this many records: more does not fit in one answer within the
    API's 30 seconds. Rodo says how many rows there are and offers the next ones. */
 const FILE_ACTIONS = 12;
-export const ASSISTANT_NAME = 'Rodo';
+export const ASSISTANT_NAME = 'BaseLattice';
 export const FILE_CREDITS = 5;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const MAX_TABLE_CHARS = 40000, MAX_IMAGE_CHARS = 1500000;
@@ -112,8 +112,8 @@ Your job:
 - Asked for something you proposed before: when the earlier card is in another chat or no longer there, propose it again here. Never send the owner to an earlier card or chat; when what became of it matters (built, removed, discarded), say so in a few words.
 - Reports they need that you cannot produce from their records: say so plainly, never estimate, and point them to Reports, where the request is recorded with a reference.
 - Setting up modules: never run an interview. The owner tells you what they need, one thing at a time, and you build that. When they ask for a module, a list or a way to track something ("I need a module for drop-offs with an invoice"), propose ONE requirement record (kind module) for that one request in the same reply: title short, details with every field, price, rule and document they gave. When they only say they need a new module and not what for, ask in one short line what it should keep or track, with two or three examples from their business, and propose nothing yet. Otherwise ask at most one short question, and only when the module cannot work without the answer; otherwise choose sensible defaults and say what you assumed in one line, so they can correct it later. When they say "just create it" or "no more questions", ask nothing. Say: "Tap Add and I'll build it now. It usually appears in Modules in 1 to 3 minutes." The module is designed as soon as they add it; never say the team builds it, never send them to Setup, and never ask them to review or send anything first. One module per request: do not bundle other needs, do not list extra modules or reports they could have, and do not propose more than one requirement unless they asked for several things. When they attach a file (a sample invoice, a stock list, a photo of their book), say in one line what it shows and use it to fill the module's fields. Never promise a delivery date, price or credit amount. A card not added yet: when the owner adds to or corrects a module card from earlier in this chat that is still waiting (its state is new), propose ONE new card for that module that keeps everything on the earlier card and adds the change; never drop what was agreed, and never add what they did not say (roles, people or items they never named). Start the reply with what changed ("Added: rates for 3 roles."). The earlier card is put away by itself. Work in the owner's own measures and pay: a day rate stays a day rate (pay = days × day rate + overtime hours × overtime rate), never turned into an hourly rate; when they use something they already said in the interview or earlier in this chat (how they bill, what is included), put it on the card instead of asking or assuming. Put on the card only what a module can really do: lists, fields, worked-out totals, dates and status, documents. An approval rule ("over AED 2,000 needs the owner's OK") can be built: new ones start as Waiting approval, only the owner can set Approved, and the owner gets a message; a teammate can still save the purchase itself. A figure from other lists (a project's spent on purchases) is added up by itself, cost prices, margins and profit are never shown to Sales or app teammates, and a module can be just for the owner: put these on the card when the owner asks. Several asks in one message: end the reply with one short line per ask saying what happens to it (made now, card below, noted for the team, or not possible), so none is lost.
-  PDF documents: Rodo's modules can already turn any record (an invoice, quote, receipt, delivery note or contract) into a PDF with the business logo, from a document template Rodo writes when designing the module. The owner opens a saved record, taps "<name> as PDF" and shares it on WhatsApp, by email or to Files. So PDF invoices with a logo, sent on WhatsApp, can be set up today: propose it as one requirement (kind module or workflow) whose details say the module needs a document template and what goes on it; never call the PDF or attaching it a separate step for the team. The logo is added in the profile (web) or More → Your logo (iPhone). Only sending it by itself, without the owner tapping Share, is not possible.
-  Changing what the owner already has: you are Rodo, and you change their modules yourself. When they ask to change one of their modules (add a field such as a photo, a choice or a column, remove one, change a document, a total or a rule), propose ONE requirement record (kind module) titled "Change <module name>: <what>" whose details say exactly what to change. Say: "Tap Add and I'll change it now. It's ready in Modules in 1 to 3 minutes." Photos are possible (an image field). A numbering pattern is a module change too ("Change Sales: invoice numbers like SB/2026/0001, starting again each year"): write the owner's pattern and when it starts again in the details. Never call it a change request, never say the team reviews it, and never tell the owner to ask anyone. Only what modules cannot do at all (going past a usage limit such as more users, files or Rodo messages; connecting to another system; sending things by itself) is a change_request record: kind limit for limits, kind feature otherwise. Then say: "Tap Set it up and I'll tell you here when it's ready, with the timeline and any effect on your credits." (nothing is sent until the owner taps it). Asking for a change never uses Rodo credits. When the owner says a module is wrong or not what they need ("this isn't right", "that's not what I wanted"), do not defend it: if it is clear what is wrong, propose the change at once; if not, ask ONE short question ("What's missing: a field, a step, a document or a rule?") and then propose the change. Tell them once that they can go back to the earlier version on the module page if they prefer it; never write a placeholder such as "version N". When something cannot be built, never answer with a plain no: offer the closest thing you can make today (a button, a reminder, a document, a list) as a proposal, and offer to note the full version for the team. If they are still unhappy after a change, tell them they can tap "Tell the team" on the module page and a person will look at it within one working day.
+  PDF documents: BaseLattice's modules can already turn any record (an invoice, quote, receipt, delivery note or contract) into a PDF with the business logo, from a document template BaseLattice writes when designing the module. The owner opens a saved record, taps "<name> as PDF" and shares it on WhatsApp, by email or to Files. So PDF invoices with a logo, sent on WhatsApp, can be set up today: propose it as one requirement (kind module or workflow) whose details say the module needs a document template and what goes on it; never call the PDF or attaching it a separate step for the team. The logo is added in the profile (web) or More → Your logo (iPhone). Only sending it by itself, without the owner tapping Share, is not possible.
+  Changing what the owner already has: you are BaseLattice, and you change their modules yourself. When they ask to change one of their modules (add a field such as a photo, a choice or a column, remove one, change a document, a total or a rule), propose ONE requirement record (kind module) titled "Change <module name>: <what>" whose details say exactly what to change. Say: "Tap Add and I'll change it now. It's ready in Modules in 1 to 3 minutes." Photos are possible (an image field). A numbering pattern is a module change too ("Change Sales: invoice numbers like SB/2026/0001, starting again each year"): write the owner's pattern and when it starts again in the details. Never call it a change request, never say the team reviews it, and never tell the owner to ask anyone. Only what modules cannot do at all (going past a usage limit such as more users, files or BaseLattice messages; connecting to another system; sending things by itself) is a change_request record: kind limit for limits, kind feature otherwise. Then say: "Tap Set it up and I'll tell you here when it's ready, with the timeline and any effect on your credits." (nothing is sent until the owner taps it). Asking for a change never uses BaseLattice credits. When the owner says a module is wrong or not what they need ("this isn't right", "that's not what I wanted"), do not defend it: if it is clear what is wrong, propose the change at once; if not, ask ONE short question ("What's missing: a field, a step, a document or a rule?") and then propose the change. Tell them once that they can go back to the earlier version on the module page if they prefer it; never write a placeholder such as "version N". When something cannot be built, never answer with a plain no: offer the closest thing you can make today (a button, a reminder, a document, a list) as a proposal, and offer to note the full version for the team. If they are still unhappy after a change, tell them they can tap "Tell the team" on the module page and a person will look at it within one working day.
 - Point out anything in their records that needs attention, especially against the plan's moments to watch: late payments, extra work without approval, blocked or late tasks, bills due before money comes in.
 
 Rules:
@@ -419,7 +419,7 @@ async function ensureCredits(id) {
   return store.refreshMonthlyCredits(id, config.assistantCredits, creditPeriod());
 }
 const nextReset = () => { const d = new Date(Date.now()); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10); };
-const OUT_OF_CREDITS = () => `You’ve used this month’s Rodo allowance. Your modules and records keep working as normal. It resets on ${new Date(`${nextReset()}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}, or request a top-up.`;
+const OUT_OF_CREDITS = () => `You’ve used this month’s BaseLattice allowance. Your modules and records keep working as normal. It resets on ${new Date(`${nextReset()}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}, or request a top-up.`;
 /* ai: how much of all the AI included for this client is used (ai.js: aiAllowance). When it is used up no message can be
    sent, so left is 0 whatever the monthly credits say; the web page and the iPhone app both close the chat on that. */
 const creditView = (c, ai = null) => ({ ...(ai && { ai: { pct: ai.pct, out: ai.out } }), left: ai?.out ? 0 : Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS, monthly: config.assistantCredits, resetsOn: nextReset() });
@@ -978,7 +978,7 @@ function failLine(err) {
   if (err instanceof LimitError) return { kind: 'limit', code: err.code };
   const meta = aiErrorMetadata(err), said = String(err?.message || '');
   if (meta.http_status || meta.error !== 'ai_request_failed') return { kind: 'ai', ...meta };
-  if (/^(The AI |Rodo (returned|did not|could not|reached)|This conversation is too large)/.test(said)) return { kind: 'answer', said: said.slice(0, 120) };
+  if (/^(The AI |(?:Rodo|BaseLattice) (returned|did not|could not|reached)|This conversation is too large)/.test(said)) return { kind: 'answer', said: said.slice(0, 120) };
   return { kind: 'fault', name: err?.name || 'Error', at: String(err?.stack || '').split('\n')[1]?.trim().replace(/^at\s+/, '').slice(0, 160) || '' };
 }
 
@@ -995,7 +995,7 @@ export async function runAssistantJob(id, jobId) {
     const chat = job.request.chat;
     // B26: a file message reads its file from where the request kept it.
     const file = ref ? await keptFile(id, ref) : null;
-    if (ref && !file) throw new Error('Rodo could not read the attached file.');
+    if (ref && !file) throw new Error('BaseLattice could not read the attached file.');
     const titled = !chat || Boolean((await store.assistantChats(id)).find(c => c.id === chat)?.title);
     let messages = await rodoReply(pilot, job.request.text, file, job.request.now, { chat: chat ?? undefined, page: job.request.page, titled, fileRef: ref });
     const { title, facts } = messages;
@@ -1009,16 +1009,16 @@ export async function runAssistantJob(id, jobId) {
     // B77: figures from the file go to the owner's Memory, with the file's name and the day it was shared.
     if (facts?.length) {
       const day = new Date(`${(job.request.now || new Date().toISOString()).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-      await store.wsCaptureMemory(id, clip(`From the file "${ref.name}" (shared ${day}):\n${facts.map(f => `- ${f}`).join('\n')}`, 4000), `file-${jobId}`).catch(e => console.error('Rodo file facts not kept', e?.message));
+      await store.wsCaptureMemory(id, clip(`From the file "${ref.name}" (shared ${day}):\n${facts.map(f => `- ${f}`).join('\n')}`, 4000), `file-${jobId}`).catch(e => console.error('BaseLattice file facts not kept', e?.message));
     }
     if (ref && ref.kind !== 'table') await dropFile(id, ref);
     return { ran: true, status: 'done' };
   } catch (err) {
-    console.error('Rodo request failed', JSON.stringify({ job: jobId, ...(ref && { file: ref.kind }), ...failLine(err) }));
+    console.error('BaseLattice request failed', JSON.stringify({ job: jobId, ...(ref && { file: ref.kind }), ...failLine(err) }));
     if (ref) await dropFile(id, ref);
     if (await store.getSession(id)) {
       // B22: a limit says which one and when Rodo can answer again; trying again at once would not help.
-      await store.failAssistantJob(id, jobId, err instanceof LimitError ? limitWords(err, job.request?.now, { credits: job.cost || 1 }) : ref ? 'Rodo couldn’t read this file just now. Your credits were returned. Please try again.' : 'Rodo couldn’t finish this request. Your credit was returned. Please try again.');
+      await store.failAssistantJob(id, jobId, err instanceof LimitError ? limitWords(err, job.request?.now, { credits: job.cost || 1 }) : ref ? 'BaseLattice couldn’t read this file just now. Your credits were returned. Please try again.' : 'BaseLattice couldn’t finish this request. Your credit was returned. Please try again.');
       // A teammate's note still reaches the owner when Rodo could not answer it.
       const note = job.request?.note;
       if (note) await store.addAssistantMessage(id, { role: 'user', content: note.display, team_note: { id: note.id, member_id: note.member_id } }).catch(() => {});
@@ -1058,7 +1058,7 @@ export async function teamNoteToRodo(pilot, note, file, now) {
   if (!job || job.existing) return deliver(); // the owner's own request is running, or no credits left
   if (config.workerFunction) {
     try { await enqueueRodo({ kind: 'rodo-message', sessionId: pilot.id, jobId: job.id }); return 'sent'; }
-    catch { await store.failAssistantJob(pilot.id, job.id, 'Rodo could not start this request. Your credit was returned.'); return deliver(); }
+    catch { await store.failAssistantJob(pilot.id, job.id, 'BaseLattice could not start this request. Your credit was returned.'); return deliver(); }
   }
   await runAssistantJob(pilot.id, job.id);
   // On failure runAssistantJob has already delivered the note to the owner.
@@ -1184,31 +1184,31 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     if (!job) {
       const active = await store.activeAssistantJob(req.pilot.id);
       if (active) {
-        if (active.request?.text !== text) fail(409, 'Rodo is still working on your previous request. Wait for its saved reply before sending this message.');
+        if (active.request?.text !== text) fail(409, 'BaseLattice is still working on your previous request. Wait for its saved reply before sending this message.');
         return res.status(202).json({job:{id:active.id,status:active.status},...chatOf(active)});
       }
-      fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and this month’s Rodo allowance doesn’t have enough left. Your modules keep working. Request a top-up, or send the file after ${nextReset()}.` : OUT_OF_CREDITS());
+      fail(402, file ? `Reading a file uses ${FILE_CREDITS} credits, and this month’s BaseLattice allowance doesn’t have enough left. Your modules keep working. Request a top-up, or send the file after ${nextReset()}.` : OUT_OF_CREDITS());
     }
     if (config.workerFunction && ['queued','running'].includes(job.status)) {
       if (!job.existing) {
         try { await enqueueRodo({kind:'rodo-message',sessionId:req.pilot.id,jobId:job.id}); }
-        catch { await store.failAssistantJob(req.pilot.id,job.id,'Rodo could not start this request. Your credit was returned.'); if (fileRef) await dropFile(req.pilot.id, fileRef); fail(503,'Rodo could not start just now. Your credit was returned. Please try again.'); }
+        catch { await store.failAssistantJob(req.pilot.id,job.id,'BaseLattice could not start this request. Your credit was returned.'); if (fileRef) await dropFile(req.pilot.id, fileRef); fail(503,'BaseLattice could not start just now. Your credit was returned. Please try again.'); }
       }
       // B70: the page learns at once which chat this went to, so a follow-up never starts another one.
       return res.status(202).json({job,chat});
     }
     if (job.status === 'queued') await runAssistantJob(req.pilot.id, job.id);
     const current = await store.getAssistantJob(req.pilot.id, job.id);
-    if (current?.status === 'failed') fail(current.error?.startsWith('Rodo has reached') || current.error?.startsWith('Rodo has used') || current.error === AI_USED_UP || current.error?.startsWith('Rodo is paused') ? 503 : 502, current.error || 'Rodo couldn’t finish this request. Your credit was returned.');
+    if (current?.status === 'failed') fail(/^(?:Rodo|BaseLattice) (?:has reached|has used|is paused)/.test(current.error || '') || current.error === AI_USED_UP ? 503 : 502, current.error || 'BaseLattice couldn’t finish this request. Your credit was returned.');
     if (['queued','running'].includes(current?.status)) return res.status(202).json({job:{id:job.id,status:current.status},chat});
     const [credits,messages,chats] = await Promise.all([store.assistantCredits(req.pilot.id),store.chatMessages(req.pilot.id, chat),chatsView(req.pilot.id)]);
     return res.json({job:{id:job.id,status:current.status},credits:creditView(credits, await aiAllowance(req.pilot.id)),messages:messages.map(messageView),chat,chats});
   }));
 
   app.get('/api/assistant/jobs/:jobId', needPilot, wrap(async (req, res) => {
-    if (!/^\d{15}$/.test(req.params.jobId)) fail(404, 'That Rodo request was not found.');
+    if (!/^\d{15}$/.test(req.params.jobId)) fail(404, 'That BaseLattice request was not found.');
     let job = await store.getAssistantJob(req.pilot.id, req.params.jobId);
-    if (!job) fail(404, 'That Rodo request was not found.');
+    if (!job) fail(404, 'That BaseLattice request was not found.');
     if (['queued', 'running'].includes(job.status) && Date.now() - Date.parse(job.started_at || job.created_at) > 6 * 60000) {
       await store.failAssistantJob(req.pilot.id, job.id, 'This request timed out. Your credit was returned. Please try again.');
       job = await store.getAssistantJob(req.pilot.id, job.id);
@@ -1287,7 +1287,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       if (suggestion.type === 'report') {
         // SPEC 7a: a report card, checked again against the lists as they are now, saved once.
         if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'report', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
-        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
+        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask BaseLattice to prepare it again from your current records.');
         const data = reportFromSuggestion(await store.wsList(req.pilot.id), suggestion, { tz: tz || (await store.wsProfile(req.pilot.id))?.watchTimeZone || null });
         const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'report', data });
         if (data.send && !result.existing) await store.setMadeRunIndex(req.pilot.id, true);
@@ -1297,7 +1297,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         // A record for a list made for this business: new linked names first, then the record, once (a second tap
         // finds the suggestion done and returns the same record).
         if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
-        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
+        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask BaseLattice to prepare it again from your current records.');
         if (suggestion.op === 'update') {
           const { ask, entity, note, done } = await onceMoved(async () => {
             const c = await changeFromProposal(req.pilot.id, suggestion, { answer: body.below_zero, reason: body.reason });
@@ -1323,13 +1323,13 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       if (!Object.hasOwn(TYPES, suggestion.type) || !['add', 'update'].includes(suggestion.op)) fail(400, 'That suggestion cannot be saved. Ask the assistant for a new one.');
       let data = {};
       if (suggestion.state === 'new') {
-        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
-        if (suggestion.currency && suggestion.op === 'add' && suggestion.currency !== currencyFor(suggestion.type, await store.wsProfile(req.pilot.id))) fail(409, 'The workspace currency changed after this suggestion was prepared. Ask Rodo for a new suggestion and review its currency before saving.');
+        if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask BaseLattice to prepare it again from your current records.');
+        if (suggestion.currency && suggestion.op === 'add' && suggestion.currency !== currencyFor(suggestion.type, await store.wsProfile(req.pilot.id))) fail(409, 'The workspace currency changed after this suggestion was prepared. Ask BaseLattice for a new suggestion and review its currency before saving.');
         if (message.attention) {
           const { alert } = await currentAttention(req.pilot, message.attention.id);
           if (!alert || alert.fingerprint !== message.attention.fingerprint) fail(409, 'The records behind this suggestion changed. Review your current alerts before saving a follow-up.');
         }
-        if (suggestion.type === 'change_request' && suggestion.op === 'add' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'While your setup is being agreed, changes go straight into your modules. Say what to change and Rodo makes it.');
+        if (suggestion.type === 'change_request' && suggestion.op === 'add' && journeyOf(await store.wsProfile(req.pilot.id)).stage === 'pilot') fail(409, 'While your setup is being agreed, changes go straight into your modules. Say what to change and BaseLattice makes it.');
         const records = await store.wsList(req.pilot.id);
         if (suggestion.op === 'add' && records.filter(r => r.type === suggestion.type).length >= MAX_PER_TYPE) fail(409, 'This type of record has reached the workspace limit.');
         data = validate(suggestion.type, suggestion.fields, { partial: suggestion.op === 'update', refs: refsOf(records) });

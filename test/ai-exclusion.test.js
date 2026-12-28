@@ -165,7 +165,7 @@ test('private items and what reveals them are removed from every AI-bound read',
   assert.match(JSON.stringify(reads[2]), /Public task is visible/);
   assert.match(JSON.stringify(await tools.execute('search_business_history', { query: 'paint' })), /Plain message about paint/);
   assert.match(JSON.stringify(await tools.execute('search_business_memory', { query: 'Public update' })), /Public update about ordering paint/);
-  assert.ok(!tools.hasRead('invoice', s.invoice.id), 'Rodo cannot propose a change to a record it may not read');
+  assert.ok(!tools.hasRead('invoice', s.invoice.id), 'BaseLattice cannot propose a change to a record it may not read');
 });
 
 test('decisions kept private are not sent for suggestions and no credit is used', async () => {

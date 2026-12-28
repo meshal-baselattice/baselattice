@@ -35,14 +35,14 @@ test('students: Under the hood is a private course to watch: every video open, n
   const { renderStudentCourseInvite } = await import('../server/mail.js');
   const H = COURSES.hood;
   assert.deepEqual([TRACKS.hood.course, TRACKS.hood.watch], [true, true]);
-  assert.equal(H.length, 4);
+  assert.ok(H.length >= 5, 'every part made so far');
   assert.ok(H.every(v => v.private && v.captions === 'burned' && v.chapters.length > 10 && v.seconds > 600 && !QUIZZES[v.id]), 'private, captions in the picture, chapters, no test');
   assert.ok(COURSE_SRC.hood, 'the upload script knows where the files are');
-  assert.deepEqual([hasWorkday({ mode: 'course', track: 'hood' }), hasInterview({ mode: 'course', track: 'hood' })], [false, false], 'no Today at work, reminders or chat with Rodo');
+  assert.deepEqual([hasWorkday({ mode: 'course', track: 'hood' }), hasInterview({ mode: 'course', track: 'hood' })], [false, false], 'no Today at work, reminders or chat with BaseLattice');
   assert.deepEqual([hasWorkday({ mode: 'course', track: 'marketing' }), hasInterview({ mode: 'course', track: 'marketing' })], [true, true], 'the free course keeps them');
   const mail = renderStudentCourseInvite({ name: 'Lee Learner', email: 'lee@example.com', link: 'https://x/?invite=t', course: TRACKS.hood.name, videos: H.length, watch: true });
   assert.match(mail.subject, /^Lee, your course is ready: Under the hood$/);
-  assert.match(mail.text, /It is 4 videos\. Watch them in any order.*There are no tests\./);
+  assert.match(mail.text, new RegExp(`It is ${H.length} videos\\. Watch them in any order.*There are no tests\\.`));
   assert.doesNotMatch(mail.text, /Malayalam|test:|free course|nothing to pay/, 'none of the free course\'s words');
 
   // The admin invites with the email and the area: the email goes at once, and there is no chat first.
@@ -54,7 +54,7 @@ test('students: Under the hood is a private course to watch: every video open, n
 
   const s = client('198.51.100.231');
   const look = (await s(`/api/student/invite?token=${token}`)).body;
-  assert.deepEqual([look.course.videos, look.course.chat_first, look.course.notes], [4, false, TRACKS.hood.notes]);
+  assert.deepEqual([look.course.videos, look.course.chat_first, look.course.notes], [H.length, false, TRACKS.hood.notes]);
   assert.equal((await s('/api/student/setup', { token, name: 'Lee Learner', password: 'a-long-password' })).status, 200);
 
   // On a laptop there is no private bucket: the videos are listed, with no links.
@@ -90,7 +90,7 @@ test('students: Under the hood is a private course to watch: every video open, n
   // The admin's lists and the learner's page in the admin work for this course too.
   const list = (await a('/api/admin/students')).body;
   const row = list.students.find(x => x.id === id);
-  assert.deepEqual([row.track_label, row.course, row.videos_total], ['Under the hood', true, 4]);
+  assert.deepEqual([row.track_label, row.course, row.videos_total], ['Under the hood', true, H.length]);
   assert.equal(list.tracks.hood.course, true);
   assert.equal((await a(`/api/admin/students/${id}`)).status, 200);
   assert.equal((await a('/api/admin/students-live')).status, 200, 'who is online works with this course too');

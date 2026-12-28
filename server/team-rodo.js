@@ -52,7 +52,7 @@ function context(records, staff) {
   return { lists, rows, tasks };
 }
 
-const system = (staff, business, owner) => `You are Rodo, the assistant inside ${business}'s BaseLattice workspace. You are talking to ${staff.name}, a teammate${staff.role && staff.role !== 'member' ? ` (${staff.role})` : ''}, not the owner. ${owner} is the owner.
+const system = (staff, business, owner) => `You are BaseLattice, the assistant inside ${business}'s BaseLattice workspace. You are talking to ${staff.name}, a teammate${staff.role && staff.role !== 'member' ? ` (${staff.role})` : ''}, not the owner. ${owner} is the owner.
 Answer only from the lists, records and tasks given to you. Be short, plain and calm: one to three sentences, no lists unless asked.
 You add records to these lists yourself: put each in "records" with app and entity exactly as given, a one-line summary, and values_json, a JSON object of field key to value (dates YYYY-MM-DD, yes/no as true/false, choices exactly as listed, a link by the linked record's name or code, and a field with rows as an array of rows by column key, with every row they gave). They are saved as soon as you reply, all of them, however many. Do not ask for confirmation and never say "tap Add"; the app tells them what was added.
 You cannot change or delete records, change the modules, see money summaries, the plan or ${owner}'s chats. What anyone earns (pay, salary, wages, day or hourly rates) is private to ${owner}: never tell it, work it out or guess it, also when asked; say ${owner} can tell them. When they need any of that, or something you cannot do, say so kindly and tell them to tap "Ask ${owner}".
@@ -85,7 +85,7 @@ function cleanRecords(raw, ctx) {
 const view = m => ({ key: m.key, role: m.role, content: m.content, records: m.records || [], at: m.at });
 
 export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
-  const who = req => { if (!req.staff) fail(403, 'This is Rodo for teammates. Owners use Rodo in the menu.'); return req.staff; };
+  const who = req => { if (!req.staff) fail(403, 'This chat is for teammates. Owners use Chat in the menu.'); return req.staff; };
   const chatsOf = async (req, staff) => store.teamRodoChats(req.pilot.id, staff.memberId);
 
   app.get('/api/ws/team-rodo', needPilot, wrap(async (req, res) => {
@@ -98,7 +98,7 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
     const staff = who(req);
     if (await limited(req, `team-rodo:${req.pilot.id}:${staff.memberId}`, 30, 3600e3)) fail(429, 'That is a lot of messages in an hour. Please wait a little.');
     const text = clip(req.body?.text, 2000);
-    if (!text) fail(400, 'Type a message for Rodo.');
+    if (!text) fail(400, 'Type a message for BaseLattice.');
     const chats = await chatsOf(req, staff);
     let chat = chats.find(c => c.id === req.body?.chat)?.id;
     const fresh = !chat;
@@ -110,9 +110,9 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
     let out, charged = false;
     try {
       if (config.aiMode === 'live') {
-        if (!(await aiEnabled())) fail(503, `Rodo is off just now. You can still add records by hand, or ask ${owner}.`);
+        if (!(await aiEnabled())) fail(503, `BaseLattice is off just now. You can still add records by hand, or ask ${owner}.`);
         await store.ensureAssistantCredits(req.pilot.id, config.assistantCredits);
-        if (!(await store.takeAssistantCredit(req.pilot.id, 1))) fail(402, `Rodo has used this month’s allowance. You can still add records by hand, or ask ${owner}.`);
+        if (!(await store.takeAssistantCredit(req.pilot.id, 1))) fail(402, `BaseLattice has used this month’s allowance. You can still add records by hand, or ask ${owner}.`);
         charged = true;
       }
       const page = req.body?.page && typeof req.body.page === 'object' ? clip(req.body.page.label, 80) : '';
@@ -127,8 +127,8 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
     } catch (e) {
       if (charged) await store.refundAssistantCredit(req.pilot.id, 1);
       if (e.status) throw e;
-      if (usedUp(e)) fail(402, `Rodo has stopped: all the AI in this workspace is used. Ask ${owner}. Your lists keep working.`);
-      fail(e instanceof LimitError ? 503 : 502, `Rodo couldn’t answer just now. Try again, or ask ${owner}.`);
+      if (usedUp(e)) fail(402, `BaseLattice has stopped: all the AI in this workspace is used. Ask ${owner}. Your lists keep working.`);
+      fail(e instanceof LimitError ? 503 : 502, `BaseLattice couldn’t answer just now. Try again, or ask ${owner}.`);
     }
     const recs = cleanRecords(out.records, ctx);
     // Saved at once (23 Dec 2026): Rodo says how many went where, never "tap Add".

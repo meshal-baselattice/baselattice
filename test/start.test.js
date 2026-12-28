@@ -38,7 +38,7 @@ test('Start opens a conversation with no code; a second Start carries on with it
   let s = (await owner('/api/session')).body;
   assert.equal(s.status, 'consent');
   s = (await owner('/api/session/consent', { agree: true })).body;
-  assert.equal(s.messages.length, 1, 'Rodo asks the first question');
+  assert.equal(s.messages.length, 1, 'BaseLattice asks the first question');
   s = (await owner('/api/session/answer', { text: 'We sell office furniture to companies in Dubai.' })).body;
   assert.equal(s.answers, 1, 'the conversation runs with no invitation');
   const again = await owner('/api/session/start', {});

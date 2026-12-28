@@ -152,7 +152,7 @@ test('ROD-036/037 the QA review: a critical issue keeps a module from live use; 
   assert.match(ok(await p('/api/ws/made')).modules.find(m => m.key === 'clients').gate[0], /quality check/);
   ok(await a(`/api/admin/pilots/${id}/qa/${req.id}`, { state: 'issue', module: 'clients', critical: false, cause: 'missed_need', note: 'Which ID types do you accept?' }));
   ok(await p('/api/ws/made/r', { app: 'clients', entity: 'client', values: { name: 'X' } }));
-  assert.ok((await store.wsList(id)).some(r => r.type === 'requirement' && r.source === 'qa' && r.status === 'proposed'), 'Rodo asks a targeted follow-up');
+  assert.ok((await store.wsList(id)).some(r => r.type === 'requirement' && r.source === 'qa' && r.status === 'proposed'), 'BaseLattice asks a targeted follow-up');
   assert.equal((await a(`/api/admin/pilots/${id}/qa/${req.id}`, { state: 'deferred' })).status, 409, 'a deferral needs the owner');
 });
 
@@ -163,7 +163,7 @@ test('ROD-053/054/056 reports: clarified, computed from real records only, or tr
   ok(await p('/api/ws/made/r', { app: 'contracts', entity: 'contract', values: { title: 'A', client: acme.id, fee: 100 } }));
   ok(await p('/api/ws/made/r', { app: 'contracts', entity: 'contract', values: { title: 'B', client: acme.id } }));
   let r = ok(await p('/api/ws/reports/ask', { conv: 'abc123', messages: [{ role: 'me', text: 'something useful' }] }));
-  assert.equal(r.done, false, 'Rodo asks first');
+  assert.equal(r.done, false, 'BaseLattice asks first');
   r = ok(await p('/api/ws/reports/ask', { conv: 'abc124', messages: [{ role: 'me', text: 'Contracts by client with total fee' }] }));
   assert.equal(r.done, true);
   const list = ok(await p('/api/ws/reports'));
@@ -177,7 +177,7 @@ test('ROD-053/054/056 reports: clarified, computed from real records only, or tr
   assert.equal(ok(await p('/api/ws/reports')).reports.find(x => x.status === 'pending').ref, r.ref);
 });
 
-test('ROD-017/034/055 the owner picks Rodo, gets notices, and downloads everything without chat', async () => {
+test('ROD-017/034/055 the owner picks BaseLattice, gets notices, and downloads everything without chat', async () => {
   const { p } = await ready();
   ok(await p('/api/ws/rodo-look', { character: 'cupcake', color: '#aa3366' }));
   assert.deepEqual(ok(await p('/api/ws')).profile.rodoLook, { character: 'cupcake', color: '#aa3366' });

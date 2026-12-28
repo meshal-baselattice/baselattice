@@ -48,10 +48,10 @@ export async function accessNow(now = Date.now()) {
 }
 
 /* What a visitor reads when they can't start now. reason: places | test | day (today's new clients are in) | limit (today's AI budget is used up). */
-const STEPS = ['Leave your name and email below.', 'We’ll email you an invitation code when a place opens.', 'Use the code to start with Rodo.'];
+const STEPS = ['Leave your name and email below.', 'We’ll email you an invitation code when a place opens.', 'Use the code to start with BaseLattice.'];
 export const CLOSED = {
   places: { title: 'We have high traffic right now', message: 'We can’t start a new workspace for you yet. Leave your details to join early access, and we’ll email you an invitation code when a place opens.', steps: STEPS },
-  test: { title: 'Rodo is open by invitation', message: 'We’re inviting businesses a few at a time. Leave your details to join early access, and we’ll email you an invitation code when a place opens.', steps: STEPS },
+  test: { title: 'BaseLattice is open by invitation', message: 'We’re inviting businesses a few at a time. Leave your details to join early access, and we’ll email you an invitation code when a place opens.', steps: STEPS },
   day: { title: 'Today’s places are taken', message: 'We set up a few businesses a day so each one goes well. Leave your email and we’ll send you a code to start, or come back tomorrow.', steps: [] },
-  limit: { title: 'We have high traffic right now', message: 'Rodo has met a lot of businesses today. Leave your details and we’ll get back to you, or try again tomorrow.', steps: ['Leave your name and email below.', 'We’ll get back to you, usually within a day.', 'Or come back tomorrow and start then.'] },
+  limit: { title: 'We have high traffic right now', message: 'BaseLattice has met a lot of businesses today. Leave your details and we’ll get back to you, or try again tomorrow.', steps: ['Leave your name and email below.', 'We’ll get back to you, usually within a day.', 'Or come back tomorrow and start then.'] },
 };

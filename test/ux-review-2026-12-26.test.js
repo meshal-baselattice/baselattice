@@ -77,7 +77,7 @@ test('B169: late and blocked task cards keep the task name apart and write days 
 test('B168: the chat card for a request never names the team', async () => {
   const chat = await readFile(new URL('../public/app/assets/assistant.js', import.meta.url), 'utf8');
   const prompt = await readFile(new URL('../server/assistant.js', import.meta.url), 'utf8');
-  assert.match(chat, /'Setting up\. It’s in Modules, under Being set up\. Rodo tells you in the chat when it’s ready\.'/);
+  assert.match(chat, /'Setting up\. It’s in Modules, under Being set up\. BaseLattice tells you in the chat when it’s ready\.'/);
   assert.match(chat, /a\.type === 'change_request' \? 'Set it up'/);
   assert.match(prompt, /Tap Set it up and I'll tell you here when it's ready/);
   for (const words of ['Sent to the team', 'Requests for the team', "'Send to the team'", 'Change request']) assert.ok(!chat.includes(words), words);

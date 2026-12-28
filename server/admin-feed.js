@@ -49,10 +49,10 @@ export async function feedCards({ days = DAYS, now = Date.now() } = {}) {
     if (!s.setup_at) add({ id: `student-in-${s.id}`, kind: 'student', at: s.invited_at, title: `Student invited: ${short(s.name || s.email, 80)}`, text: 'Waiting for them to open the link.', href: '#students' });
     if (s.setup_at) add({ id: `student-up-${s.id}`, kind: 'student', at: s.setup_at, title: `Student joined: ${short(s.name || s.email, 80)}`, text: s.mode === 'course' ? 'They set up their account and started the free course.' : 'They set up their account. The offer letter went out.', href: '#students' });
     // A course learner finished the first chat with Rodo (students-interview.js): time to read it.
-    if (s.interview_done_at) add({ id: `student-chat-${s.id}`, kind: 'student', at: s.interview_done_at, title: `First chat with Rodo done: ${short(s.name || s.email, 80)}`, text: 'Read what they said and Rodo’s summary, to plan their training.', href: '#students' });
+    if (s.interview_done_at) add({ id: `student-chat-${s.id}`, kind: 'student', at: s.interview_done_at, title: `First chat with BaseLattice done: ${short(s.name || s.email, 80)}`, text: 'Read what they said and BaseLattice’s summary, to plan their training.', href: '#students' });
     // and, each day, told Rodo the tasks they got at work (students-workday.js): ideas for the next videos.
     const w = s.workday_last;
-    if (w?.answers) add({ id: `student-day-${s.id}-${w.date}`, kind: 'student', at: w.at, title: `Today at work, day ${w.day}: ${short(s.name || s.email, 80)}`, text: `Told Rodo about ${w.tasks} task${w.tasks === 1 ? '' : 's'}. Read the chat and Rodo’s summary, with ideas for training videos.`, href: '#students' });
+    if (w?.answers) add({ id: `student-day-${s.id}-${w.date}`, kind: 'student', at: w.at, title: `Today at work, day ${w.day}: ${short(s.name || s.email, 80)}`, text: `Told BaseLattice about ${w.tasks} task${w.tasks === 1 ? '' : 's'}. Read the chat and BaseLattice’s summary, with ideas for training videos.`, href: '#students' });
   }
 
   // Each workspace: what the client asked for, what Rodo cannot build, and AI credit requests.
@@ -62,7 +62,7 @@ export async function feedCards({ days = DAYS, now = Date.now() } = {}) {
     const name = short(s.business_name || 'A client', 80);
     for (const r of changeRequests(records)) add({ id: `change-${s.id}-${r.id}`, kind: 'change', at: r.created_at, title: r.kind === 'help' ? `${name} needs help: ${short(r.title, 90)}` : `${name} asked for: ${short(r.title, 90)}`,
       text: short(r.details || (r.kind === 'limit' ? 'A higher usage limit.' : 'Something new in their workspace.')), href: `#pilots?record=${encodeURIComponent(s.id)}` });
-    for (const c of profile?.madeCannot || []) add({ id: `cannot-${s.id}-${hash(c.need)}`, kind: 'cannot', at: profile.madeDesignedAt, title: `Rodo can’t build this yet for ${name}: ${short(c.need, 90)}`,
+    for (const c of profile?.madeCannot || []) add({ id: `cannot-${s.id}-${hash(c.need)}`, kind: 'cannot', at: profile.madeDesignedAt, title: `BaseLattice can’t build this yet for ${name}: ${short(c.need, 90)}`,
       text: short(c.why), href: `#pilots?record=${encodeURIComponent(s.id)}` });
     if (credits?.requested_at) add({ id: `credits-${s.id}-${credits.requested_at}`, kind: 'credits', at: credits.requested_at, title: `${name} asked for more AI messages`,
       text: `Used ${credits.used ?? 0} so far.`, href: `#pilots?record=${encodeURIComponent(s.id)}` });

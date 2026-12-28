@@ -76,7 +76,7 @@ test('an order from a new customer is saved with the customer, though Customers 
   const { say, list } = await workspace();
   const last = await say('add order for Sara from Dubai with rows: Amber Night x 2');
   assert.match(last.content, /Added 1 to Orders \(1 row\)\. Added Sara to Customers\. Phone is still empty there\./, last.content);
-  assert.doesNotMatch(last.content, /I'm adding/, 'the app says what was saved, not Rodo');
+  assert.doesNotMatch(last.content, /I'm adding/, 'the app says what was saved, not BaseLattice');
   const [order] = await list('order'), [sara] = await list('customer');
   assert.equal(order.values.customer, sara.id); assert.equal(sara.values.name, 'Sara');
 });
@@ -92,7 +92,7 @@ test('a phone on the order goes to the new customer', async () => {
   assert.deepEqual([out.data.values.location, out.data.values.items[0].product], [dubai.id, amber.id]);
 });
 
-test('more than the city has is not saved: Rodo says so, offers what fits, and Add saves it only on a yes', async () => {
+test('more than the city has is not saved: BaseLattice says so, offers what fits, and Add saves it only on a yes', async () => {
   const { p, id, say, list } = await workspace();
   const last = await say('add order for Sara from Dubai with rows: Amber Night x 6');
   assert.match(last.content, /Not enough stock\. Amber Night has 4 available in Dubai and this needs 6\. Sharjah has 7\. Nothing was saved\./, last.content);
@@ -130,7 +130,7 @@ test('the same order again is asked about, not saved twice', async () => {
   assert.equal((await list('order')).length, 1);
 });
 
-test('Rodo reads the stock of each city, not only the total', async () => {
+test('BaseLattice reads the stock of each city, not only the total', async () => {
   const { id } = await workspace();
   const { createRodoTools } = await import('../server/rodo-tools.js');
   const tools = createRodoTools({ pilot: { id }, records: await store.wsList(id), today: '2026-12-28' });
@@ -139,7 +139,7 @@ test('Rodo reads the stock of each city, not only the total', async () => {
   assert.deepEqual(out.records[0].stock, [{ stock: 'Stock', by_place: [{ place: 'Dubai', on_hand: 4, reserved: 0, available: 4 }, { place: 'Sharjah', on_hand: 7, reserved: 0, available: 7 }] }]);
 });
 
-test('a teammate’s Rodo: a new customer is added with the order; too little stock is said and not saved', async () => {
+test('a teammate’s BaseLattice: a new customer is added with the order; too little stock is said and not saved', async () => {
   const { id, list } = await workspace();
   const order = qty => ({ app: 'shop', entity: 'order', values: { date: '2026-12-28', customer: 'Sara', location: 'Dubai', status: 'New', items: [{ product: 'Amber Night', qty }] } });
   const by = { id: 'm1', name: 'Huda' };
@@ -150,7 +150,7 @@ test('a teammate’s Rodo: a new customer is added with the order; too little st
   assert.deepEqual([yes.errors, yes.added.length, yes.notes], [[], 1, ['Added Sara to Customers. Phone is still empty there.']]);
 });
 
-test('only Rodo’s own words about saving go; the rest of his message stays', async () => {
+test('only BaseLattice’s own words about saving go; the rest of its message stays', async () => {
   const { saveClaimsOut } = await import('../server/save-claims.js');
   assert.equal(saveClaimsOut("I'm adding this order. Dubai delivery usually takes a day."), 'Dubai delivery usually takes a day.');
   assert.equal(saveClaimsOut('Done. I’ve saved it for Sara.\nShe still owes AED 200.'), 'Done.\nShe still owes AED 200.');
@@ -216,7 +216,7 @@ test('a module made before is corrected as it is read, once, and damaged goods n
   assert.equal(tidySpec(once), once); assert.equal(old.rules.length, 1);
 });
 
-test('Rodo changes a saved order from chat, says what it was and is, and never guesses which one', async () => {
+test('BaseLattice changes a saved order from chat, says what it was and is, and never guesses which one', async () => {
   const w = await withSara();
   const rec = ok(await w.p('/api/ws/made/r', order(w))).record, no = rec.values.order_no;
   let said = await w.say(`change ${no}: status Sent`);

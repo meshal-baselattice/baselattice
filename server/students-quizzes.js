@@ -98,7 +98,7 @@ const MARK_SCHEMA = {
 };
 function markSystem(v, Q) {
   const n = Q.written.criteria.length;
-  return `You are Rodo, the AI teammate at BaseLattice. You mark a learner's written answer in a free course on paid marketing for online shops, video "${v.title}". The learner is a beginner and may write in English, Malayalam or a mix of both.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. You mark a learner's written answer in a free course on paid marketing for online shops, video "${v.title}". The learner is a beginner and may write in English, Malayalam or a mix of both.
 
 The written task:
 ${Q.written.q}
@@ -182,7 +182,7 @@ export async function takeQuiz(req, s, vid, b = {}) {
   if (!watched?.done_at) fail(400, 'Watch the video to the end first. The test opens after that.');
   const cur = await getQuizRow(s.id, v.id);
   if (cur.passed_at) fail(409, 'You passed this test already.');
-  if (cur.attempts.at(-1)?.written.status === 'pending') fail(409, 'Rodo has not marked your last written answer yet. Press “Mark it again” first.');
+  if (cur.attempts.at(-1)?.written.status === 'pending') fail(409, 'BaseLattice has not marked your last written answer yet. Press “Mark it again” first.');
   if (triesToday(cur) >= COURSE.triesPerDay) fail(429, `You have taken this test ${COURSE.triesPerDay} times today. Watch the video again, read the explanations, and try again tomorrow.`);
   const answers = readAnswers(b.answers, Q), essay = text(b.text, 4000);
   if (essay.split(/\s+/).filter(Boolean).length < COURSE.minWords) fail(400, `Write a little more first: at least ${COURSE.minWords} words. The task asks for a few sentences.`);
@@ -200,7 +200,7 @@ export async function remarkQuiz(req, s, vid) {
   const row = await getQuizRow(s.id, v.id), last = row.attempts.at(-1);
   if (last?.written.status !== 'pending') fail(409, 'There is nothing waiting to be marked.');
   const out = await markAttempt(req, s, v, Q, row, last.n);
-  if (out.attempts.at(-1).written.status === 'pending') fail(503, 'Rodo still cannot mark it. Try again in a few minutes; or the team will mark it for you.');
+  if (out.attempts.at(-1).written.status === 'pending') fail(503, 'BaseLattice still cannot mark it. Try again in a few minutes; or the team will mark it for you.');
   return quizView(out, v.id);
 }
 
@@ -229,7 +229,7 @@ function helpPart(Q, raw) {
   return { key: k, label: `question ${i + 1}`, body: `Question ${i + 1}:\n${m.q}\n\nThe choices:\n${m.choices.map((c, j) => `${String.fromCharCode(65 + j)}. ${c}`).join('\n')}` };
 }
 function helpSystem(v, part) {
-  return `You are Rodo, the AI teammate at BaseLattice. A learner in a free course on paid marketing for online shops is taking the test after the video "${v.title}". What the video teaches: ${v.summary}
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. A learner in a free course on paid marketing for online shops is taking the test after the video "${v.title}". What the video teaches: ${v.summary}
 The learner is a beginner, and English is not their first language: many speak Malayalam. They pressed "Explain this question" under ${part.label}, because it is not clear to them.
 
 ${part.body}
@@ -256,11 +256,11 @@ Now answer their new message about it: short, plain and warm, 2 to 5 sentences. 
 const mockHelp = part => ({ text: `In other words, ${part.label} asks you to use one idea from the video. Read it slowly, find what each number counts, and think about what you need to work out.`, text_ml: `ഈ ചോദ്യം video-യിലെ ഒരു idea ഉപയോഗിക്കാൻ ആണ് പറയുന്നത്. ഓരോ number-ഉം എന്താണ് count ചെയ്യുന്നത് എന്ന് നോക്കുക.` });
 const mockHelpAsk = ask => ({ message: `Good question. Here is another way to see it: “${ask.slice(0, 60)}”. Look at what each number counts, then try the idea on a small example of your own.` });
 async function helpCall(s, system, schema, messages, mock) {
-  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s Rodo messages. Ask again tomorrow.');
+  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s BaseLattice messages. Ask again tomorrow.');
   try { return await assistantCall({ pilotId: `student:${s.id}`, purpose: 'assistant', system, schema, messages, mock: async () => mock() }); }
   catch (e) {
     console.error('student quiz help', e.message);
-    fail(503, e instanceof LimitError ? 'Rodo is not available right now. Try again later.' : 'Rodo could not answer just now. Try again in a minute.');
+    fail(503, e instanceof LimitError ? 'BaseLattice is not available right now. Try again later.' : 'BaseLattice could not answer just now. Try again in a minute.');
   }
 }
 const asksToday = asks => asks.filter(a => a.at.slice(0, 10) === today()).length;
@@ -270,13 +270,13 @@ export async function helpQuiz(s, vid, b = {}) {
   if (!watched?.done_at) fail(400, 'Watch the video to the end first. The test opens after that.');
   const part = helpPart(Q, b.q), ask = text(b.ask, 500);
   const mine = strip(await kv.get(`ST#${s.id}`, `QUIZHELP#${v.id}`, { consistent: true })) || { video: v.id, opened: {}, asks: [] };
-  if (ask && asksToday(mine.asks) >= HELP.asksPerDay) fail(429, `You have asked Rodo ${HELP.asksPerDay} questions about this test today. Read the explanations again, and ask again tomorrow.`);
+  if (ask && asksToday(mine.asks) >= HELP.asksPerDay) fail(429, `You have asked BaseLattice ${HELP.asksPerDay} questions about this test today. Read the explanations again, and ask again tomorrow.`);
   const sk = `${v.id}#${part.key}#${createHash('sha256').update(`${HELP.rev}\n${v.title}\n${part.body}`).digest('hex').slice(0, 16)}`;
   let base = strip(await kv.get('QUIZHELP', sk));
   if (!base) {
     const out = await helpCall(s, helpSystem(v, part) + HELP_FIRST, HELP_SCHEMA, [{ role: 'user', content: `Please explain ${part.label}.` }], () => mockHelp(part));
     base = { video: v.id, q: part.key, text: text(out.text, 1500), text_ml: text(out.text_ml, 3000), at: nowIso() };
-    if (!base.text) fail(503, 'Rodo could not answer just now. Try again in a minute.');
+    if (!base.text) fail(503, 'BaseLattice could not answer just now. Try again in a minute.');
     await kv.put({ pk: 'QUIZHELP', sk, ...base });
   }
   let row = { ...mine, opened: { ...mine.opened } };
@@ -284,7 +284,7 @@ export async function helpQuiz(s, vid, b = {}) {
     const thread = row.asks.filter(a => a.q === part.key).slice(-HELP.turns).flatMap(a => [{ role: 'user', content: a.ask }, { role: 'assistant', content: a.answer }]);
     const out = await helpCall(s, helpSystem(v, part) + helpFollow(base), HELP_ASK_SCHEMA, [...thread, { role: 'user', content: ask }], () => mockHelpAsk(ask));
     const answer = text(out.message, 1500);
-    if (!answer) fail(503, 'Rodo could not answer just now. Try again in a minute.');
+    if (!answer) fail(503, 'BaseLattice could not answer just now. Try again in a minute.');
     row.asks = [...row.asks, { q: part.key, ask, answer, at: nowIso() }].slice(-HELP.keep);
   } else row.opened[part.key] = (row.opened[part.key] || 0) + 1;
   await kv.put({ pk: `ST#${s.id}`, sk: `QUIZHELP#${v.id}`, ...row, updated_at: nowIso() });

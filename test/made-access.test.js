@@ -219,7 +219,7 @@ test('teammates get only their modules, never what their role may not see, and c
   assert.equal((await p('/api/ws/made/m/shop/access', { roles: 'everyone' })).status, 400);
 });
 
-test('a teammate’s Rodo is given only what their role sees, and saves only that', async () => {
+test('a teammate’s BaseLattice is given only what their role sees, and saves only that', async () => {
   const { id, watch } = await workspace();
   const records = await store.wsList(id);
   const seen = made.forTeammate(records, 'sales');
@@ -230,7 +230,7 @@ test('a teammate’s Rodo is given only what their role sees, and saves only tha
   assert.equal(out.added.length, 1);
   assert.deepEqual(out.errors, ['That module is not on.']);
   const pilot = (await store.wsList(id)).find(r => r.id === out.added[0].id);
-  assert.equal(pilot.values.cost ?? null, null, 'the cost Rodo was told is never set by a teammate’s Rodo');
+  assert.equal(pilot.values.cost ?? null, null, 'the cost BaseLattice was told is never set by a teammate’s BaseLattice');
 });
 
 test('a change says how many saved records a new field leaves empty (B79)', async () => {
@@ -255,7 +255,7 @@ test('what the agreed card promised and the build lacks is found, and only that 
   assert.deepEqual(made.cardGaps('Move all items to Smart watch.', [spec], [{ entity: 'item', field: 'category', from: 'Men', to: 'Smart watch' }]), []);
 });
 
-test('stock below zero: block refuses, allow says nothing, and Rodo’s saves say it (B92)', async () => {
+test('stock below zero: block refuses, allow says nothing, and BaseLattice’s saves say it (B92)', async () => {
   const { id, watch, store1 } = await workspace();
   const records = await store.wsList(id);
   const shop = records.find(r => r.type === 'made_module' && r.key === 'shop');
@@ -275,7 +275,7 @@ test('stock below zero: block refuses, allow says nothing, and Rodo’s saves sa
   assert.deepEqual([blocked.added.length, blocked.errors], [0, ['Not enough stock. Kenneth Scott has 1 available in Karama and this needs 3. Nothing was saved. Change the quantity or the place, or add the stock first.']]);
 });
 
-test('a change that is not what the agreed card said waits for the owner, and Rodo says why (B99)', async () => {
+test('a change that is not what the agreed card said waits for the owner, and BaseLattice says why (B99)', async () => {
   const { p, id } = await workspace();
   await store.wsCreate(id, { type: 'requirement', kind: 'module', title: 'Product certificates', details: 'Add a PDF certificate to products. New options: Watches, Sunglasses.', module: '', status: 'agreed', source: 'rodo' });
   ok(await p('/api/ws/made/design', { change: 'Build what I just agreed: Product certificates' }));
@@ -288,7 +288,7 @@ test('a change that is not what the agreed card said waits for the owner, and Ro
   assert.ok(after.modules.find(m => m.key === 'shop').spec.entities.find(e => e.key === 'product').fields.some(f => f.key === 'certificate'), 'the owner can still use it');
 });
 
-test('B116: tapping Add agrees a card Rodo marked "proposed", and the build reads that card, not only its name', async () => {
+test('B116: tapping Add agrees a card BaseLattice marked "proposed", and the build reads that card, not only its name', async () => {
   const { cleanActions } = await import('../server/assistant.js');
   const card = (title, details, status) => ({ op: 'add', type: 'requirement', id: '', summary: title, fields_json: JSON.stringify({ kind: 'module', title, details, status }) });
   assert.equal(cleanActions([card('Make Consignment stock', 'Fields: Model, Serial number.', 'proposed')], [])[0].fields.status, 'agreed', 'a new card is agreed once added');
