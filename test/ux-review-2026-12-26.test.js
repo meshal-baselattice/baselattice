@@ -51,3 +51,35 @@ test('B167: a detail in other words is not trimmed', () => {
   for (const other of ['The task is 3 days past its due date (2026-12-23).', '“Count the float” needs a signature.', 'needs a due date.'])
     assert.equal(TASK_DETAIL.exec(other), null, other);
 });
+
+/* B169 (27 Dec 2026): a late or blocked task's card read "Review Pay the oven repair" (the verb ran into a task name
+   that starts with its own verb) and "past its due date (2026-12-24)". The name stands apart and days read as people
+   write them. */
+test('B169: late and blocked task cards keep the task name apart and write days as people do', () => {
+  const records = [
+    { type: 'task', id: 'late', title: 'Pay the oven repair', status: 'todo', due: '2026-12-18', assignee: 'Sam' },
+    { type: 'task', id: 'stuck', title: 'Order flour', status: 'stuck', due: '2026-12-20', assignee: 'Sam' },
+    { type: 'task', id: 'lastyear', title: 'Send the year-end count', status: 'todo', due: '2025-12-30', assignee: 'Sam' },
+    { type: 'invoice', id: 'i1', number: 'INV-7', customer: 'Main Street Café', amount: 500, status: 'sent', due: '2026-12-01' },
+  ];
+  const alerts = buildAttention({ records, today: '2026-12-27', now: '2026-12-27T10:00', profile: { currency: 'AED' } }).alerts;
+  const by = id => alerts.find(a => a.id === id);
+  assert.equal(by('task-overdue-late').title, '“Pay the oven repair” is late');
+  assert.equal(by('task-overdue-late').detail, '9 days late. It was due 18 Dec.');
+  assert.equal(by('task-blocked-stuck').title, '“Order flour” is blocked');
+  assert.equal(by('task-blocked-stuck').detail, 'Marked blocked, due 20 Dec.');
+  assert.match(by('task-overdue-lastyear').detail, /It was due 30 Dec 2025\.$/);
+  for (const a of alerts) assert.doesNotMatch(`${a.title} ${a.detail}`, /\d{4}-\d{2}-\d{2}|Review “|Unblock /, a.id);
+});
+
+/* B168 (27 Dec 2026): after S05 the chat card for a request still said "Sent to the team… Requests for the team".
+   The owner only deals with Rodo: the card says Setting up and points to Being set up. */
+test('B168: the chat card for a request never names the team', async () => {
+  const chat = await readFile(new URL('../public/app/assets/assistant.js', import.meta.url), 'utf8');
+  const prompt = await readFile(new URL('../server/assistant.js', import.meta.url), 'utf8');
+  assert.match(chat, /'Setting up\. It’s in Modules, under Being set up\. Rodo tells you in the chat when it’s ready\.'/);
+  assert.match(chat, /a\.type === 'change_request' \? 'Set it up'/);
+  assert.match(prompt, /Tap Set it up and I'll tell you here when it's ready/);
+  for (const words of ['Sent to the team', 'Requests for the team', "'Send to the team'", 'Change request']) assert.ok(!chat.includes(words), words);
+  assert.ok(!prompt.includes('Tap Send to the team'));
+});
