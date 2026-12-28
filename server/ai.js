@@ -3,7 +3,8 @@ import { config } from './config.js';
 import * as store from './store.js';
 import { LimitError } from './errors.js';
 import { accessSetting } from './access.js';
-import { INTERVIEW_SYSTEM, INTERVIEW_SCHEMA, FRAMEWORK_SYSTEM, FRAMEWORK_SCHEMA, SECTIONS, SKIP_TEXT } from './prompts.js';
+import { INTERVIEW_SYSTEM, INTERVIEW_SCHEMA, FRAMEWORK_SYSTEM, FRAMEWORK_SCHEMA, SECTIONS, SKIP_TEXT, CORRECTION_SYSTEM, CORRECTION_SCHEMA } from './prompts.js';
+import { withNewAmounts } from './corrections.js';
 
 /* US$ per million tokens (Anthropic first-party API). Cache writes (5-minute TTL) bill at 1.25x input.
    Check https://www.anthropic.com/pricing before changing models; unknown models are billed at the
@@ -179,6 +180,13 @@ export function interviewTurn(session, history, map) {
     { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}${session?.about ? `What Rodo was told about the business before the interview (build on it; never ask what the business does): ${session.about}\n` : ''}${session?.entry === 'change' ? 'The owner started from "Something has changed".\n' : ''}Current business map:\n${mapText(map)}\nCurrent business notes:\n${notesText(session)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
   ];
   return callClaude({ session, purpose: 'interview', system: INTERVIEW_SYSTEM, schema: INTERVIEW_SCHEMA, messages, mock: () => mockInterview(history, map) });
+}
+
+/* The owner corrected a fact: Rodo's notes and summaries that still use the old one, rewritten. One small call. */
+export function correctTexts(session, said, texts) {
+  return callClaude({ session, purpose: 'correction', system: CORRECTION_SYSTEM, schema: CORRECTION_SCHEMA,
+    messages: [{ role: 'user', content: `The owner just said:\n${said}\n\nWritten down so far:\n${JSON.stringify(texts)}` }],
+    mock: () => ({ changes: texts.map(t => ({ id: t.id, text: withNewAmounts(t.text, said) })).filter((c, i) => c.text !== texts[i].text) }) });
 }
 
 export function generateFramework(session, history, map, previous, feedback) {

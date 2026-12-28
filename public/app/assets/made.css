@@ -766,3 +766,11 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 @media (hover: hover) { .ws .mf-change textarea:hover { border-color: var(--line2); } }
 .ws .mf-change textarea:focus { outline: none; border-color: var(--ink); background: var(--panel); box-shadow: 0 0 0 4px var(--line); }
 .ws .mf-change label.ws-small { font-weight: 400; color: var(--mute); font-size: var(--t-sm); line-height: 1.5; }
+
+/* A back-order that waits, and a one-of-a-kind piece that is held (28 Dec 2026). */
+.mf-back { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.mf-back p { margin: 0; flex: 1 1 220px; font-size: var(--t-s, 14px); }
+.mf-flag { margin-inline-start: 8px; }
+.mf-meta .mf-state { display: none; }
+.ws-ai-which { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ws-ai-which .ws-btn { text-align: start; min-height: 44px; }

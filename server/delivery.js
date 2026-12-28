@@ -18,7 +18,7 @@ import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
 import { usedUp } from './errors.js';
 import { recordTitle } from './titles.js';
-import { recordValues, deriveValues, toCopyFrom, numberField, gateOf, canUse, moduleRec, MAX_LINES } from './made.js';
+import { recordValues, deriveValues, toCopyFrom, numberField, gateOf, canUse, moduleRec, MAX_LINES, markQty, stockWriter } from './made.js';
 import { mailEnabled, sendOwnerNotice, notifyAdminOfIncident } from './mail.js';
 import { config } from './config.js';
 import { xlsxToCsv } from './sheets.js';
@@ -384,6 +384,7 @@ function badPrice(entity, clean, map) {
    come in, why; a link shows the name it found (shown), and the file's words that matched nothing are listed with
    what they could be (unmatched). */
 export function planImport({ entity, appKey, rows, mapping, records, fileHash, extras = {}, specs = [] }) {
+  markQty(specs.find(m => m.key === appKey), entity);
   const [header = [], ...body] = rows;
   const x = { ...EXTRA_DEFAULTS, ...extras };
   const map = mapping && typeof mapping === 'object' ? mapping : autoMap(entity, header);
@@ -735,7 +736,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
     const records = await store.wsList(req.pilot.id);
     const appKey = keyOf(body?.app), entKey = keyOf(body?.entity);
     const mod = records.find(r => r.type === 'made_module' && r.key === appKey && !r.deleting && ['ACTIVE', 'DISABLED'].includes(r.status));
-    const entity = mod?.spec.entities.find(e => e.key === entKey);
+    const entity = markQty(mod?.spec, mod?.spec.entities.find(e => e.key === entKey));
     if (!entity) fail(404, 'Choose a module that is switched on, and one of its lists.');
     const file = await store.wsFileGet(req.pilot.id, String(body?.file || '').slice(0, 40));
     if (!file) fail(404, 'Choose a file first.');
@@ -813,22 +814,27 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
       fail(409, 'Nothing new to import: every row is already in this list.');
     }
     const iid = `imp-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
-    const created = [], updated = [];
+    const created = [], updated = [], refused = [], writer = await stockWriter(req.pilot.id, { also: [mod.spec] });
     for (const r of go) {
       if (r.status === 'new') {
-        const rec = await store.wsCreate(req.pilot.id, { type: 'made', app: mod.key, entity: entity.key, base: entity.base, role: entity.role, values: r.values, source: `import:${iid}`, import_key: r.key });
-        created.push({ id: rec.id, revision: rec.revision });
+        // More than there is, or a piece somebody holds: that row is not saved, and the owner reads why.
+        try {
+          const rec = await writer.create({ app: mod.key, entity: entity.key, base: entity.base, role: entity.role, values: r.values, source: `import:${iid}`, import_key: r.key });
+          created.push({ id: rec.id, revision: rec.revision });
+        } catch (e) { if (e?.status !== 409) throw e; refused.push({ row: r.row, why: e.message }); }
       } else {
         const cur = records.find(x => x.id === r.match);
         if (!cur) continue;
         try {
-          const rec = await store.wsUpdate(req.pilot.id, 'made', cur.id, { values: { ...cur.values, ...r.values }, source: `import:${iid}`, import_key: r.key }, cur.revision);
+          const rec = await writer.update(cur, { values: { ...cur.values, ...r.values }, source: `import:${iid}`, import_key: r.key });
           if (updated.length < 400) updated.push({ id: rec.id, revision: rec.revision, before: cur.values });
-        } catch { /* changed meanwhile: counted as skipped */ }
+        } catch (e) { if (e instanceof PilotError) refused.push({ row: r.row, why: e.message }); /* else changed meanwhile: counted as skipped */ }
       }
     }
-    const rejected = plan.rows.filter(r => r.status === 'invalid').map(r => ({ row: r.row, why: r.why }));
-    const rec = await store.wsCreate(req.pilot.id, { id: iid, type: 'data_import', app: mod.key, entity: entity.key, file: { id: file.id, name: file.name, version: file.version, hash: file.hash }, mapping: plan.mapping, extras: plan.extras, counts: { ...plan.counts, saved: created.length + updated.length }, created, updated, rejected: rejected.slice(0, 200), totals: plan.totals, status: 'review' });
+    // The totals say what was saved, so a refused row's amounts are not in them.
+    for (const { row } of refused) { const vals = go.find(r => r.row === row)?.values || {}; for (const t of plan.totals) { const [k, c] = t.field.split('.'), sum = c ? (Array.isArray(vals[k]) ? vals[k] : []).reduce((n, x) => n + (Number(x?.[c]) || 0), 0) : Number(vals[k]) || 0; t.imported = Math.round((t.imported - sum) * 100) / 100; } }
+    const rejected = [...plan.rows.filter(r => r.status === 'invalid').map(r => ({ row: r.row, why: r.why })), ...refused].sort((a, b) => a.row - b.row);
+    const rec = await store.wsCreate(req.pilot.id, { id: iid, type: 'data_import', app: mod.key, entity: entity.key, file: { id: file.id, name: file.name, version: file.version, hash: file.hash }, mapping: plan.mapping, extras: plan.extras, counts: { ...plan.counts, invalid: rejected.length, saved: created.length + updated.length }, created, updated, rejected: rejected.slice(0, 200), totals: plan.totals, status: 'review' });
     let incident = null;
     if (rejected.length && req.body?.sendRejected !== false) incident = await openIncident(req.pilot, { file, error: `${rejected.length} row${rejected.length === 1 ? '' : 's'} could not be imported.`, rows: rejected.length, rejected, entity: `${mod.key}.${entity.key}` });
     res.json({ import: importView(rec), ...(incident && { incident: incident.id, say: incidentSay(incident) }) });
@@ -854,17 +860,19 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
     if (!imp || imp.status === 'reversed') fail(409, 'That import cannot be undone.');
     const byId = new Map(records.map(r => [r.id, r])), manual = [];
     let removed = 0, restored = 0;
+    const writer = await stockWriter(req.pilot.id);
+    await writer.records();
     for (const c of imp.created || []) {
       const cur = byId.get(c.id);
       if (!cur || cur.deleting) continue;
       const linked = records.some(r => r.type === 'made' && r.id !== c.id && !r.deleting && Object.values(r.values || {}).includes(c.id));
       if (cur.revision !== c.revision || linked) { manual.push({ id: c.id, why: linked ? 'Another record links to it.' : 'Changed after the import.' }); continue; }
-      await store.wsDelete(req.pilot.id, 'made', c.id, cur.revision).then(() => removed++).catch(() => manual.push({ id: c.id, why: 'Could not be removed.' }));
+      await writer.remove(cur).then(() => removed++).catch(() => manual.push({ id: c.id, why: 'Could not be removed.' }));
     }
     for (const u of imp.updated || []) {
       const cur = byId.get(u.id);
       if (!cur || cur.revision !== u.revision) { manual.push({ id: u.id, why: 'Changed after the import.' }); continue; }
-      await store.wsUpdate(req.pilot.id, 'made', u.id, { values: u.before }, cur.revision).then(() => restored++).catch(() => manual.push({ id: u.id, why: 'Could not be restored.' }));
+      await writer.update(cur, { values: u.before }, { checked: false }).then(() => restored++).catch(() => manual.push({ id: u.id, why: 'Could not be restored.' }));
     }
     await store.wsUpdate(req.pilot.id, 'data_import', imp.id, { status: 'reversed', reversed_at: now(), manual: manual.slice(0, 200) }, imp.revision);
     const mod = moduleRec(records, imp.app);

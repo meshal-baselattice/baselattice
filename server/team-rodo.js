@@ -134,7 +134,7 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
     // Saved at once (23 Dec 2026): Rodo says how many went where, never "tap Add".
     let summary = '';
     if (recs.length) {
-      const saved = await addMadeRecords(req.pilot.id, recs, { by: { id: staff.memberId, name: clip(staff.name, 60) }, role: staff.role });
+      const saved = await addMadeRecords(req.pilot.id, recs, { by: { id: staff.memberId, name: clip(staff.name, 60) }, role: staff.role, lang: langOf(text) });
       recs.forEach((r, i) => { r.id = saved.results[i] || ''; r.state = r.id ? 'added' : 'failed'; });
       const per = {};
       for (const a of saved.added) { const l = recs.find(r => r.app === a.app && r.entity === a.entity)?.list || a.entity; per[l] = (per[l] || 0) + 1; }

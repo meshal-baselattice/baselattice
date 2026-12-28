@@ -586,6 +586,13 @@
     if (['amount', 'value', 'cost', 'price'].includes(key)) return `${action.currency || api?.profile?.().currency || 'AED'} ${value}`;
     return ({ todo: 'To do', doing: 'In progress', stuck: 'Blocked', done: 'Done', sent: 'Waiting for payment', unpaid: 'Unpaid', paid: 'Paid' }[value] || String(value).replace(/_/g, ' '));
   }
+  /* The saved record by its own number, else by what it is ("the saved order"). */
+  const savedName = a => { const no = Object.values(a.result?.values || {}).find(v => typeof v === 'string' && /^[A-Z]{2,6}[-\/ ]?[\w-]*\d+$/.test(v)); return no || `the saved ${String(a.label || 'record').replace(/^New /, '')}`; };
+  /* Two people it could be (28 Dec 2026): one tap says who, or that it is someone new. */
+  function whichHtml(a, m, i) {
+    const b = (id, text, small = '') => `<button type="button" class="ws-btn small" data-ai="who" data-k="${esc(m.key)}" data-i="${i}" data-field="${esc(a.which.field)}" data-pick="${esc(id)}" ${pending() ? 'disabled' : ''}>${esc(text)}${small ? ` <span class="ws-small">${esc(small)}</span>` : ''}</button>`;
+    return `<div class="ws-ai-which" role="group" aria-label="Which ${esc(a.which.said)}?">${a.which.options.map(o => b(o.id, o.name, o.detail)).join('')}${b('new', `New: ${a.which.said}`)}<button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></div>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}`;
+  }
   function proposalReview(action) {
     if (action.state !== 'new') return '';
     // A module request (22 Dec 2026, "it's hard to read"): what it keeps, in Rodo's words, not kind, status and title rows.
@@ -721,7 +728,7 @@
   const batchRows = m => (m.actions || []).map((a, i) => [a, i]).filter(([a]) => a.type !== 'requirement' && !a.auto);
   function isBatch(m) {
     const rows = batchRows(m);
-    return rows.length >= 3 && !rows.some(([a]) => a.wholesale?.lines?.length || a.op === 'update') && new Set(rows.map(([a]) => `${a.type}:${a.label || ''}`)).size === 1;
+    return rows.length >= 3 && !rows.some(([a]) => a.wholesale?.lines?.length || a.which || a.op === 'update') && new Set(rows.map(([a]) => `${a.type}:${a.label || ''}`)).size === 1;
   }
   function batchHtml(m) {
     const rows = batchRows(m), first = rows[0][0], left = rows.filter(([a]) => a.state === 'new'), added = rows.filter(([a]) => a.state === 'done').length;
@@ -771,7 +778,7 @@
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
-        ${a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Set it up' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Setting up. It’s in Modules, under Being set up. Rodo tells you in the chat when it’s ready.' : 'Setting up. It’s in Setup & requests. Rodo tells you in the chat when it’s ready.') : a.type === 'report' ? 'Saved. It’s on your Reports page.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'report' && a.result?.id ? `<a class="ws-ai-receipt" href="#reports?r=${encodeURIComponent(a.result.id)}">See it in Reports</a>` : ''}${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
+        ${a.state === 'new' && a.which ? whichHtml(a, m, i) : a.state === 'new' ? `<span class="b"><button type="button" class="ws-btn primary small" data-ai="apply" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>${st.pendingAction === `${m.key}:${i}` ? 'Saving…' : a.op === 'update' ? 'Save change' : a.type === 'change_request' ? 'Set it up' : 'Add'}</button><button type="button" class="ws-link" data-ai="dismiss" data-k="${esc(m.key)}" data-i="${i}" ${pending() ? 'disabled' : ''}>Skip</button></span>${a.error ? `<p class="ws-small" role="alert">${esc(a.error)}</p>` : ''}` : `<span class="s" role="status" tabindex="-1">${a.state === 'done' ? (a.type === 'requirement' ? `${NAME} is making it` : a.type === 'change_request' ? (coreOnly() ? 'Setting up. It’s in Modules, under Being set up. Rodo tells you in the chat when it’s ready.' : 'Setting up. It’s in Setup & requests. Rodo tells you in the chat when it’s ready.') : a.type === 'report' ? 'Saved. It’s on your Reports page.' : 'Saved after your approval') : 'Skipped; no record change'}</span>${a.state === 'done' && a.type === 'report' && a.result?.id ? `<a class="ws-ai-receipt" href="#reports?r=${encodeURIComponent(a.result.id)}">See it in Reports</a>` : ''}${a.state === 'done' && a.type === 'made' && a.result?.id && a.list ? `<a class="ws-ai-receipt" href="#made?m=${encodeURIComponent(a.list.split('.')[0])}&e=${encodeURIComponent(a.list.split('.')[1])}&r=${encodeURIComponent(a.result.id)}">Open ${esc(savedName(a))}</a>` : ''}${a.state === 'done' && a.type === 'change_request' ? `<a class="ws-ai-receipt" href="${coreOnly() ? '#modules?requests' : '#setup'}">${coreOnly() ? 'See it in Modules' : 'See it in Setup & requests'}</a>` : ''}${a.state === 'done' && a.type === 'requirement' ? `<div class="ws-ai-paint" data-mf-card="${esc(a.summary)}"></div>` : ''}${a.state === 'done' && a.result?.id && safeRecordId(a.result.id) && sourceRoute[a.type] ? `<a class="ws-ai-receipt" href="${sourceRoute[a.type]}?record=${encodeURIComponent(a.result.id)}">Inspect saved record or make a correction</a>` : ''}`}</div>`).join('')}</div>` : ''}</div>`;
   }
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
@@ -1039,7 +1046,7 @@
     finally { if (epoch === sessionEpoch) { st.reviewing = false; paint(); } }
   }
 
-  async function act(key, i, apply, bulk = false) {
+  async function act(key, i, apply, bulk = false, pick = null) {
     if (pending()) return;
     const m = st.messages.find(x => x.key === key); const a = m?.actions?.[i];
     if (!a || a.state !== 'new') return;
@@ -1049,10 +1056,11 @@
     let saved = false;
     try {
       // A report sent by itself goes out at the hour the owner means, where they are (SPEC 7a).
-      const send = extra => api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss', ...(apply && a.type === 'report' && ZONE && { tz: ZONE }), ...extra });
+      const send = extra => api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss', ...(apply && a.type === 'report' && ZONE && { tz: ZONE }), ...(pick && { pick }), ...extra });
       let result;
       // As on the form: more than the stock, or the same order again, is asked first and saved on a yes.
       try { result = await send({}); } catch (x) {
+        if (apply && x.body?.ask === 'which' && x.body.which) { a.which = x.body.which; a.error = x.message; return; }
         if (!apply || !['below_zero', 'reason'].includes(x.body?.ask)) throw x;
         const more = {};
         if (x.body.ask === 'reason') {
@@ -1163,6 +1171,7 @@
     else if (k === 'ask-about') { const a = st.alerts[+t.dataset.i]; st.draft = a ? `About “${a.title}”: what should we do?` : ''; if (st.open === 'alerts') close(); if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
     else if (k === 'rq-change') { st.draft = `Change “${t.dataset.t}”: `; if (docked()) { paint(); host()?.querySelector('#ws-ai-text')?.focus(); } else open('chat'); }
     else if (k === 'apply') act(t.dataset.k, +t.dataset.i, true);
+    else if (k === 'who') act(t.dataset.k, +t.dataset.i, true, false, { [t.dataset.field]: t.dataset.pick });
     else if (k === 'dismiss') act(t.dataset.k, +t.dataset.i, false);
     else if (k === 'more') {
       if (pending()) return;

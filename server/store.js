@@ -24,6 +24,8 @@ import { LimitError } from './errors.js';
    STUDENT… / ST#<id>          the students programme (server/students.js) */
 
 const kv = config.tableName ? await dynamoKV(config.tableName) : memoryKV();
+// The laptop store, for tests that make it slow or make it fail; never the live table.
+export const localKv = kv.kind === 'memory' ? kv : null;
 export const storeKind = kv.kind;
 /* The students programme keeps its own rows (STUDENT…, ST#<id>/…) through this handle: see server/students.js. */
 export const studentsKV = kv;
@@ -681,6 +683,19 @@ async function rawPilot(id) { const row = await kv.get(`S#${id}`, 'P#STATE', { c
 export class WorkspaceConflict extends Error {
   constructor(message = 'This record changed in another window. Reload to see the latest version before saving.') { super(message); this.status = 409; }
 }
+/* The stock lock (28 Dec 2026: two orders for the last piece, saved at the same moment, both went in). Every save that
+   can move stock or hold a one-of-a-kind piece raises this workspace's number and needs it to be what it was when the
+   records were read. Whoever comes second reads the records again and is checked again (made.js withStock). */
+export class StockMoved extends Error { constructor() { super('The stock changed at the same moment. Nothing was saved. Please try again.'); this.status = 409; } }
+export const stockRev = async id => (await kv.get(`S#${id}`, 'W#STOCK', { consistent: true }))?.rev || 0;
+const withGuard = (id, operations, guard) => (guard === undefined ? operations : [...operations, { pk: `S#${id}`, sk: 'W#STOCK', set: { rev: guard + 1 }, cond: guard ? [{ attr: 'rev', eq: guard }] : [{ attr: 'rev', missingOrLte: 0 }] }]);
+const movedMeanwhile = (err, operations) => err instanceof ConditionFailed && (operations[err.index]?.sk === 'W#STOCK' || (err.index === -1 && operations.some(o => o.sk === 'W#STOCK')));
+/* Records saved with this one, all or nothing (a new customer and their order). */
+async function together(id, mutation, also, guard) {
+  const operations = [...mutation.operations];
+  for (const data of also || []) for (const op of (await workspaceMutation(id, { type: data.type, rid: data.id, data, create: true })).operations) if (!operations.some(o => o.pk === op.pk && o.sk === op.sk)) operations.push(op);
+  return withGuard(id, operations, guard);
+}
 function assertRecordRevision(record, expected) {
   if (!record) throw new WorkspaceConflict('That record no longer exists. Reload the workspace.');
   if (recordRevision(record) && expected === undefined) throw new WorkspaceConflict('Reload this record before saving; its revision is required.');
@@ -835,17 +850,19 @@ async function workspaceMutation(id, { type, rid, data = {}, revision, create = 
   operations.push(tenantOperation(id));
   return { record, operations };
 }
-export async function wsCreate(id, data) {
+export async function wsCreate(id, data, { guard, also } = {}) {
   const mutation = await workspaceMutation(id, { type: data.type, rid: data.id || wsNewId(), data, create: true });
-  try { await kv.transact(mutation.operations); return mutation.record; }
-  catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
+  const operations = await together(id, mutation, also, guard);
+  try { await kv.transact(operations); return mutation.record; }
+  catch (err) { if (movedMeanwhile(err, operations)) throw new StockMoved(); if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
 }
-export async function wsUpdate(id, type, rid, data, revision) {
+export async function wsUpdate(id, type, rid, data, revision, { guard } = {}) {
   const mutation = await workspaceMutation(id, { type, rid, data, revision });
-  try { await kv.transact(mutation.operations); return mutation.record; }
-  catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
+  const operations = withGuard(id, mutation.operations, guard);
+  try { await kv.transact(operations); return mutation.record; }
+  catch (err) { if (movedMeanwhile(err, operations)) throw new StockMoved(); if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
 }
-export async function wsDelete(id, type, rid, revision) {
+export async function wsDelete(id, type, rid, revision, { guard } = {}) {
   if (type === 'project' || type === 'member') {
     let current = await wsRawGet(id, type, rid);
     assertRecordRevision(current, revision);
@@ -867,13 +884,13 @@ export async function wsDelete(id, type, rid, revision) {
     }
     revision = current.revision;
   }
-  const mutation = await workspaceMutation(id, { type, rid, revision, remove: true });
-  try { await kv.transact(mutation.operations); }
-  catch (err) { if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
+  const mutation = await workspaceMutation(id, { type, rid, revision, remove: true }), operations = withGuard(id, mutation.operations, guard);
+  try { await kv.transact(operations); }
+  catch (err) { if (movedMeanwhile(err, operations)) throw new StockMoved(); if (err instanceof ConditionFailed) throw new WorkspaceConflict(); throw err; }
 }
 
 export const getAssistantMessage = async (id, key) => { const row = await kv.get(`S#${id}`, key, { consistent: true }); return row && { ...strip(row), key }; };
-export async function applyAssistantAction(id, key, index, { type, id: rid, data, revision }) {
+export async function applyAssistantAction(id, key, index, { type, id: rid, data, revision, guard, also }) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const message = await getAssistantMessage(id, key), proposed = message?.actions?.[index];
     if (!proposed) throw new WorkspaceConflict('That suggestion no longer exists. Reload the assistant.');
@@ -881,7 +898,7 @@ export async function applyAssistantAction(id, key, index, { type, id: rid, data
     if (proposed.state !== 'new') throw new WorkspaceConflict('That suggestion has already been dismissed.');
     const target = rid || `ai-${sha256(`${key}:${index}`).slice(0, 24)}`;
     let mutation;
-    try { mutation = await workspaceMutation(id, { type, rid: target, data, revision, create: !rid }); }
+    try { mutation = await workspaceMutation(id, { type, rid: target, data, revision, create: !rid }); mutation.operations = await together(id, mutation, also, guard); }
     catch (err) {
       const latest = (await getAssistantMessage(id, key))?.actions?.[index];
       if (latest?.state === 'done') return { record: latest.result || null, existing: true };
@@ -890,7 +907,7 @@ export async function applyAssistantAction(id, key, index, { type, id: rid, data
     const actions = message.actions.map((a, i) => i === index ? { ...a, state: 'done', result: mutation.record } : a);
     mutation.operations.push({ pk: `S#${id}`, sk: key, set: { actions, actionRevision: (message.actionRevision || 0) + 1 }, cond: [{ exists: true }, ...(message.actionRevision ? [{ attr: 'actionRevision', eq: message.actionRevision }] : [{ attr: 'actionRevision', missingOrLte: 0 }])] });
     try { await kv.transact(mutation.operations); return { record: mutation.record, existing: false }; }
-    catch (err) { if (!(err instanceof ConditionFailed)) throw err; }
+    catch (err) { if (movedMeanwhile(err, mutation.operations)) throw new StockMoved(); if (!(err instanceof ConditionFailed)) throw err; }
   }
   throw new WorkspaceConflict('That suggestion or record changed. Reload before trying again.');
 }

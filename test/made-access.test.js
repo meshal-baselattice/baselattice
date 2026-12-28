@@ -163,7 +163,7 @@ test('teammates get only their modules, never what their role may not see, and c
   const asked = await sales('/api/ws/made/r', body);
   assert.equal(asked.status, 409, 'two asked, one in stock: asked first (B92)');
   assert.equal(asked.body.ask, 'below_zero');
-  assert.equal(asked.body.error, 'Not enough stock: Kenneth Scott has 1 at Karama, so this leaves -1. Save anyway?');
+  assert.equal(asked.body.error, 'Not enough stock. Kenneth Scott has 1 available in Karama and this needs 2. Nothing was saved. Change the quantity or the place, or keep it as a back-order that waits for stock. Save it as a back-order?');
   assert.deepEqual(asked.body.short.map(s => [s.item_name, s.place_name, s.available, s.after]), [['Kenneth Scott', 'Karama', 1, -1]]);
   const computed = ok(await sales('/api/ws/made/compute', body));
   assert.deepEqual(computed.values.items, [{ product: watch.id, qty: 2, price: 100, amount: 200 }], 'the form’s live figures without the hidden ones');
@@ -174,7 +174,7 @@ test('teammates get only their modules, never what their role may not see, and c
   assert.match(inv.values.number, /\d$/, 'numbered by the list');
   const stored = (await store.wsList(id)).find(r => r.id === inv.id);
   assert.deepEqual([stored.values.items[0].unit_cost, stored.values.items[0].gain, stored.values.gain_total], [60, 80, 80], 'worked out in full on the server');
-  assert.equal(ok(await p('/api/ws/made')).records.find(r => r.id === watch.id).values.on_hand, -1);
+  assert.equal(ok(await p('/api/ws/made')).records.find(r => r.id === watch.id).values.on_hand, 1, 'a back-order takes nothing: stock never goes below zero');
 
   // Issued: locked for teammates (B93). They may mark it paid and move it on to Paid; nothing else.
   const tryIt = async (values, rev) => sales(`/api/ws/made/r/${inv.id}`, { values, revision: rev });
@@ -188,10 +188,9 @@ test('teammates get only their modules, never what their role may not see, and c
   rec = ok(await tryIt({ status: 'Paid' }, rec.revision)).record;
   assert.equal((await tryIt({ status: 'Draft' }, rec.revision)).status, 403, 'never back out of a final state');
   assert.equal((await tryIt({ items: [{ product: watch.id, qty: 2, unit_cost: 1 }] }, rec.revision)).status, 403, 'a hidden column is never set');
-  // The owner can still correct it; stock below zero asks them too.
-  const fix = await p(`/api/ws/made/r/${inv.id}`, { values: { items: [{ product: watch.id, qty: 3 }] }, revision: rec.revision });
-  assert.equal(fix.status, 409);
-  rec = ok(await p(`/api/ws/made/r/${inv.id}`, { values: { items: [{ product: watch.id, qty: 3 }] }, revision: rec.revision, below_zero: 'ok' })).record;
+  // The owner can still correct it; it goes on waiting for stock.
+  rec = ok(await p(`/api/ws/made/r/${inv.id}`, { values: { items: [{ product: watch.id, qty: 3 }] }, revision: rec.revision })).record;
+  assert.equal((await store.wsList(id)).find(r => r.id === inv.id).back_order.short[0].needs, 3);
   assert.equal(rec.values.total, 300);
 
   // A draft edited by Sales keeps the cost the owner typed on its row (hidden from Sales).
@@ -270,10 +269,10 @@ test('stock below zero: block refuses, allow says nothing, and Rodo’s saves sa
   assert.deepEqual(shortages(records, specs, { ...sale, values: { ...sale.values, status: 'Draft' } }), [], 'a draft takes nothing');
   const out = await made.addMadeRecords(id, [{ app: 'shop', entity: 'invoice', values: sale.values }]);
   assert.equal(out.added.length, 1);
-  assert.deepEqual(out.notes, ['Stock below zero now: Kenneth Scott -2 at Karama.']);
+  assert.deepEqual(out.notes, ['Kept as a back-order that waits for stock: Kenneth Scott has 1 in Karama, needs 3.']);
   await store.wsUpdate(id, 'made_module', shop.id, { spec: { ...shop.spec, rules: shop.spec.rules.map(r => ({ ...r, below_zero: 'block' })) } }, shop.revision);
   const blocked = await made.addMadeRecords(id, [{ app: 'shop', entity: 'invoice', values: sale.values }]);
-  assert.deepEqual([blocked.added.length, blocked.errors], [0, ['Not enough stock for it.']]);
+  assert.deepEqual([blocked.added.length, blocked.errors], [0, ['Not enough stock. Kenneth Scott has 1 available in Karama and this needs 3. Nothing was saved. Change the quantity or the place, or add the stock first.']]);
 });
 
 test('a change that is not what the agreed card said waits for the owner, and Rodo says why (B99)', async () => {

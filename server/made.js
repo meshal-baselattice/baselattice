@@ -20,6 +20,8 @@ import { limitWords, localClock, usedUp } from './errors.js';
 import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from './capabilities.js';
 import { tidySpec, withDeliveryDay } from './spec-tidy.js';
 import { cleanBooks, withBooks, shortages, belowZero, movements } from './books.js';
+import { onlyFields, holdsOf, heldBy, cleanOnlyOne } from './holds.js';
+import { shortWords, heldWords, whichWords, refusal, dayWord } from './refusals.js';
 import { balanceOf, followBalance } from './balance.js';
 import { recordTitle } from './titles.js';
 import { LENSED } from './staff.js';
@@ -70,7 +72,7 @@ const ENTITY_SCHEMA = { type: 'object', properties: {
   key: str(30), base: { type: 'string', enum: Object.keys(BASES) }, role: str(20), name: str(30), plural: str(30), intro: str(240), empty: str(160), add: str(30), title: str(30),
   // One JSON text, not nested objects: the field objects repeated inside every entity of every module made the grammar
   // too large for the AI service (400 "The compiled grammar is too large"). designSpec parses and checks it.
-  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","start","columns","rows_from","book","rollup","private"} as the building blocks say' }),
+  fields: str(16000, { description: 'a JSON array of this list\'s fields, each {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","start","columns","rows_from","book","rollup","private","only_one"} as the building blocks say' }),
   // JSON text too, not objects (24 Dec 2026): with these four as objects the format grew past what the AI service
   // compiles once modules gained reports (400 "The compiled grammar is too large"), and no module could be made.
   // designSpec reads text or objects (older designs and the mock).
@@ -637,6 +639,8 @@ export function designSpec(raw, others = []) {
           ...(f.type === 'date' && !(typeof f.formula === 'string' && f.formula.trim()) && typeof f.start === 'string' && f.start.trim() && { start: f.start.trim().slice(0, 120) }),
           ...(columns && { columns, list: false }),
           // 22 Dec 2026: the same items on every record (every ingredient on each shopping list), from a ref column.
+          // One of a kind (SPEC 5b2): only one record at a time may hold what this links to. Checked below.
+          ...(['ref', 'lines'].includes(f.type) && f.only_one && { _only_one: f.only_one }),
           ...(columns && typeof f.rows_from === 'string' && f.rows_from.trim() && { rows_from: keyOf(f.rows_from) }),
           // A stock figure ("stock:on_hand"): checked by cleanBooks once every module is known.
           ...(f.type === 'number' && typeof f.book === 'string' && f.book.trim() && { _book: f.book.trim().slice(0, 70) }),
@@ -654,6 +658,7 @@ export function designSpec(raw, others = []) {
         if (f.start && (!dateParts(f.start) || !formulaOk(f.start, f.key, fields))) delete f.start;
         if (f.formula) delete f.fill_from;
       }
+      for (const f of fields.filter(x => x._only_one)) { const o = cleanOnlyOne(f._only_one, fields, f.columns || null); delete f._only_one; if (o) f.only_one = o; }
       // A row's formula may also use the record's own typed numbers; every row may start from a ref column's list.
       for (const f of fields.filter(x => x.type === 'lines')) {
         rowFormulasOk(f, fields);
@@ -1101,7 +1106,7 @@ export function applySteps(entity, before, values, { teammate = false, by = null
 export function madeAlertHits(records, today, profile = null) {
   const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec);
   const specs = mods.map(m => m.spec);
-  if (!specs.some(m => m.books?.length || (m.entities || []).some(e => e.alerts?.length))) return [];
+  if (!specs.some(m => m.books?.length || (m.entities || []).some(e => e.alerts?.length || onlyFields(e).length))) return [];
   // Stock figures too, so an alert on them ("Available is under 5") reads the number the page shows.
   const rows = withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked), specs, []), specs, profile);
   const hits = [];
@@ -1113,6 +1118,22 @@ export function madeAlertHits(records, today, profile = null) {
     const figures = places.map(p => `${p.name ? `${p.name}: ` : ''}${qtyWord(p.available)} (${qtyWord(p.on_hand)} on hand${p.reserved ? `, ${qtyWord(p.reserved)} promised` : ''})`).join('; ');
     hits.push({ i: 'below-zero', alert: { title: `${book} below zero`, level: 'bad' }, record: r, title, list: e.name, module: m.name, href: `#made?m=${m.key}&e=${e.key}&r=${r.id}`,
       detail: `${figures}.`, next_step: `Count ${title}, then correct the stock, bring more in or change the orders that take it.`, evidence: [figures] });
+  }
+  const hrefOf = r => `#made?m=${r.app}&e=${r.entity}&r=${r.id}`, nameOf = r => (r && recordTitle(r, specs, rows).slice(0, 80)) || '';
+  // A deposit whose day has passed no longer holds its piece: the owner is told, and decides.
+  for (const h of holdsOf(rows, specs, { today, ended: true })) {
+    const piece = nameOf(rows.find(r => r.id === h.item)) || 'The piece', m = specs.find(x => x.key === h.record.app), day = h.entity.fields.find(f => f.key === onlyFields(h.entity)[0].until);
+    // Sold or held again since: nothing to do.
+    if (holdsOf(rows, specs, { today }).some(x => x.item === h.item)) continue;
+    const detail = `${piece}: ${h.state.toLowerCase()} until ${dayWord(h.record.values[day.key])} (${nameOf(h.record) || h.entity.name}). It is free to sell again.`;
+    hits.push({ i: 'hold-ended', alert: { title: 'Hold ended', level: 'warn' }, record: h.record, title: nameOf(h.record) || h.entity.name, list: h.entity.name, module: m.name, href: hrefOf(h.record), detail, next_step: `Ask the customer, then give a new day or cancel ${nameOf(h.record) || 'it'}.`, evidence: [detail] });
+  }
+  // A back-order whose stock has come in waits only for somebody to say so.
+  for (const r of rows.filter(x => x.back_order)) {
+    const m = specs.find(x => x.key === r.app), e = m?.entities.find(x => x.key === r.entity);
+    if (!e || shortages(rows, specs, { ...r, back_order: null }).length) continue;
+    const detail = `${nameOf(r) || e.name} was waiting for stock, and there is enough now.`;
+    hits.push({ i: 'back-order-ready', alert: { title: 'Back-order can go ahead', level: 'warn' }, record: r, title: nameOf(r) || e.name, list: e.name, module: m.name, href: hrefOf(r), detail, next_step: 'Open it and tap Use the stock now.', evidence: [detail] });
   }
   for (const m of specs) for (const e of m.entities || []) for (const [i, a] of (e.alerts || []).entries()) {
     for (const r of rows) if (r.app === m.key && r.entity === e.key && a.when.every(c => condHolds(c, r.values, today))) {
@@ -1197,16 +1218,39 @@ const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
 /* current: the record's saved values when it is being changed. A choice that a later version no longer offers is
    kept when it is sent back unchanged (B98): saving a record never empties a value the person did not touch. */
 const COUNTED = /\b(qty|quantity|quantities|pcs|pieces|units|pairs|cartons|boxes|bottles|servings|portions)\b/i;
+/* What a number may be. The stock rules say what a quantity does: one that always adds to stock may be minus (a count, a
+   breakage) but not 0; one that is ordered, sold or received is above 0; every other quantity and price is 0 or more. */
+const QTY = Symbol('quantities'), NUMERIC = ['number', 'money'];
+export function markQty(spec, e) {
+  if (!e || e[QTY]) return e;
+  const marks = {};
+  for (const r of spec?.rules || []) if (r.entity === e.key) { if (r.kind === 'on_hand' && r.sign === 'add' && !r.when) marks[r.qty] = 'signed'; else marks[r.qty] ||= 'moves'; }
+  e[QTY] = marks;
+  return e;
+}
+const SIGNED_LIST = /\b(adjust\w*|correct\w*|changes?|movements?|differen\w*|varian\w*|journal|ledger|opening)\b/i, SIGNED_MONEY = /\b(balance|profit|loss|margin|differen\w*|varian\w*|adjust\w*|correct\w*|net|over|short|change)\b/i;
+/* A number as typed: 12, "12.5". Never true, a list or "0x10", which JavaScript reads as numbers. */
+export const numberOf = v => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i.test(v) ? Number(v) : NaN);
+function amountOk(entity, f, path, v, zero = false) {
+  if (f.formula || f.book || f.rollup || v === null || v === undefined || v === '') return;
+  const n = numberOf(v), mark = entity[QTY]?.[path], count = COUNTED.test(`${f.label} ${f.key.replace(/_/g, ' ')}`), signedList = SIGNED_LIST.test(`${entity.name || ''} ${entity.plural || ''}`);
+  if (!Number.isFinite(n)) fail(400, `${f.label} must be a number.`);
+  if (f.type === 'money') { if (n < 0 && !signedList && !SIGNED_MONEY.test(f.label)) fail(400, `${f.label} can’t be below zero. For money or goods that go back, record a return or a refund.`); return; }
+  if (mark === 'signed') { if (n === 0) fail(400, `${f.label} can’t be 0.`); return; }
+  if (mark === 'moves' || (count && entity.base === 'order')) { if (n < 0 || (n === 0 && !zero)) fail(400, `${f.label} must be more than 0.`); return; }
+  if (count && n < 0 && !signedList) fail(400, `${f.label} can’t be below zero.`);
+}
 export function recordValues(entity, body, { partial = false, refs = new Map(), current = null, optional = null } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Send the values to save.');
-  // An order's quantities are above zero (28 Dec 2026: -2 was saved, the total was minus and the stock went up). A list
-  // whose rows start from every item (rows_from) may keep a 0 for what is not needed this time.
-  const counts = f => entity.base === 'order' && f.type === 'number' && !f.formula && COUNTED.test(`${f.label} ${f.key.replace(/_/g, ' ')}`);
-  const above = (f, v, zero = false) => { if (v === null || v === undefined || v === '') return; const n = Number(v); if (n < 0 || (n === 0 && !zero)) fail(400, `${f.label} must be more than 0.`); };
+  // Quantities and prices that make sense, on every way in (28 Dec 2026: -2 was saved, the total was minus and the stock
+  // went up). A list whose rows start from every item (rows_from) may keep a 0; a value that is not changed is left.
   for (const f of entity.fields || []) {
     if (!Object.hasOwn(body, f.key)) continue;
-    if (counts(f)) above(f, body[f.key]);
-    if (f.type === 'lines' && Array.isArray(body[f.key])) for (const c of (f.columns || []).filter(counts)) for (const row of body[f.key]) above(c, row?.[c.key], !!f.rows_from);
+    if (NUMERIC.includes(f.type)) { if (body[f.key] !== current?.[f.key]) amountOk(entity, f, f.key, body[f.key]); }
+    if (f.type === 'lines' && Array.isArray(body[f.key])) for (const c of (f.columns || []).filter(x => NUMERIC.includes(x.type))) for (const row of body[f.key]) {
+      const v = row?.[c.key];
+      if (!(Array.isArray(current?.[f.key]) && current[f.key].some(h => h?.[c.key] === v))) amountOk(entity, c, `${f.key}.${c.key}`, v, !!f.rows_from);
+    }
   }
   const unknown = Object.keys(body).filter(k => !entity.fields.some(f => f.key === k));
   if (unknown.length) fail(400, `Unknown field: ${unknown[0]}.`);
@@ -1222,7 +1266,7 @@ export function recordValues(entity, body, { partial = false, refs = new Map(), 
     switch (f.type) {
       case 'text': case 'phone': out[f.key] = clip(v, f.type === 'phone' ? 40 : 200); break;
       case 'longtext': if (typeof v !== 'string') bad(); out[f.key] = v.replace(/\r/g, '').slice(0, 5000); break;
-      case 'number': case 'money': { const n = Number(v); if (!Number.isFinite(n) || Math.abs(n) > 1e12) bad(); out[f.key] = f.type === 'money' ? Math.round(n * 100) / 100 : n; break; }
+      case 'number': case 'money': { const n = numberOf(v); if (!Number.isFinite(n) || Math.abs(n) > 1e12) bad(); out[f.key] = f.type === 'money' ? Math.round(n * 100) / 100 : n; break; }
       case 'date': if (!validDate(v)) bad(); out[f.key] = v; break;
       case 'email': if (typeof v !== 'string' || !emailPattern.test(v.trim()) || v.length > 200) bad(); out[f.key] = v.trim(); break;
       case 'url': if (typeof v !== 'string' || !/^https?:\/\/\S+$/i.test(v.trim()) || v.length > 500) bad(); out[f.key] = v.trim(); break;
@@ -1258,7 +1302,7 @@ Building blocks:
 - A module groups related things (for example "Clients", "Contracts", "Subscriptions", "Notes"). key: short lowercase id. icon: one of ${ICONS.join(', ')}: the one that fits the work best (tools for jobs, projects and repairs, leaf for plants and gardens, truck for deliveries, shipments and vans, cart for orders and purchases, home for sites and properties, repeat for contracts that renew, tag for products, store for shops and branches; box only when nothing fits), a different one from the owner's other modules where one fits. why: one sentence on which requirement it serves.
 - An entity is one kind of record in a module (Client, KYC check, Contract, Payment, Subscription, Note). name singular, plural, intro (one sentence on the list page), empty (what to do when there are none yet), add (button text such as "Add client"), title (the field that names a record).
 - base and role (required): the fixed kind of data under your wording, so the data keeps one shape whatever you call it. Bases and their roles: ${Object.entries(BASES).map(([b, r]) => `${b} (${r.join('/')})`).join('; ')}. Customers and vendors are both party (role customer, vendor or both): never make separate kinds for them; sales and purchase orders are both order (sale or purchase); invoices you send and bills you get are both invoice (out or in). Use other only when nothing fits.
-- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","start","columns","rows_from","book","rollup","private"}. It must parse as JSON: escape quotes inside words.
+- fields: write them as one JSON text, an array of field objects with every key present: {"key","label","type","required","list","options","ref","help","number_format","number_reset","fill_from","fill_by","formula","start","columns","rows_from","book","rollup","private","only_one"}. It must parse as JSON: escape quotes inside words.
 - Fields, types: text, longtext, number, money, date, email, phone, url, select (2 to 12 options), yesno, ref (a link to a record of another entity: ref is "entity" in the same module or "module.entity"), image (one photo: a product picture, an item's condition, a receipt), file (one document of any kind up to 3 MB: a PDF certificate, a licence, a signed contract, a spreadsheet; give each document its own field, for example "Sales certificate (India)"). Photos and documents are built in: never list files in needs for them. A record's own number ("Invoice number", "Order no") is a text field whose label ends with number or no; leave it optional: the next number is given by itself (from the business name and the list's name, then counting on). When the owner describes their own pattern, set number_format on that field only: literal text with {brand} (business initials), {yyyy}, {yy}, {mm} and exactly one {seq:N} (the count, N digits), for example "{brand}/{yyyy}/{seq:4}" or "INV-{yy}{mm}-{seq:3}"; number_reset "period" to start the count again each year or month that is in the pattern, "never" to keep counting. Every other field: number_format "" and number_reset "period".
 - lines: many rows on one record (an invoice's or order's items, a shipment split into parcels, a job's materials). columns: up to 8 fields of the row (text, number, money, ref, select, date), each with its own fill_from from a ref column of the row ("product.price") and formula from the row's other columns and the record's own typed number and money fields ("qty * price", "per_person * people"). A figure that is the same for every row (the number of people to serve, the kg of rice to cook) is one field of the record, typed once, never a column. Work in the owner's own measure: when they cook for people, scale by people. The record's formulas add a column up with sum(<lines key>.<column>), for example total "sum(items.amount) - discount". Use lines whenever one record has several items; never make Product 1, Product 2 fields. A row's formula may also use the record's worked-out figures: to share a shipment's charges by each row's value, the record has goods_value "sum(items.value)" and each row share "charges * value / goods_value" and landed "value + share", and the record's landed cost is "sum(items.landed)"; never leave a share as a box to type. columns is an array of the column objects, each {"key","label","type","options","ref","fill_from","fill_by","formula","private"}, for example [{"key":"qty","label":"Quantity","type":"number","options":[],"ref":"","fill_from":"","fill_by":"","formula":"","private":""}]. Every other field: columns [].
 - rows_from: on a lines field, the key of its ref column when every record holds the same items (a shopping list that buys from the same ingredients each time, a checklist of the same steps, a stock count of every product). A new record then starts with one row for each record of that list, each row filled from it, so the owner types only what changes and removes what they do not need. Put what an item always needs on the item's own list (the quantity per person, the usual price) and copy it into the row with fill_from. Else "".
@@ -1269,6 +1313,8 @@ Building blocks:
 - formula: on a number or money field the server works out on every save (a total, a balance), from this list's other number and money fields with + - * / and brackets, for example "pairs * price_per_pair - discount". Use it whenever a figure follows from others, so the owner never adds up by hand. A figure that depends on a choice uses pick(<choice field>, "<choice>", <figure>, "<choice>", <figure>, <figure for any other choice>), with the choices exactly as the field offers them: VAT % from the country is pick(country, "UAE", 5, "Qatar", 0, 5); a rate by channel is pick(channel, "Store", 1.5, "Distribution", 2, 0). A date that follows another date is a formula on a date field: add_days(<date field>, <figure>), add_months(<date field>, <figure>) or add_years(<date field>, <figure>), the figure a number field or a plain number: a warranty end is add_months(handover_date, warranty_months), a payment due date add_days(invoice_date, 30). Never make such a date one the owner types. Else "". start: on a date field a person chooses that usually falls some days after another (delivery the day after the order, a follow-up visit), the same add_days(…) text goes in start and formula stays "": the form fills it in and the person can change it. Every other field: start "". list true for the 2 to 5 fields worth showing as columns. help: a short hint, or "".
 - rollup: on a number or money field, a figure across the records of another list that link to this one, worked out by the server whenever it is read: what a customer owes is {"from":"<module.entity of the invoices>","via":"customer","op":"sum","field":"total","where_field":"paid","where_value":"no","where_op":"is","date_field":"","period":""}; a salesperson's sales this month is op sum of the invoices' total with date_field "issued" and period "month"; op "count" counts them (field ""). Never make such a figure a box to type, and never pretend a typed figure follows other records. A formula may use a rollup (credit left = credit_limit - owed). Else "".
 - books and rules: when quantities move between records (stock that purchase orders bring in and sales take out or hold back), the module keeps a book, and the server works its figures out from the records, so nobody types a stock number. books: JSON text, an array of up to 3 {"key":"stock","label":"Stock","item":"<entity of the things counted>","place":"<entity of the places they are kept, such as warehouse, or \"\">"}. rules: JSON text, an array of up to 12 {"entity":"<entity whose records move it>","book":"stock","kind":"on_hand" or "reserved","sign":"add" or "remove","item":"<its ref field to the item, or lines.column>","qty":"<its number field, or lines.column in the same lines>","place":"<its ref field to the place, or \"\">","when_field":"<a select or yesno field, or \"\">","when_values":["<the values while it counts>"],"label":"<short, such as Received from purchase order>","below_zero":"warn"}. below_zero says what happens when a record would take more than is available: "warn" (the person is asked first, the usual), "block" (refused, when the owner says stock must never go below zero) or "allow". A record counts only while when_field has one of when_values, so a changed status corrects the stock by itself: for example purchase orders add on_hand while Status is Received; sales add reserved while Status is Confirmed and remove on_hand while Status is Shipped; stock adjustments add on_hand always (a negative quantity takes stock away). When sold goods can come back, give the status a choice for it (Returned, Refused): the app adds "Returned to" and puts the goods back at that place by itself, so write no rule for it. When the owner named the places (two cities, three branches), add "places":["Dubai","Sharjah"] to the book, exactly as they said them and only places they named: they are added to that list, so the owner does not type them. Things given free (samples, gifts) are rows in the order's items like the rest, with price 0, never a separate field, so they leave the stock too. On the item list add number fields with book "stock:on_hand", "stock:reserved" or "stock:available" (on hand less reserved) to show the figures; every other field: book "". With no moving quantities: books "[]" and rules "[]".
+- only_one: when each thing sold is one of a kind (used furniture, used cars, art, antiques, a plot of land), so it can never be sold or reserved twice. On the sale's or deposit's link to the piece: {"while":"<this list's status choice>","values":["<every state that holds the piece, such as On deposit, Reserved, Sold, Delivered>"],"until":"<a date field the hold ends on, or \"\">","ends":["<the states that end on that day, such as On deposit>"]}; when the pieces are rows, put it on the lines field and add "column":"<the ref column>". The app then refuses a second active deposit or sale and says until when. When the owner says how long a deposit holds (2 days), add the date field with start "add_days(<sale date>, 2)". Never use it with a stock book on the same things, nor for things there are several of (6 chairs: a book with quantities, one record for each kind of piece, so part of a set can be sold). Else "".
+- Money given back is its own record with an amount above zero (a Refunds list, or a payment kind "Refund" taken off in the totals), never a minus amount: prices, amounts and sold quantities below zero are refused.
 - reports: JSON text, up to 4 reports the owner will look at every week, on this module's own lists: [{"name":"Sales by month","list":"<entity>","rows":"<a lines field, to count and add up its rows (sales by product), or \"\">","measures":[{"kind":"sum","field":"<a money or number field, or lines.column>","label":"Sales"},{"kind":"count","field":"","label":"Invoices"}],"group_by":"<what to break it down by: a link such as customer or store, a choice, or a date (by month); or \"\">","date_field":"<the date the period applies to, or \"\">","range":"this_year","filters":[{"field":"<field>","op":"is" | "is_not" | ">" | "<" | "empty" | "not_empty","value":"<value>"}],"chart":"bar" or "table"}]. For sales: by month, by customer, and by store or branch when the list has one (leave out cancelled ones with is_not). Who owes you: the unpaid invoices (paid is no, or the status is not Paid) added up by customer. Stock value: on the list of things a book counts, give a money field "Stock value" (private "cost") with the formula "<its on hand field> * <its cost field>", and a report that adds it up. Only when you make a new module, or when the request asks for a report; else "[]". Never a report on another module's list.
 - private: "cost" on a field or row column that holds a cost price, a margin, profit, a landed cost or what a supplier charges. Sales and app teammates never see it; Store sees no prices or money at all; Accounts and the owner see everything. Else "".
 - roles: the teammates whose work this module is, from "sales" (selling, customers, orders), "store" (products, stock, receiving, deliveries), "accounts" (invoices, payments, costs, supplier bills) and "member" (teammates in the iPhone app). A module the whole team works in (attendance, bookings, issues, day-end counts, cleaning or opening checklists, a shared log) gets every role: ["sales","store","accounts","member"], so every teammate sees it whatever their sign-in. [] only when it is for the owner alone (salaries, the owner's own notes). The owner can change it. Inside a module each role is shown only what it may see, so give a role every module its work needs (Sales needs the products to sell).
@@ -1544,6 +1590,12 @@ export const moduleRec = (records, key) => { const all = modulesOf(records).filt
 /* B82: a teammate's request reaches only the modules their role uses; the owner's reaches all. */
 const staffUses = (req, records, appKey) => !req.staff || canUse(moduleRec(records, appKey), req.staff.role);
 /* A save's reply: for a teammate, the record (and a copy into a list they use) as their role may see it. */
+/* Each one-of-a-kind piece says who holds it now: hold { state, until, record: { id, app, entity, title } } (SPEC 5b2). */
+function withHolds(rows, specs, records = rows) {
+  if (!specs.some(m => (m.entities || []).some(e => onlyFields(e).length))) return rows;
+  const by = new Map(holdsOf(records, specs).map(h => [h.item, h]));
+  return by.size ? rows.map(r => { const h = by.get(r.id); return h ? { ...r, hold: { state: h.state, ...(h.until && { until: h.until }), record: { id: h.record.id, app: h.record.app, entity: h.record.entity, title: clip(recordTitle(h.record, specs, records), 60) } } } : r; }) : rows;
+}
 function madeReply(req, records, out) {
   if (!req.staff) return { record: out.record, ...(out.copy && { copy: out.copy }), ...(out.note && { note: out.note }) };
   const lens = roleLens(req.staff.role, liveSpecs(records));
@@ -1614,7 +1666,7 @@ const liveSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE
 /* What Rodo may add to: the live lists, and a new module still waiting for its first record (he starts it fresh, as a first Add does). */
 const rodoSpecs = records => modulesOf(records).filter(r => r.status === 'ACTIVE' && (!gateOf(r, records).length || (r.data?.status === 'needed' && !gateOf({ ...r, data: null }, records).length))).map(r => r.spec);
 const previewSpecs = records => modulesOf(records).filter(r => PREVIEW.includes(r.status)).map(r => r.spec);
-const entityOf = (specs, app, entity) => specs.find(m => m.key === app)?.entities.find(e => e.key === entity) || null;
+const entityOf = (specs, app, entity) => { const m = specs.find(x => x.key === app), e = m?.entities.find(x => x.key === entity); return e ? markQty(m, e) : null; };
 const refsOf = records => new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
 
 /* SPEC 5d (22 Dec 2026). A record is more than its fields: its story is everything that touches it, newest
@@ -1774,7 +1826,9 @@ export async function copyOver(pilotId, records, entity, record) {
   let values;
   try { const from = toCopyFrom(target, records); values = deriveValues(target, recordValues(target, deriveValues(target, body, from), { refs }), from); }
   catch (err) { return { record, note: `Not added to ${where}: ${err.message}` }; }
-  const copy = await store.wsCreate(pilotId, { type: 'made', app, entity: ent, base: target.base, role: target.role, values, from: { app: record.app, entity: record.entity, id: record.id } });
+  let copy;
+  try { copy = await saveMade(pilotId, () => ({ app, entity: ent, base: target.base, role: target.role, values, from: { app: record.app, entity: record.entity, id: record.id } })); }
+  catch (err) { if (err?.status !== 409) throw err; return { record, note: `Not added to ${where}: ${err.message}` }; }
   try {
     const updated = await store.wsUpdate(pilotId, 'made', record.id, { copied: { to: c.to, id: copy.id, at: new Date().toISOString() } }, record.revision);
     return { record: updated, copy, note: `Added to ${where}.` };
@@ -1815,7 +1869,8 @@ async function staffView(pilotId, role) {
   });
   const apps = new Set(mods.map(r => r.key));
   // Figures from every live record (stock that another module's sales take out), then only the lists they use.
-  const full = withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox), specs, []), specs, profile).filter(r => keys.has(r.app));
+  const full = withHolds(withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox), specs, []), specs, profile), specs).filter(r => keys.has(r.app))
+    .map(r => (r.hold && !keys.has(r.hold.record.app) ? { ...r, hold: { state: r.hold.state, ...(r.hold.until && { until: r.hold.until }) } } : r));
   const names = records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked && linked.get(r.app)?.has(r.entity)).map(r => {
     const title = lens.entityAt(`${r.app}.${r.entity}`)?.title;
     return { type: 'made', id: r.id, app: r.app, entity: r.entity, values: { [title]: r.values?.[title] ?? null }, [LENSED]: true };
@@ -1855,7 +1910,7 @@ async function view(pilotId) {
     steps: profile?.coreOnly === true ? { business: true, interview: 'done', agreed: true } : { business: true, interview: profile?.interview?.status || 'new', agreed: records.some(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting) },
     modules: modulesOf(records).filter(r => r.status !== 'RETIRED').map(r => summary(r, records, profile)),
     // Stock and other book figures are worked out here, from the records, every time (books.js).
-    records: withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)), [...liveSpecs(records), ...previewSpecs(records)], profile),
+    records: withHolds(withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting), liveSpecs(records), previewSpecs(records)), [...liveSpecs(records), ...previewSpecs(records)], profile), liveSpecs(records)),
     newsOff: !!profile?.newsOff,
     roleWords: ROLE_WORD,
     agreed: records.filter(r => r.type === 'requirement' && (r.status || 'agreed') === 'agreed' && !r.deleting).map(r => clip(r.title, 120)).filter(Boolean).slice(0, 30),
@@ -2445,7 +2500,7 @@ async function onboardingContext(pilotId) {
       plan.first_workflow?.name && `First workflow: ${clip(plan.first_workflow.name, 200)}: ${(plan.first_workflow.steps || []).slice(0, 12).map(x => clip(x, 200)).join(' / ')}`,
       (plan.measures || []).length && `What they measure: ${plan.measures.slice(0, 10).map(m => clip(m.name, 100)).join(', ')}`,
       notes.length && `Notes from the interview:\n${notes.slice(0, 60).map(n => `- ${clip(n.text, 240)}`).join('\n')}`,
-      said.length && `The owner's own words:\n${said.map(t => `- ${t}`).join('\n')}`,
+      said.length && `The owner's own words, oldest first (where two differ, the later one is right):\n${said.map(t => `- ${t}`).join('\n')}`,
     ].filter(Boolean).join('\n').slice(0, 12000);
   } catch (err) { console.error('onboarding context failed', err?.message); return ''; }
 }
@@ -2470,20 +2525,74 @@ export function numberFree(entity, records, appKey, entKey, values, { id = null,
 /* B92: a save that takes stock below zero. block: refused; warn (the default): the person is asked first and saves again
    with below_zero "ok"; allow: nothing. Returns the question to send instead of saving, or null. */
 const qtyWord = n => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-function stockAsk(records, specs, candidate, answer, names = {}) {
-  const short = shortages(records, specs, candidate);
-  if (!short.length) return null;
+const sells = e => (e?.base === 'order' && e.role !== 'purchase') || (e?.base === 'invoice' && e.role !== 'in');
+/* Does saving in this list move stock, or hold a one-of-a-kind piece? Such saves go through the stock lock. */
+const usesStock = (records, app, ent) => records.some(r => r.type === 'made_module' && r.key === app && !r.deleting && r.spec && ((r.spec.rules || []).some(x => x.entity === ent) || onlyFields(r.spec.entities?.find(e => e.key === ent)).length));
+/* The one check every save of a made record goes through (28 Dec 2026): forms, chat, edits, imports, WhatsApp orders and
+   the daily run. Refuses a one-of-a-kind piece somebody else holds, and goods that are not there. A sale that takes more
+   than there is may be kept as a back-order, only when the person says so (answer "ok"): it is marked and takes no
+   stock, so stock never goes below zero. Returns { ask } or { back_order } (null: a normal record). current: the saved
+   record when it is a change. */
+export function stockCheck(records, specs, candidate, answer = '', { names = {}, current = null, lang = 'en', by = null } = {}) {
   const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); return r ? clip(recordTitle(r, specs, records), 60) : ''; };
-  // Where else there is some of it, most first, so the answer can be another place and not only "save anyway".
+  const next = { ...candidate, back_order: null };
+  const own = current ? holdsOf([current], specs, { sandbox: !!current.sandbox }).map(h => h.item) : [], held = heldBy(records, specs, next);
+  if (held && !own.includes(held.item)) fail(409, heldWords(lang, { item: titleOf(held.item) || 'This one', state: held.state, until: held.until, record: held.record ? titleOf(held.record.id) : '' }));
+  const short = shortages(records, specs, next);
+  if (!short.length) return { back_order: null, ...(current?.back_order && { filled: true }) };
+  // Where else there is some of it, most first, so the answer can be another place.
   const stock = new Map(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.locked), specs, specs).map(r => [r.id, r.books || []]));
   const elsewhere = s => (s.place ? (stock.get(s.item) || []).find(b => b.book === s.book)?.by_place || [] : []).filter(p => p.place && p.place !== s.place && p.available > 0)
     .sort((a, b) => b.available - a.available).slice(0, 3).map(p => ({ place: p.place, place_name: p.name, available: p.available }));
   const items = short.map(s => ({ item: s.item, item_name: titleOf(s.item) || 'An item', place: s.place || null, place_name: s.place ? titleOf(s.place) || names[s.place] || null : null, available: s.before, after: s.after, mode: s.mode, elsewhere: elsewhere(s) }));
-  const words = list => list.slice(0, 3).map(s => `${s.item_name} has ${qtyWord(s.available)}${s.place_name ? ` at ${s.place_name}` : ''}, so this leaves ${qtyWord(s.after)}`).join('; ') + (list.length > 3 ? `; and ${list.length - 3} more` : '');
-  const blocked = items.filter(s => s.mode === 'block');
-  if (blocked.length) fail(409, `Not enough stock: ${words(blocked)}.`);
-  return answer === 'ok' ? null : { error: `Not enough stock: ${words(items)}. Save anyway?`, ask: 'below_zero', short: items.slice(0, 20) };
+  const leaving = short.some(s => s.leaving), blocked = items.filter(s => s.mode === 'block');
+  if (blocked.length || leaving || !sells(entityOf(specs, candidate.app, candidate.entity))) fail(409, shortWords(lang, blocked.length ? blocked : items, { leaving: leaving && !blocked.length }));
+  // Already a back-order: it goes on waiting, and is not asked about again.
+  if (answer === 'ok' || current?.back_order) return { back_order: { at: current?.back_order?.at || new Date().toISOString(), ...((current?.back_order?.by || by?.name) && { by: current?.back_order?.by || clip(by.name, 60) }), short: items.slice(0, 20).map(s => ({ item: s.item, place: s.place, needs: s.available - s.after, available: Math.max(0, s.available) })) } };
+  return { ask: { error: shortWords(lang, items, { back: true, ask: true }), ask: 'below_zero', back_order: true, short: items.slice(0, 20) } };
 }
+/* Try again when somebody else moved the stock between reading and saving; the second look refuses what is now gone. */
+export async function onceMoved(run) {
+  for (let i = 0; ; i++) {
+    try { return await run(); }
+    catch (e) { if (!(e instanceof store.StockMoved) || i >= 9) throw e; await new Promise(r => setTimeout(r, 10 * (i + 1) * (1 + Math.random()))); }
+  }
+}
+/* The records as they are now, and the lock number to save with. The number is read first: a save in between raises it. */
+const readStock = async pilotId => { const rev = await store.stockRev(pilotId), records = await store.wsList(pilotId); return { records, guard: (app, ent) => (usesStock(records, app, ent) ? rev : undefined) }; };
+/* Many saves in a row (an import, a run): read once, kept in step with its own saves, read again when somebody else saved. */
+export async function stockWriter(pilotId, { also = [] } = {}) {
+  let now = null, raised = 0;
+  const read = async () => { now = await readStock(pilotId); raised = 0; };
+  const guardOf = x => { const g = now.guard(x.app, x.entity); return g === undefined ? undefined : g + raised; };
+  const specsOf = x => { const live = liveSpecs(now.records); return live.some(m => m.key === x.app) ? live : [...live, ...[moduleRec(now.records, x.app)?.spec, ...also].filter(m => m?.key === x.app).slice(0, 1)]; };
+  const step = async (run, x) => onceMoved(async () => {
+    if (!now) await read();
+    try { const guard = guardOf(x), out = await run(guard); if (guard !== undefined) raised++; return out; } catch (e) { if (e instanceof store.StockMoved) now = null; throw e; }
+  });
+  return {
+    records: async () => { if (!now) await read(); return now.records; },
+    create: (x, { answer = '', lang = 'en', by = null } = {}) => step(async guard => {
+      const specs = specsOf(x), entity = entityOf(specs, x.app, x.entity), check = stockCheck(now.records, specs, { type: 'made', id: '(new)', app: x.app, entity: x.entity, values: x.values }, answer, { lang, by });
+      if (check.ask) fail(409, shortWords(lang, check.ask.short));
+      const rec = await store.wsCreate(pilotId, { type: 'made', base: entity?.base, role: entity?.role, ...x, ...(check.back_order && { back_order: check.back_order }) }, { guard });
+      now.records.push(rec);
+      return rec;
+    }, x),
+    // checked: false puts back what was there before (undoing an import).
+    update: (cur, data, { checked = true, lang = 'en' } = {}) => step(async guard => {
+      const latest = now.records.find(r => r.type === 'made' && r.id === cur.id) || cur, specs = specsOf(cur);
+      const check = checked && data.values ? stockCheck(now.records, specs, { ...latest, values: data.values }, '', { current: latest, lang }) : {};
+      if (check.ask) fail(409, shortWords(lang, check.ask.short));
+      const rec = await store.wsUpdate(pilotId, 'made', cur.id, { ...data, ...(latest.back_order && checked && { back_order: check.back_order || null }) }, cur.revision, { guard });
+      now.records = now.records.map(r => (r.type === 'made' && r.id === rec.id ? rec : r));
+      return rec;
+    }, cur),
+    remove: cur => step(async guard => { await store.wsDelete(pilotId, 'made', cur.id, cur.revision, { guard }); now.records = now.records.filter(r => r.id !== cur.id || r.type !== 'made'); }, cur),
+  };
+}
+/* One new record, made from the records as they are when it is saved. */
+export const saveMade = async (pilotId, build, opts = {}) => { const w = await stockWriter(pilotId); return w.create(await build(await w.records()), opts); };
 
 /* L24 (case 03): the same payment was saved twice, and more was paid than was owed, without a word. A new payment that
    repeats one (the same links, day and amount), or is more than its invoice has left, is asked about first. The
@@ -2588,7 +2697,7 @@ export function madeAddText(records) {
   const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => (CHAT_KINDS.includes(f.type) || f.type === 'lines') && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type === 'lines' ? linesHint(f, live) : f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
   if (!rows.length) return '';
   return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A field with rows (an order's items, a stock count, a shipment's watches) takes a JSON array in fields_json, one object per row by column key: put in every row the owner gave, however many; a link column takes the linked record's name or code; leave worked-out columns out. A link field takes the linked record's name: when the owner means a record that is already there, use it, even by a short name (\"Dubai Hills\" for the project \"Dubai Hills Villa 14\", a contract by its client), and never make a second one; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, and the app says what was saved, with how many rows and any row it could not match, and why when it was not, above your message. So never write that you are adding, saving or have added something: write only what else is useful, or a few words on what the record is.
-Before you propose a record that takes stock, read the item with get_module_records and compare the quantity with "available" of the place it leaves from (stock, by_place), never with the total of all places. When there is not enough, say how many that place has and which other place has enough, ask what they want, and propose nothing yet. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nTo change a record that is already saved (an order was sent, delivered, refused or paid, a transfer arrived, a phone number is new), propose op "update", type "made", list as above, id = the record's own number or name exactly as saved (read it with get_module_records first), and in fields_json only the fields that change. For a field with rows, give every row as it should be afterwards. When the owner said why, put it under the key "reason". An order that left the stock needs a reason before its items, place or customer change: when they gave none, ask for it. The change is saved as soon as you reply and the app says what it was and what it is now, so never write that you changed it. When two records fit, ask which one. Something given free (a sample, a gift) is its own row in the order's items with price 0, so the stock goes down.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 8200);
+Before you propose a record that takes stock, read the item with get_module_records and compare the quantity with "available" of the place it leaves from (stock, by_place), never with the total of all places. When there is not enough, say how many that place has and which other place has enough, ask what they want, and propose nothing yet. An order for more than there is can wait as a back-order, which takes no stock until the goods are in: offer it only as the owner's choice, and never say stock can go below zero. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nTo change a record that is already saved (an order was sent, delivered, refused or paid, a transfer arrived, a phone number is new), propose op "update", type "made", list as above, id = the record's own number or name exactly as saved (read it with get_module_records first), and in fields_json only the fields that change. For a field with rows, give every row as it should be afterwards. When the owner said why, put it under the key "reason". An order that left the stock needs a reason before its items, place or customer change: when they gave none, ask for it. The change is saved as soon as you reply and the app says what it was and what it is now, so never write that you changed it. When two records fit, ask which one. Something given free (a sample, a gift) is its own row in the order's items with price 0, so the stock goes down.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 8200);
 }
 /* The record a name from Rodo's chat means (case 02, row 90: "Dubai Hills" and "Al Barari" became new records beside
    the existing project and contract). The exact name first; then the one record whose name holds the words said
@@ -2641,12 +2750,12 @@ function changeProposal(records, live, a, appKey, entKey, entity, profile) {
     summary: clip(`${title}: ${Object.entries(display).map(([k, v]) => `${k} ${v}`).join(', ')}`, 200), fields: display, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(), state: 'new' };
 }
 /* That change, checked again against the record as it is now. */
-export async function changeFromProposal(pilotId, suggestion, { answer = '', reason = '' } = {}) {
-  const records = await store.wsList(pilotId), current = records.find(r => r.type === 'made' && r.id === suggestion.id && !r.deleting && !r.locked && !r.sandbox);
+export async function changeFromProposal(pilotId, suggestion, { answer = '', reason = '', lang = suggestion.lang || 'en' } = {}) {
+  const { records, guard } = await readStock(pilotId), current = records.find(r => r.type === 'made' && r.id === suggestion.id && !r.deleting && !r.locked && !r.sandbox);
   const live = liveSpecs(records), [app, ent] = String(suggestion.list || '').split('.');
   if (!current || !entityOf(live, app, ent)) fail(409, 'That record is not there any more. Ask Rodo again.');
   if ((current.revision || 0) !== suggestion.revision) fail(409, `${suggestion.title || 'This record'} changed since. Ask Rodo again.`);
-  return { current, ...changeData(records, live, current, suggestion.values, { profile: await store.wsProfile(pilotId), answer, reason: reason || suggestion.reason, asksReason: true }) };
+  return { current, guard: guard(app, ent), ...changeData(records, live, current, suggestion.values, { profile: await store.wsProfile(pilotId), answer, reason: reason || suggestion.reason, asksReason: true, lang }) };
 }
 export function madeProposal(records, a, profile = {}) {
   const live = rodoSpecs(records), [appKey, entKey] = String(a?.list || '').split('.').map(x => keyOf(x));
@@ -2656,13 +2765,15 @@ export function madeProposal(records, a, profile = {}) {
   let raw;
   try { raw = JSON.parse(a.fields_json || '{}'); } catch { return null; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const values = {}, newRefs = {}, missed = {};
+  const values = {}, newRefs = {}, missed = {}, said = {};
   for (const f of entity.fields.filter(x => CHAT_KINDS.includes(x.type) && !x.formula && !x.book)) {
     const v = raw[f.key];
     if (v === undefined || v === null || v === '') continue;
     if (f.type !== 'ref') { values[f.key] = v; continue; }
     const hit = findNamed(records, live, f.ref, v), name = clip(String(v), 200).trim();
     if (hit) values[f.key] = hit.id; else if (entityOf(live, ...f.ref.split('.')) && name) newRefs[f.key] = name;
+    // The name as it was said, so two customers called the same are asked about (whichOne).
+    if (hit && name !== hit.id && entityOf(live, ...f.ref.split('.'))?.base === 'party') said[f.key] = name;
   }
   // Rows come in fields_json under the lines key (or, from older replies, as lines_json when the list has one lines field).
   const lineFields = entity.fields.filter(x => x.type === 'lines');
@@ -2700,7 +2811,7 @@ export function madeProposal(records, a, profile = {}) {
   const display = Object.fromEntries(shown.map(f => [f.label, text(f)]));
   const title = display[entity.fields.find(f => f.key === entity.title)?.label] || '';
   const note = Object.entries(missed).map(([label, names]) => `${names.length} ${names.length === 1 ? 'row' : 'rows'} of ${label} left out, not found: ${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''}.`).join(' ');
-  return { op: 'add', type: 'made', list: `${appKey}.${entKey}`, label: `New ${entity.name.toLowerCase()}`, values, ...(Object.keys(newRefs).length && { newRefs }), ...(note && { note }),
+  return { op: 'add', type: 'made', list: `${appKey}.${entKey}`, label: `New ${entity.name.toLowerCase()}`, values, ...(Object.keys(newRefs).length && { newRefs }), ...(Object.keys(said).length && { said }), ...(note && { note }),
     summary: clip(`${entity.add || `Add ${entity.name.toLowerCase()}`}${title ? `: ${title}` : ''}`, 200), fields: display, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(), state: 'new' };
 }
 /* Goods that already left (28 Dec 2026: a sent order's items could be changed with nobody knowing): changing what went,
@@ -2715,7 +2826,7 @@ export function sentChange(records, specs, entity, current, values) {
 }
 /* A change to a saved record, checked the same way from its form and from Rodo's chat. given: only the changed values.
    Returns { ask } when there is something to ask first, else { data } to save. */
-export function changeData(records, specs, current, given, { profile, by = null, teammate = false, answer = '', reason = '', asksReason = false } = {}) {
+export function changeData(records, specs, current, given, { profile, by = null, teammate = false, answer = '', reason = '', asksReason = false, lang = 'en' } = {}) {
   const entity = entityOf(specs, current.app, current.entity);
   const values = deriveValues(entity, { ...(current.values || {}), ...recordValues(entity, given, { partial: true, refs: refsOf(records), current: current.values || {} }) }, toCopyFrom(entity, records, profile));
   // B93/B97: a teammate cannot change a record in a final state (an issued invoice), nor the number the list gave it.
@@ -2728,15 +2839,45 @@ export function changeData(records, specs, current, given, { profile, by = null,
   numberFree(entity, records, current.app, current.entity, values, { id: current.id, sandbox: !!current.sandbox });
   const sent = sentChange(records, specs, entity, current, values), why = clip(String(reason || '').replace(/\s+/g, ' ').trim(), 200);
   if (sent.length && !why && asksReason) return { entity, ask: { error: `This ${entity.name.toLowerCase()} already left your stock. Why are you changing ${listWords(sent)}?`, ask: 'reason', short: [] } };
-  const ask = stockAsk(records, specs, { ...current, values }, answer);
+  const { ask, back_order, filled } = stockCheck(records, specs, { ...current, values }, answer, { current, lang, by });
   if (ask) return { entity, ask };
   const trail = applySteps(entity, current, values, { teammate, by });
   const at = new Date().toISOString(), what = changeOf(entity, current.values || {}, values, records);
   const log = what ? { change_log: [...(Array.isArray(current.change_log) ? current.change_log : []).slice(-39), { at, by: by?.name ? clip(by.name, 60) : '', what, ...(why && { reason: why }) }] } : {};
-  return { entity, what, data: { values, ...(what && { values_at: at, changed_by: by }), ...log, ...(trail && { steps_trail: trail }) } };
+  return { entity, what, ...(filled && { note: `The stock is there now, so this is a normal ${entity.name.toLowerCase()} and no longer a back-order.` }), data: { values, ...((back_order || current.back_order) && { back_order }), ...(what && { values_at: at, changed_by: by }), ...log, ...(trail && { steps_trail: trail }) } };
 }
 
 /* On Add: the new linked names first (each once), then the record's values exactly as a saved form makes them. */
+/* "How many Amber Night are available in Dubai?" (28 Dec 2026: the total of both cities was given as one city's). The
+   figures come from the saved records and the words from here; assistant.js puts them in Rodo's answer. null when the
+   message is not about the stock of something a book counts. */
+const STOCK_ASK = /\b(stock|available|availability|on hand|left|remaining|how (?:many|much)\b.*\b(?:have|got|there|in))\b|كم|متوفر|متاح|مخزون|المتبقي|എത്ര|സ്റ്റോക്ക്|ബാക്കി/i;
+// Orders, sales, prices and plans are other questions, though they name the same product: Rodo answers those.
+const NOT_STOCK = /\b(orders?|ordered|sold|sell\w*|sales?|customers?|bought|buy|price\w*|cost\w*|invoices?|profit|deliver\w*|returns?|returned|week|month|year|yesterday|should|need|forecast|value|worth)\b|طلب|مبيع|بيع|سعر|تكلفة|عميل|زبون|فاتورة|ഓർഡർ|വിറ്റ|വില|കസ്റ്റമർ/i;
+export function stockAnswer(records, text, lang = 'en') {
+  if (!STOCK_ASK.test(String(text || '')) || NOT_STOCK.test(String(text || ''))) return null;
+  const live = liveSpecs(records);
+  if (!live.some(m => m.books?.length)) return null;
+  const said = ` ${nameWords(text)} `, rows = withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked), live, []);
+  const named = r => { const t = nameWords(recordTitle(r, live, rows)); return t.length > 1 && (said.includes(` ${t} `) || said.includes(` ${t}s `)); };
+  let items = rows.filter(r => r.books?.length && named(r));
+  // "Amber Night Oud" also says "Amber Night": the longest name is the one meant.
+  items = items.filter(r => !items.some(o => o !== r && nameWords(recordTitle(o, live, rows)).includes(nameWords(recordTitle(r, live, rows))) && nameWords(recordTitle(o, live, rows)).length > nameWords(recordTitle(r, live, rows)).length)).slice(0, 5);
+  if (!items.length) return null;
+  const numbers = new Set(), blocks = [], places = new Set(), must = new Set();
+  for (const r of items) for (const b of r.books) {
+    const book = live.flatMap(m => (m.books || []).map(x => ({ ...x, full: `${m.key}.${x.key}` }))).find(x => x.full === b.book), list = [];
+    if (book?.place) for (const p of rows.filter(x => `${x.app}.${x.entity}` === book.place)) {
+      const at = b.by_place.find(x => x.place === p.id) || { on_hand: 0, reserved: 0, available: 0 };
+      list.push({ name: clip(recordTitle(p, live, rows), 60), asked: named(p), ...at });
+    }
+    const asked = list.filter(p => p.asked), shown = asked.length ? asked : list, line = (name, x) => `- ${name}: ${refusal(lang, 'stock_line', x)}`;
+    for (const x of [...list, b]) for (const n of [x.on_hand, x.reserved, x.available]) numbers.add(n);
+    for (const x of asked) { places.add(x.name); must.add(x.available); }
+    blocks.push([clip(recordTitle(r, live, rows), 60), ...shown.map(p => line(p.name, p)), ...(list.length ? [line(refusal(lang, 'stock_all'), b)] : [`- ${refusal(lang, 'stock_line', b)}`])].join('\n'));
+  }
+  return { text: `${refusal(lang, 'stock_from')}\n${blocks.join('\n')}`, numbers: [...numbers], places: [...places], must: [...must], names: items.map(r => recordTitle(r, live, rows)) };
+}
 /* Does a new record in this list ("<module>.<list>") move stock by itself? */
 export function movesStock(records, list) {
   const [app, ent] = String(list || '').split('.');
@@ -2770,15 +2911,29 @@ function repeatAsk(records, specs, entity, candidate, answer) {
   return twin ? { error: `${clip(recordTitle(twin, specs, records), 60) || `This ${entity.name.toLowerCase()}`} is already saved today with the same customer and items. Save another one?`, ask: 'below_zero', about: 'repeat', short: [] } : null;
 }
 
-/* answer 'ok': the owner was asked about the stock (or a repeat) and wants it saved. Returns { ask } instead of values
-   when there is something to ask; nothing is added then, not even a linked name. */
-export async function madeFromProposal(pilotId, suggestion, seed = '', { answer = '' } = {}) {
+/* A name that could be somebody already in the list is asked about, never guessed (28 Dec 2026): two customers called
+   Sara, "Sara" where Sara Ahmed is saved, or a "new" customer whose name is there already. The people it could be, or []. */
+export function whichOne(list, target, name, saysNew = false) {
+  const said = nameWords(name), titleOf = r => nameWords(r.values?.[target?.title]);
+  if (!said || target?.base !== 'party') return [];
+  const exact = list.filter(r => titleOf(r) === said);
+  if (exact.length) return exact.length > 1 || saysNew ? exact : [];
+  const holds = (text, words) => text && words && ` ${text} `.includes(` ${words} `);
+  return list.filter(r => holds(titleOf(r), said) || (titleOf(r).length >= 3 && holds(said, titleOf(r))));
+}
+const personOf = (r, target) => ({ id: r.id, name: clip(String(r.values?.[target.title] ?? ''), 60), detail: clip(String(target.fields.filter(f => ['phone', 'email', 'text'].includes(f.type) && f.key !== target.title).map(f => r.values?.[f.key]).find(Boolean) ?? ''), 40) });
+
+/* answer 'ok': the owner was asked about the stock (or a repeat) and wants it saved. pick: who a name is, by field: a
+   record's id, or "new". Returns { ask } instead of values when there is something to ask, and saves nothing itself:
+   data is the record, also the new names it brings, and guard the stock lock; the caller saves them together or not at
+   all (28 Dec 2026: the new customer was saved first, and stayed when the order failed). */
+export async function madeFromProposal(pilotId, suggestion, seed = '', { answer = '', pick = {}, lang = suggestion.lang || 'en' } = {}) {
   // Lists still waiting for their first record start now: this one's, and those of the new names it brings (an order's
   // first customer failed with "Customer is needed" while Customers was still waiting).
   const [ownKey, ownEntity] = String(suggestion.list || '').split('.');
   const early = entityOf(rodoSpecs(await store.wsList(pilotId)), ownKey, ownEntity);
   for (const app of new Set([ownKey, ...Object.keys(suggestion.newRefs || {}).map(k => early?.fields.find(f => f.key === k && f.type === 'ref')?.ref.split('.')[0]).filter(Boolean)])) await startFreshIfNeeded(pilotId, app);
-  const records = await store.wsList(pilotId);
+  const { records, guard } = await readStock(pilotId);
   const live = liveSpecs(records), [appKey, entKey] = String(suggestion.list || '').split('.');
   const entity = entityOf(live, appKey, entKey);
   if (!entity) fail(409, 'That list is not on any more. Ask Rodo again.');
@@ -2788,42 +2943,47 @@ export async function madeFromProposal(pilotId, suggestion, seed = '', { answer 
   // as it is, and nothing new is made for it, not even a linked name.
   const twin = twinOf(records, entity, appKey, entKey, values);
   if (twin) return { entity, twin, twinTitle: twinTitle(records, twin) };
-  // Checked whole before anything is added. A new name has no record yet, so it stands in by itself (a new place has no stock).
-  const profile = await store.wsProfile(pilotId), waiting = Object.keys(suggestion.newRefs || {});
-  const loose = { ...entity, fields: entity.fields.map(f => (waiting.includes(f.key) ? { ...f, required: false } : f)) };
-  const candidate = { type: 'made', id: '(new)', app: appKey, entity: entKey, values: { ...madeValues(loose, appKey, entKey, values, records, profile) } }, names = {};
-  for (const [key, name] of Object.entries(suggestion.newRefs || {})) {
-    const f = entity.fields.find(x => x.key === key && x.type === 'ref'), [ra, re] = String(f?.ref || '').split('.');
-    const hit = f && findByName(records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox), entityOf(live, ra, re), name);
-    candidate.values[key] = hit ? hit.id : `new:${key}`; names[`new:${key}`] = name;
-  }
-  const ask = stockAsk(records, live, candidate, answer, names) || repeatAsk(records, live, entity, candidate, answer);
-  if (ask) return { entity, ask };
-  const notes = [];
-  for (const [key, name] of Object.entries(suggestion.newRefs || {})) {
+  const profile = await store.wsProfile(pilotId), also = [], notes = [], names = {};
+  const listOf = ref => { const [ra, re] = ref.split('.'); return records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox && !r.locked); };
+  const waiting = { ...(suggestion.said || {}), ...(suggestion.newRefs || {}) };
+  for (const [key, name] of Object.entries(waiting)) {
     const f = entity.fields.find(x => x.key === key && x.type === 'ref');
     if (!f) continue;
-    const [ra, re] = f.ref.split('.'), target = entityOf(live, ra, re);
+    const [ra, re] = f.ref.split('.'), target = entityOf(live, ra, re), list = listOf(f.ref);
     if (!target) continue;
-    const fresh = await store.wsList(pilotId);
-    const hit = findByName(fresh.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox), target, name);
-    if (hit) { values[key] = hit.id; continue; }
+    const chosen = pick?.[key];
+    if (chosen && chosen !== 'new') { const r = list.find(x => x.id === chosen); if (!r) fail(409, `${clip(name, 60)} is not in ${target.plural} any more. Nothing was saved. Ask Rodo again.`); values[key] = r.id; continue; }
+    if (!chosen) {
+      const could = whichOne(list, target, name, !!suggestion.saysNew);
+      if (could.length) { const which = { field: key, said: clip(name, 60), options: could.slice(0, 5).map(r => personOf(r, target)) }; return { entity, ask: { error: whichWords(lang, which), ask: 'which', which, short: [] } }; }
+      if (values[key]) continue;
+      const hit = findByName(list, target, name);
+      if (hit) { values[key] = hit.id; continue; }
+    }
     // One id per suggestion and field, so two taps at once still add the new name only once.
-    const rid = seed ? `ai-${store.sha256(`${seed}:${key}`).slice(0, 24)}` : undefined;
-    const linked = linkedValues(target, ra, re, name, entity, values, fresh, profile);
-    try { values[key] = (await store.wsCreate(pilotId, { type: 'made', ...(rid && { id: rid }), app: ra, entity: re, base: target.base, role: target.role, values: linked.values })).id; notes.push(missingNote(target, name, linked.missing)); }
-    catch (e) { if (!rid || !(e instanceof store.WorkspaceConflict)) throw e; values[key] = rid; }
+    const id = seed ? `ai-${store.sha256(`${seed}:${key}`).slice(0, 24)}` : store.wsNewId();
+    const linked = linkedValues(target, ra, re, name, entity, values, records, profile);
+    also.push({ type: 'made', id, app: ra, entity: re, base: target.base, role: target.role, values: linked.values });
+    values[key] = id; names[id] = name; notes.push(missingNote(target, name, linked.missing));
   }
-  const after = await store.wsList(pilotId);
-  const saved = madeValues(entity, appKey, entKey, values, after, profile);
+  const all = [...records, ...also];
+  const saved = madeValues(entity, appKey, entKey, values, all, profile), candidate = { type: 'made', id: '(new)', app: appKey, entity: entKey, values: saved };
+  const { ask: short, back_order } = stockCheck(all, live, candidate, answer, { names, lang });
+  const ask = short || repeatAsk(records, live, entity, candidate, answer);
+  if (ask) return { entity, ask };
   const trail = applySteps(entity, null, saved, {});
-  return { entity, notes, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: saved, ...(trail && { steps_trail: trail }) } };
+  return { entity, notes, also, guard: guard(appKey, entKey), data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: saved, ...(back_order && { back_order }), ...(trail && { steps_trail: trail }) } };
 }
 export async function afterMadeAdd(pilotId, entity, record) { const records = await store.wsList(pilotId); return copyOver(pilotId, records, entity, record); }
 
 /* How many designs one workspace may start (B80). Each is one AI call, and the workspace's daily AI budget
    (B24) holds the cost, so setting up a workspace (ten changes in an hour) is not stopped halfway. */
 const DESIGNS_PER_HOUR = 20, DESIGNS_PER_DAY = 60;
+/* What is wrong with a value is followed by what became of the rest: nothing was saved. The form keeps what was typed. */
+async function savingRecord(run) {
+  try { return await run(); }
+  catch (e) { if (e instanceof PilotError && e.status === 400 && !/saved/i.test(e.message)) e.message = `${e.message} Nothing was saved.`; throw e; }
+}
 export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES = {} }) {
   MODULE_TYPES_SEEN = MODULE_TYPES;
   // The daily Rodo run (SPEC 10a); before /m/:key/:act so 'run' is not taken for an action.
@@ -3026,8 +3186,13 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
   }));
 
   // Records, checked against their module's spec. Live modules keep real records; previews only sandbox ones.
-  app.post('/api/ws/made/r', needPilot, wrap(async (req, res) => {
-    const records = await store.wsList(req.pilot.id);
+  app.post('/api/ws/made/r', needPilot, wrap(async (req, res) => { await savingRecord(() => onceMoved(async () => {
+    const { records, guard } = await readStock(req.pilot.id);
+    // The page sends one save_id with a new record until it is saved: a double tap, a retry after a lost connection or
+    // a second window gets the record already saved, never a second one.
+    const rid = typeof req.body?.save_id === 'string' && /^[a-z0-9-]{8,40}$/i.test(req.body.save_id) ? `f-${store.sha256(`${req.pilot.id}:${req.staff?.memberId || 'owner'}:${req.body.save_id}`).slice(0, 24)}` : null;
+    const twice = rid && records.find(r => r.type === 'made' && r.id === rid && !r.deleting);
+    if (twice) return res.json({ ...madeReply(req, records, { record: twice }), existing: true });
     const appKey = keyOf(req.body?.app), entKey = keyOf(req.body?.entity);
     // Teammates add only to modules in use: never to a module in its trial (preview) records.
     const live = entityOf(liveSpecs(records), appKey, entKey), preview = !live && !req.staff && entityOf(previewSpecs(records), appKey, entKey);
@@ -3038,14 +3203,18 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const given = staffValues(req.staff, records, appKey, entKey, req.body?.values);
     const values = madeValues(entity, appKey, entKey, given.values, records, await store.wsProfile(req.pilot.id), { sandbox: !!preview, optional: given.optional });
     numberFree(entity, records, appKey, entKey, values, { sandbox: !!preview });
-    const ask = stockAsk(records, preview ? previewSpecs(records) : liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values, ...(preview && { sandbox: true }) }, req.body?.below_zero)
-      || payAsk(records, preview ? previewSpecs(records) : liveSpecs(records), entity, { app: appKey, entity: entKey, values, ...(preview && { sandbox: true }) }, req.body?.below_zero, await store.wsProfile(req.pilot.id));
+    const specs = preview ? previewSpecs(records) : liveSpecs(records), candidate = { type: 'made', id: '(new)', app: appKey, entity: entKey, values, ...(preview && { sandbox: true }) };
+    const { ask: short, back_order } = stockCheck(records, specs, candidate, req.body?.below_zero, { by: byOf(req) });
+    const ask = short || payAsk(records, specs, entity, candidate, req.body?.below_zero, await store.wsProfile(req.pilot.id));
     if (ask) return res.status(409).json(ask);
     const trail = applySteps(entity, null, values, { teammate: !!req.staff, by: byOf(req) });
-    const record = await store.wsCreate(req.pilot.id, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) });
+    let record;
+    try { record = await store.wsCreate(req.pilot.id, { type: 'made', ...(rid && { id: rid }), ...(back_order && { back_order }), app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(preview && { sandbox: true }), ...(req.staff && { added_by: byOf(req) }) }, { guard: guard(appKey, entKey) }); }
+    // The same save_id was saved a moment ago: the next look finds it.
+    catch (err) { if (rid && err instanceof store.WorkspaceConflict) throw new store.StockMoved(); throw err; }
     const out = await copyOver(req.pilot.id, [...records, record], entity, record);
     res.json(madeReply(req, [...records, record, ...(out.copy ? [out.copy] : [])], out));
-  }));
+  })); }));
   // Photos for image fields: saved apart from the records, read back by id. Small JPEG/PNG/WebP only;
   // the apps shrink them first. Anyone in the workspace who can see the record can see its photo.
   app.post('/api/ws/made/image', needPilot, wrap(async (req, res) => {
@@ -3118,11 +3287,12 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const out = deriveValues(entity, known, toCopyFrom(entity, records, await store.wsProfile(req.pilot.id)));
     const shown = { ...Object.fromEntries(entity.fields.filter(f => f.fill_from || f.fill_by || f.formula || f.start || (f.type === 'lines' && (f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula)))).map(f => [f.key, out[f.key] ?? null])), ...extra };
     // B92: what the form should say before Save when it would take stock below zero.
-    let short = [];
+    let short = [], held = '', asks = false;
+    try { const cand = { type: 'made', id: saved?.id || '(new)', app: appKey, entity: entKey, values: out, ...(!live && { sandbox: true }) }; asks = !!stockCheck(records, live ? liveSpecs(records) : previewSpecs(records), cand, '', { current: saved }).ask; } catch (e) { if (e instanceof PilotError) held = e.message; }
     try { short = shortages(records, live ? liveSpecs(records) : previewSpecs(records), { type: 'made', id: saved?.id || '(new)', app: appKey, entity: entKey, values: out, ...(!live && { sandbox: true }) }); } catch { short = []; }
     const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); return r ? clip(recordTitle(r, liveSpecs(records), records), 60) : ''; };
     res.json({ values: req.staff ? roleLens(req.staff.role, liveSpecs(records)).values(appKey, entKey, shown) : shown,
-      ...(short.length && { short: short.slice(0, 20).map(x => ({ item: x.item, item_name: titleOf(x.item) || 'An item', place: x.place || null, place_name: x.place ? titleOf(x.place) || null : null, available: x.before, after: x.after, mode: x.mode })) }) });
+      ...(short.length && { short: short.slice(0, 20).map(x => ({ item: x.item, item_name: titleOf(x.item) || 'An item', place: x.place || null, place_name: x.place ? titleOf(x.place) || null : null, available: x.before, after: x.after, mode: x.mode })) }), ...(held && { refused: held }), ...(asks && { back_order: true }) });
   }));
   // Rodo fills the form from what the owner says or types ("Meshal, 3 shirts wash and iron, pickup
   // Sunday"). Nothing is saved: the form shows the values and the owner taps Save, as always.
@@ -3168,8 +3338,8 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const moduleName = (liveSpecs(records).find(m => m.key === appKey) || previewSpecs(records).find(m => m.key === appKey))?.name || entity.plural;
     res.json({ values, say: clip(out?.say, 300) || 'Check it, then tap Save.', ...(change && { change: `Change ${moduleName}, ${entity.plural}: ${change}` }) });
   }));
-  app.post('/api/ws/made/r/:rid', needPilot, wrap(async (req, res) => {
-    const records = await store.wsList(req.pilot.id);
+  app.post('/api/ws/made/r/:rid', needPilot, wrap(async (req, res) => { await savingRecord(() => onceMoved(async () => {
+    const { records, guard } = await readStock(req.pilot.id);
     const current = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40));
     if (!current || (req.staff && (current.sandbox || !staffUses(req, records, current.app)))) fail(404, 'That record was not found. It may have been deleted in another window.');
     if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only and never counts in your figures.');
@@ -3177,26 +3347,29 @@ export function installMadeRoutes({ app, wrap, needPilot, limited, MODULE_TYPES 
     const entity = entityOf(specs, current.app, current.entity);
     if (!entity) fail(409, 'That module is off. Switch it on to change its records.');
     const given = staffValues(req.staff, records, current.app, current.entity, req.body?.values, current.values || {});
-    const { ask, data } = changeData(records, specs, current, given.values, { profile: await store.wsProfile(req.pilot.id), by: byOf(req), teammate: !!req.staff, answer: req.body?.below_zero, reason: req.body?.reason, asksReason: Array.isArray(req.body?.asks) && req.body.asks.includes('reason') });
+    const { ask, data, note } = changeData(records, specs, current, given.values, { profile: await store.wsProfile(req.pilot.id), by: byOf(req), teammate: !!req.staff, answer: req.body?.below_zero, reason: req.body?.reason, asksReason: Array.isArray(req.body?.asks) && req.body.asks.includes('reason') });
     if (ask) return res.status(409).json(ask);
     let record;
-    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, data, req.body?.revision); }
+    try { record = await store.wsUpdate(req.pilot.id, 'made', current.id, data, req.body?.revision, { guard: guard(current.app, current.entity) }); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     const after = records.map(r => (r.id === record.id && r.type === 'made' ? record : r));
     const out = await copyOver(req.pilot.id, after, entity, record);
+    if (note) out.note = [note, out.note].filter(Boolean).join(' ');
     res.json(madeReply(req, [...after, ...(out.copy ? [out.copy] : [])], out));
-  }));
+  })); }));
   app.post('/api/ws/made/r/:rid/delete', needPilot, wrap(async (req, res) => {
     ownerOnly(req);
-    const records = await store.wsList(req.pilot.id);
+    await onceMoved(async () => {
+    const { records, guard } = await readStock(req.pilot.id);
     const current = records.find(r => r.type === 'made' && r.id === String(req.params.rid).slice(0, 40));
     if (!current) fail(404, 'That record was not found.');
     if (current.locked) fail(409, 'This is a trial record from a preview. It is kept read-only.');
     const pointing = records.filter(r => r.type === 'made' && r.id !== current.id && !r.locked && Object.values(r.values || {}).includes(current.id)).length;
     if (pointing) fail(409, `${pointing} other record${pointing === 1 ? ' links' : 's link'} to this one. Change those first.`);
-    try { await store.wsDelete(req.pilot.id, 'made', current.id, req.body?.revision); }
+    try { await store.wsDelete(req.pilot.id, 'made', current.id, req.body?.revision, { guard: guard(current.app, current.entity) }); }
     catch (err) { if (err instanceof store.WorkspaceConflict) fail(409, 'This record changed in another window. Reload to see the latest.'); throw err; }
     res.json({ ok: true, id: current.id });
+    });
   }));
   // SPEC 5d: a record's story, and the notes and links the owner adds to it.
   app.get('/api/ws/made/r/:rid/story', needPilot, wrap(async (req, res) => {
@@ -3273,8 +3446,8 @@ async function notesReply(req, record) {
 /* Rodo saves the records he found straight away (23 Dec 2026: nobody adds one by one), then says what he
    added: "Added 100 to Products." The same checks as POST /api/ws/made/r. A module that waits for its
    first record starts fresh, as a first Add does. Items: [{ app, entity, values }]. */
-export async function addMadeRecords(pilotId, items, { by = null, role = null } = {}) {
-  let records = await store.wsList(pilotId);
+export async function addMadeRecords(pilotId, items, { by = null, role = null, lang = 'en' } = {}) {
+  let { records, guard } = await readStock(pilotId);
   const profile = await store.wsProfile(pilotId);
   const out = { added: [], failed: 0, errors: [], results: [], notes: [] };
   for (const it of items) {
@@ -3293,8 +3466,13 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
     if (!entity || (role && !canUse(moduleRec(records, appKey), role))) { out.failed++; out.errors.push('That module is not on.'); continue; }
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) { out.failed++; out.errors.push('This list is full.'); continue; }
     try {
+      let first = true;
+      for (const f of entity.fields) if (f.type === 'ref' && it.values?.[f.key] && (!role || canUse(moduleRec(records, f.ref.split('.')[0]), role)) && entityOf(rodoSpecs(records), ...f.ref.split('.'))?.base === 'party') { await startFreshIfNeeded(pilotId, f.ref.split('.')[0]); first = false; }
+      const record = await onceMoved(async () => {
+      if (!first) ({ records, guard } = await readStock(pilotId));
+      first = false;
       // Links and rows as Rodo writes them in chat: by name or code (B36), resolved to the records they name.
-      const fresh = [], live = rodoSpecs(records), given = it.values && typeof it.values === 'object' && !Array.isArray(it.values) ? { ...it.values } : {};
+      const fresh = [], said = [], live = rodoSpecs(records), given = it.values && typeof it.values === 'object' && !Array.isArray(it.values) ? { ...it.values } : {};
       for (const f of entity.fields) {
         if (f.type === 'ref' && given[f.key]) {
           const hit = findNamed(records, live, f.ref, given[f.key]), name = clip(String(given[f.key]), 200).trim(), target = entityOf(live, ...f.ref.split('.'));
@@ -3302,7 +3480,7 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
           // A customer not in the list yet is added with the record, as in the owner's chat; other links are left out.
           else { delete given[f.key]; if (target?.base === 'party' && name && (!role || canUse(moduleRec(records, f.ref.split('.')[0]), role))) fresh.push({ f, name, target }); }
         }
-        if (f.type === 'lines' && given[f.key] !== undefined) { const { rows, missed } = chatRows(f, given[f.key], records, live); given[f.key] = rows; if (missed.length) out.notes.push(`${missed.length} ${missed.length === 1 ? 'row' : 'rows'} of ${f.label} left out, not found: ${missed.slice(0, 8).join(', ')}.`); }
+        if (f.type === 'lines' && given[f.key] !== undefined) { const { rows, missed } = chatRows(f, given[f.key], records, live); given[f.key] = rows; if (missed.length) said.push(`${missed.length} ${missed.length === 1 ? 'row' : 'rows'} of ${f.label} left out, not found: ${missed.slice(0, 8).join(', ')}.`); }
       }
       // What the teammate's role may not see is never set by their Rodo either.
       let optional = null;
@@ -3310,30 +3488,38 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
       const added = new Set(fresh.map(x => x.f.key));
       let values = madeValues(added.size ? { ...entity, fields: entity.fields.map(f => (added.has(f.key) ? { ...f, required: false } : f)) } : entity, appKey, entKey, given, records, profile, { sandbox: false, optional });
       const twin = twinOf(records, entity, appKey, entKey, values);
-      if (twin) { out.results[out.results.length - 1] = twin.id; out.notes.push(`${twinTitle(records, twin) || 'One'} is already in ${entity.plural}, so it wasn’t added again.`); continue; }
+      if (twin) { out.results[out.results.length - 1] = twin.id; out.notes.push(`${twinTitle(records, twin) || 'One'} is already in ${entity.plural}, so it wasn’t added again.`); return null; }
       numberFree(entity, records, appKey, entKey, values);
       const trail = applySteps(entity, null, values, { teammate: !!by, by });
-      // Stock below zero (B92): refused when the rule blocks it; else saved, and said.
-      const short = shortages(records, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values });
-      if (short.some(x => x.mode === 'block')) throw new PilotError(409, 'Not enough stock for it.');
-      // A teammate is told and decides on the form; what comes in by itself (a WhatsApp order) is kept, and said below.
-      if (role && short.length) throw new PilotError(409, stockAsk(records, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values }, '').error.replace(/ Save anyway\?$/, ` Change the quantity, or add it in ${entity.plural} if it should be saved anyway`).replace(/\.$/, ''));
+      // A new customer is saved together with the record, or neither is. A name that could be somebody already in the
+      // list is said to a teammate; what comes in by itself (a WhatsApp order) keeps to the customer it can tell.
+      const also = [];
       for (const { f, name, target } of fresh) {
-        const [ra, re] = f.ref.split('.');
-        await startFreshIfNeeded(pilotId, ra);
-        const now = await store.wsList(pilotId), hit = findByName(now.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox), target, name);
+        const [ra, re] = f.ref.split('.'), list = records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox);
+        const could = role ? whichOne(list, target, name) : [];
+        if (could.length) fail(409, `${refusal(lang, 'which', { said: name, options: could.slice(0, 5).map(r => personOf(r, target)) })} ${refusal(lang, 'nothing_saved')}`);
+        const hit = findByName(list, target, name);
         if (hit) { given[f.key] = hit.id; continue; }
-        const linked = linkedValues(target, ra, re, name, entity, given, now, profile);
-        given[f.key] = (await store.wsCreate(pilotId, { type: 'made', app: ra, entity: re, base: target.base, role: target.role, values: linked.values, ...(by && { added_by: by }) })).id;
-        out.notes.push(missingNote(target, name, linked.missing));
+        const linked = linkedValues(target, ra, re, name, entity, given, records, profile), id = store.wsNewId();
+        also.push({ type: 'made', id, app: ra, entity: re, base: target.base, role: target.role, values: linked.values, ...(by && { added_by: by }) });
+        given[f.key] = id; said.push(missingNote(target, name, linked.missing));
       }
-      if (fresh.length) { records = await store.wsList(pilotId); values = madeValues(entity, appKey, entKey, given, records, profile, { sandbox: false, optional }); }
-      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(by && { added_by: by }) });
-      if (short.length) {
-        const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); return (r && clip(recordTitle(r, liveSpecs(records), records), 60)) || 'An item'; };
-        out.notes.push(`Stock below zero now: ${short.slice(0, 3).map(x => `${titleOf(x.item)} ${qtyWord(x.after)}${x.place ? ` at ${titleOf(x.place)}` : ''}`).join(', ')}.`);
+      const all = [...records, ...also];
+      if (fresh.length) values = madeValues(entity, appKey, entKey, given, all, profile, { sandbox: false, optional });
+      // Not enough stock: a teammate is told and decides on the form; an order that comes in by itself is kept, marked
+      // as a back-order that takes no stock.
+      const check = stockCheck(all, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values }, role ? '' : 'ok', { lang, by });
+      if (check.ask) fail(409, `${shortWords(lang, check.ask.short)} To keep it as a back-order, add it in ${entity.plural}.`);
+      const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(check.back_order && { back_order: check.back_order }), ...(trail && { steps_trail: trail }), ...(by && { added_by: by }) }, { guard: guard(appKey, entKey), also });
+      out.notes.push(...said);
+      if (check.back_order) {
+        const titleOf = id => { const r = records.find(z => z.type === 'made' && z.id === id); return (r && clip(recordTitle(r, liveSpecs(records), records), 60)) || 'An item'; };
+        out.notes.push(`Kept as a back-order that waits for stock: ${check.back_order.short.slice(0, 3).map(z => `${titleOf(z.item)} has ${qtyWord(z.available)}${z.place ? ` in ${titleOf(z.place)}` : ''}, needs ${qtyWord(z.needs)}`).join('; ')}.`);
       }
-      records.push(record);
+      return record;
+      });
+      if (!record) continue;
+      ({ records, guard } = await readStock(pilotId));
       await copyOver(pilotId, records, entity, record).catch(() => {});
       out.added.push({ app: appKey, entity: entKey, id: record.id }); out.results[out.results.length - 1] = record.id;
     } catch (e) { out.failed++; out.errors.push(e.message); }

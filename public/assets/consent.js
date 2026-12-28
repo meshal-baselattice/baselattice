@@ -58,6 +58,9 @@
 #bl-consent p{margin:0 0 12px}#bl-consent a{color:#fff}#bl-consent .r{display:flex;gap:8px;flex-wrap:wrap}
 #bl-consent button{font:inherit;font-weight:600;border-radius:8px;padding:9px 16px;cursor:pointer;border:1px solid #444;background:transparent;color:#fff;min-height:44px}
 #bl-consent button.y{background:#fff;color:#000;border-color:#fff}
+/* Phones: a low box with both choices side by side, above the page's own Start bar when that shows (28 Dec 2026: it hid
+   the first screen's main button). */
+@media(max-width:639px){#bl-consent{padding:12px 14px;font-size:13px;line-height:1.45;bottom:calc(12px + var(--bl-start-bar,0px))}#bl-consent p{margin:0 0 10px}#bl-consent .r{flex-wrap:nowrap}#bl-consent button{flex:1 1 0;min-width:0;padding:6px 8px;line-height:1.25}}
 /* Access forms stay usable before a visitor makes an optional cookie choice. */
 .access-page #bl-consent{position:static;max-width:560px;width:calc(100% - 40px);margin:16px auto 24px;box-sizing:border-box;box-shadow:none}
 @media(max-width:359px){.access-page #bl-consent{width:calc(100% - 32px)}}`;
@@ -74,9 +77,11 @@
       remember(v);
       window.blLog?.('cookie_choice', { l: v });
       el.remove();
+      document.dispatchEvent(new Event('bl-consent'));
       if (v === 'yes') load(); else if (loaded) location.reload(); // tags already running stop on reload
     });
     document.body.appendChild(el);
+    document.dispatchEvent(new Event('bl-consent'));
   }
 
   // Any element with data-cookie-settings reopens the choice.

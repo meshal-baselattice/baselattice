@@ -114,6 +114,8 @@ export function movements(records, specs, { sandbox = false } = {}) {
     if (!books.has(rule.book)) continue;
     for (const r of records) {
       if (r.type !== 'made' || r.deleting || r.app !== m.key || r.entity !== rule.entity || !!r.sandbox !== sandbox) continue;
+      // A back-order waits for stock (28 Dec 2026): it holds and takes nothing until it is saved with enough there.
+      if (r.back_order) continue;
       const v = r.values || {};
       if (rule.when) {
         const now = typeof v[rule.when.field] === 'boolean' ? (v[rule.when.field] ? 'yes' : 'no') : String(v[rule.when.field] ?? '');
@@ -139,7 +141,9 @@ export function movements(records, specs, { sandbox = false } = {}) {
 /* What a save would take below zero (B92, 24 Dec 2026). For each item and place the record's rules take from (on hand
    out, or reserved), the figure available there (on hand less reserved; the whole item when the rule names no place)
    before and after the save, when after is below zero and lower than before. mode is the strictest below_zero of the
-   record's rules for that book: "block", or "warn" (the default); "allow" is never reported. */
+   record's rules for that book: "block", or "warn" (the default); "allow" is never reported, except on an order: what is
+   not there cannot be sold as if it were (28 Dec 2026). leaving: the goods would leave the place now, on a list that
+   also holds stock before it leaves, so a back-order is no answer. */
 export function shortages(records, specs, record) {
   const sandbox = !!record?.sandbox;
   const others = records.filter(r => !(r.type === 'made' && r.id === record.id));
@@ -148,14 +152,16 @@ export function shortages(records, specs, record) {
   const takes = after.filter(m => m.source.id === record.id && (m.kind === 'on_hand' ? m.qty < 0 : m.qty > 0));
   const rules = specs.filter(m => m.key === record.app).flatMap(m => (m.rules || []).filter(r => r.entity === record.entity));
   const rank = { allow: 0, warn: 1, block: 2 }, out = [], seen = new Set();
+  const isOrder = specs.find(m => m.key === record.app)?.entities?.find(e => e.key === record.entity)?.base === 'order';
+  const holdsFirst = book => rules.some(r => r.book === book && r.kind === 'reserved' && r.sign === 'add');
   for (const m of takes) {
     const k = `${m.book}|${m.item}|${m.place}`;
     if (seen.has(k)) continue;
     seen.add(k);
     const a = avail(after, m.book, m.item, m.place), b = avail(before, m.book, m.item, m.place);
     if (!(a < 0 && a < b)) continue;
-    const mode = rules.filter(r => r.book === m.book).map(r => r.below_zero || 'warn').sort((x, y) => rank[y] - rank[x])[0] || 'warn';
-    if (mode !== 'allow') out.push({ book: m.book, item: m.item, place: m.place, before: Math.round(b * 1e6) / 1e6, after: Math.round(a * 1e6) / 1e6, mode });
+    const mode = rules.filter(r => r.book === m.book).map(r => (r.below_zero === 'allow' && isOrder ? 'warn' : r.below_zero || 'warn')).sort((x, y) => rank[y] - rank[x])[0] || 'warn';
+    if (mode !== 'allow') out.push({ book: m.book, item: m.item, place: m.place, before: Math.round(b * 1e6) / 1e6, after: Math.round(a * 1e6) / 1e6, mode, ...(holdsFirst(m.book) && takes.some(x => x.kind === 'on_hand' && `${x.book}|${x.item}|${x.place}` === k) && { leaving: true }) });
   }
   return out;
 }

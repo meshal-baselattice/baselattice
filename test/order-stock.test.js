@@ -86,7 +86,8 @@ test('a phone on the order goes to the new customer', async () => {
   const p = made.madeProposal(await store.wsList(id), { op: 'add', list: 'shop.order', fields_json: JSON.stringify({ date: '2026-12-28', customer: 'Omar', phone: '+971501234567', location: 'Dubai', status: 'New', items: [{ product: 'Amber Night', qty: 1 }] }) }, {});
   const out = await made.madeFromProposal(id, p, 'seed');
   assert.deepEqual(out.notes, ['Added Omar to Customers.']);
-  const omar = (await store.wsList(id)).find(r => r.entity === 'customer');
+  assert.equal((await store.wsList(id)).filter(r => r.entity === 'customer').length, 0, 'saved together with the order, never before it');
+  const [omar] = out.also;
   assert.equal(omar.values.phone.replace(/\D/g, ''), '971501234567');
   assert.deepEqual([out.data.values.location, out.data.values.items[0].product], [dubai.id, amber.id]);
 });
@@ -94,19 +95,20 @@ test('a phone on the order goes to the new customer', async () => {
 test('more than the city has is not saved: Rodo says so, offers what fits, and Add saves it only on a yes', async () => {
   const { p, id, say, list } = await workspace();
   const last = await say('add order for Sara from Dubai with rows: Amber Night x 6');
-  assert.match(last.content, /Not saved yet: not enough stock\. Amber Night has 4 available in Dubai and this needs 6\. Sharjah has 7\./, last.content);
+  assert.match(last.content, /Not enough stock\. Amber Night has 4 available in Dubai and this needs 6\. Sharjah has 7\. Nothing was saved\./, last.content);
   assert.deepEqual(last.choices, ['Make it 4', 'Send it from Sharjah']);
   assert.deepEqual([(await list('order')).length, (await list('customer')).length], [0, 0], 'nothing is saved, not even the customer');
   const asked = await p('/api/assistant/action', { key: last.key, index: 0, action: 'apply' });
   assert.equal(asked.status, 409); assert.equal(asked.body.ask, 'below_zero');
   ok(await p('/api/assistant/action', { key: last.key, index: 0, action: 'apply', below_zero: 'ok' }));
   assert.equal((await list('order')).length, 1, 'a back-order, on the owner’s word');
-  // Attention says it, with the city.
+  // It is marked, takes nothing, and Attention speaks up once there is enough.
+  const [order] = await list('order'); assert.equal(order.back_order.short[0].needs, 6);
   const { madeAlertHits } = await import('../server/made.js');
-  const hits = madeAlertHits(await store.wsList(id), '2026-12-28');
-  assert.deepEqual(hits.map(h => [h.alert.title, h.alert.level, h.title, h.detail]), [['Stock below zero', 'bad', 'Amber Night', 'Dubai: -2 (4 on hand, 6 promised).']]);
-  const attention = ok(await p('/api/assistant/attention'));
-  assert.ok(attention.alerts.some(a => a.title === 'Stock below zero: Amber Night' && a.level === 'bad'), JSON.stringify(attention.alerts));
+  assert.deepEqual(madeAlertHits(await store.wsList(id), '2026-12-28'), []);
+  const all = await store.wsList(id), change = all.find(r => r.entity === 'adjustment');
+  await store.wsUpdate(id, 'made', change.id, { values: { ...change.values, qty: 40 } }, change.revision);
+  assert.deepEqual(madeAlertHits(await store.wsList(id), '2026-12-28').map(h => h.alert.title), ['Back-order can go ahead']);
 });
 
 test('the corrected order puts the waiting card away, so it cannot be added a second time', async () => {
@@ -142,7 +144,7 @@ test('a teammate’s Rodo: a new customer is added with the order; too little st
   const order = qty => ({ app: 'shop', entity: 'order', values: { date: '2026-12-28', customer: 'Sara', location: 'Dubai', status: 'New', items: [{ product: 'Amber Night', qty }] } });
   const by = { id: 'm1', name: 'Huda' };
   const no = await made.addMadeRecords(id, [order(6)], { by, role: 'sales' });
-  assert.match(no.errors[0], /Amber Night has 4 at Dubai.*add it in Orders/, no.errors[0]);
+  assert.match(no.errors[0], /Amber Night has 4 available in Dubai.*add it in Orders/, no.errors[0]);
   assert.equal((await list('customer')).length, 0);
   const yes = await made.addMadeRecords(id, [order(2)], { by, role: 'sales' });
   assert.deepEqual([yes.errors, yes.added.length, yes.notes], [[], 1, ['Added Sara to Customers. Phone is still empty there.']]);
@@ -168,7 +170,7 @@ test('a quantity on an order is above zero, on a new order, a change and a card 
   const w = await withSara();
   for (const qty of [-2, 0]) {
     const r = await w.p('/api/ws/made/r', order(w, { items: [{ product: w.amber.id, qty }] }));
-    assert.deepEqual([r.status, r.body.error], [400, 'Quantity must be more than 0.']);
+    assert.deepEqual([r.status, r.body.error], [400, 'Quantity must be more than 0. Nothing was saved.']);
   }
   const saved = ok(await w.p('/api/ws/made/r', order(w))).record;
   const change = await w.p(`/api/ws/made/r/${saved.id}`, { values: { items: [{ product: w.amber.id, qty: -4 }] }, revision: saved.revision });
@@ -291,7 +293,7 @@ test('an import refuses prices below zero or missing, and shows each price that 
   const records = [{ type: 'made', id: 'p1', app: 'shop', entity: 'product', values: { name: 'Amber Night', price: 200 } }];
   const plan = planImport({ entity, appKey: 'shop', rows: [['Name', 'Price'], ['Amber Night', '250'], ['Oud', '-5'], ['Rose', ''], ['Musk', '90']], records, fileHash: 'x' });
   assert.deepEqual(plan.rows.map(r => r.status), ['update', 'invalid', 'invalid', 'new']);
-  assert.deepEqual(plan.rows.map(r => r.why), ['', 'Price is below zero (-5.00).', 'Price is empty or not an amount.', '']);
+  assert.deepEqual(plan.rows.map(r => r.why), ['', 'Price can’t be below zero. For money or goods that go back, record a return or a refund.', 'Price is empty or not an amount.', '']);
   assert.deepEqual(plan.priceChanges, [{ label: 'Amber Night', text: 'Price 200.00 → 250.00' }]);
 });
 

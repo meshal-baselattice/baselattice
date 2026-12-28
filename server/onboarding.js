@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import * as store from './store.js';
 import { sessionIdFor, randomToken } from './store.js';
-import { interviewTurn, effectiveLimits, assistantCall, aiEnabled, interviewReserve, LimitError } from './ai.js';
+import { interviewTurn, effectiveLimits, assistantCall, aiEnabled, interviewReserve, LimitError, correctTexts } from './ai.js';
+import { applyTexts, listTexts, mayBeStale } from './corrections.js';
 import { ownerError, reopensAt } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION, firstNameOf } from './prompts.js';
@@ -615,7 +616,14 @@ export function installOnboardingRoutes({ app }) {
     const map = getMap(s);
     for (const u of out.updates || []) if (SECTION_IDS.includes(u.section)) map[u.section] = { summary: clean(u.summary, 800), status: u.status === 'done' ? 'done' : 'partial' };
     await store.addMessage(s.id, 'assistant', clean(out.message, 1200), SECTION_IDS.includes(out.section) ? out.section : null);
-    await store.updateSession(s.id, { map_json: JSON.stringify(map), turns: s.turns + 1, insight: clean(out.insight, 600) || s.insight || '', ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null, notes_json: JSON.stringify(mergeNotes(getNotes(s), out.notes, s.turns + 1, source)) });
+    // A corrected fact changes everywhere it was written down, before the owner sees the notes or builds from them.
+    let kept = { map, notes: mergeNotes(getNotes(s), out.notes, s.turns + 1, source), insight: clean(out.insight, 600) || s.insight || '' };
+    const stale = s.turns && text !== SKIP_TEXT ? mayBeStale(text, listTexts(kept)) : [];
+    if (stale.length) {
+      try { kept = applyTexts(kept, (await correctTexts(s, text, stale)).changes, { turn: s.turns + 1, source }); }
+      catch (err) { console.error('notes not checked after a correction', err?.message); }
+    }
+    await store.updateSession(s.id, { map_json: JSON.stringify(kept.map), turns: s.turns + 1, insight: kept.insight, ready: !!out.ready, business_name: clean(out.business_name, 120) || s.business_name || null, notes_json: JSON.stringify(kept.notes) });
     res.json(await stateOf(s.id));
   }));
 

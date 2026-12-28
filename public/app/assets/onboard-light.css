@@ -697,3 +697,14 @@ body:not(.ws-mode).onboarding-page .rz textarea:focus{outline:none!important;box
 .ob-lists b{display:block;color:#111;font-weight:600}
 .ob-lists span{display:block;color:#5c5c5c}
 .ob-lists span::first-letter{text-transform:uppercase}
+
+/* Phone list, 28 Dec 2026. 16px keeps iPhone Safari from zooming into a field. */
+.gw-login input{font-size:16px}
+.od-f{display:grid;gap:6px}
+.od-f input[aria-invalid=true]{border-color:#b00020!important}
+.od-err{margin:0;font-size:14px;line-height:1.4;color:#b00020}
+.sp-read{margin:-4px 0 6px;font-size:14px;text-align:center}
+.sp-read a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:#2f2f2f}
+/* While typing on a phone the room goes to the chat: only the button stays, slim. */
+body.iv-compact.interview-page .iv .iv-ready .iv-ready-t{display:none}
+body.iv-compact.interview-page .iv .iv-ready{padding:2px 0!important;gap:0;margin:0}

@@ -219,6 +219,8 @@
     busy = kind; err = ''; A.draw();
     try { await fn(); } catch (x) { if (!x.quiet) err = x.message; }
     finally { busy = ''; A.draw(); }
+    // On a phone the reason sat under the Save bar (28 Dec 2026): it is brought to where the eye is.
+    if (err) requestAnimationFrame(() => document.querySelector('.mf-form .mf-err')?.scrollIntoView({ block: 'center' }));
   }
   const errorRow = () => (err || jobFailed()) ? `<p class="mf-err" role="alert">${esc(err || jobFailed())}</p>` : '';
   const errOnly = () => err ? `<p class="mf-err" role="alert">${esc(err)}</p>` : '';
@@ -847,7 +849,7 @@
     // one row, in the same place; no separate block of contact buttons under it.
     const c = rec && !rec.locked ? contactRow(rec, e, true) : { links: '', handed: '' };
     return `<form class="mf-form" id="mf-form" novalidate><div class="mf-form-head"><h3 id="mf-form-h">${rec ? esc(titleOf(rec, e)) : esc(e.add)}</h3>${rec && !rec.locked ? `<div class="mf-read-tools">${c.links}<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button></div>` : ''}</div>
-      ${c.handed}${lockNote(e, rec)}
+      ${c.handed}${lockNote(e, rec)}${backNote(rec)}${holdNote(rec)}
       ${fieldsBlock(e, rec, fixed, only)}
       ${(rec?.books || []).map(bookView).join('')}
       <p class="mf-short" data-mf-short role="status" hidden></p>
@@ -856,6 +858,14 @@
         ${rec && !teammate() ? `<button type="button" class="ws-link mf-del" data-mf-del="${esc(rec.id)}" ${busy ? 'disabled' : ''}>Delete</button>` : ''}
         ${sumF ? `<div class="mf-acts-sum" aria-live="polite"><span>${esc(sumF.label)}</span><strong data-mf-sum="${esc(sumF.key)}">${esc(show(sumF, rec?.values?.[sumF.key], rec) || '–')}</strong></div>` : ''}</div></form>`;
   }
+  /* An order kept as a back-order (28 Dec 2026): it waits, and takes no stock until somebody says the goods are in. */
+  const backNote = (rec, act = false) => { if (!rec?.back_order) return ''; const s = (rec.back_order.short || [])[0], it = s && byId(s.item), at = s?.place && byId(s.place);
+    const q = x => Number(x || 0).toLocaleString('en-GB'), nm = r => esc(titleOf(r, entityOfRec(r)));
+    return `<div class="mf-back" role="note"><p><b>Back-order.</b> Waiting for stock${it ? `: ${nm(it)} had ${q(s.available)}${at ? ` in ${nm(at)}` : ''}, this needs ${q(s.needs)}` : ''}. It takes nothing from your stock until then.</p>${act && !rec.locked ? `<button type="button" class="ws-btn small" data-mf-fill="${esc(rec.id)}" ${busy ? 'disabled' : ''}>${busy === 'fill' ? 'Checking…' : 'Use the stock now'}</button>` : ''}</div>`; };
+  /* A one-of-a-kind piece somebody holds: on deposit until a day, or sold. */
+  const holdWord = r => (r?.hold ? `${r.hold.state}${r.hold.until ? ` until ${A.date(r.hold.until)}` : ''}` : '');
+  const holdNote = rec => (rec?.hold ? `<div class="mf-back" role="note"><p><b>${esc(holdWord(rec))}.</b> ${rec.hold.record ? `<a class="ws-link" href="#made?m=${esc(rec.hold.record.app)}&e=${esc(rec.hold.record.entity)}&r=${esc(rec.hold.record.id)}">Open ${esc(rec.hold.record.title || 'the record')}</a>` : ''}</p></div>` : '');
+  const flagOf = r => { const w = r.back_order ? 'Back-order' : holdWord(r); return w ? `<span class="mf-state warn">${esc(w)}</span>` : ''; };
   /* A saved record opens to read (case 02, rows 47 and 56): its values as people read them (AED 85,000, 9 Dec),
      Share and the contact buttons in the head, and Edit for the form. */
   function readView(m, e, rec) {
@@ -874,7 +884,7 @@
     const empty = fields.filter(([, v]) => !v), fold = empty.length > 2;
     const filledRows = fold ? fields.filter(([, v]) => v) : fields;
     return `<div class="mf-form mf-read" id="mf-form-read"><div class="mf-form-head"><h3 id="mf-form-h">${esc(titleOf(rec, e))}</h3><div class="mf-read-tools">${c.links}${rec.locked ? '' : `<button type="button" class="mf-share" data-mf-share="${esc(rec.id)}">${SHARE}<span>Share</span></button>`}</div></div>
-      ${c.handed}${lockNote(e, rec)}
+      ${c.handed}${lockNote(e, rec)}${backNote(rec, true)}${holdNote(rec)}
       <dl class="mf-read-list">${filledRows.map(row).join('')}</dl>
       ${fold ? `<details class="mf-more-fields mf-empty-fields"><summary>Show empty fields <span>${empty.length}</span></summary><dl class="mf-read-list">${empty.map(row).join('')}</dl></details>` : ''}
       ${(rec.books || []).map(bookView).join('')}
@@ -1436,7 +1446,7 @@
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search ${esc(low(e.plural))}</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
         <div class="mf-scroll" data-k="${esc(pkey)}">${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
-        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => cellOf(f, r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}"${['number', 'money'].includes(shown[i].type) && Number(r.values?.[shown[i].key]) < 0 ? ' class="mf-neg"' : ''}>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}</div>`
+        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => cellOf(f, r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}"${['number', 'money'].includes(shown[i].type) && Number(r.values?.[shown[i].key]) < 0 ? ' class="mf-neg"' : ''}>${esc(c)}${i ? '' : flagOf(r).replace('class="mf-state', 'class="mf-flag mf-state')}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta"> ${flagOf(r)}${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}</div>`
         : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${low(e.plural)} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
@@ -1597,6 +1607,11 @@
     if (imp?.pending && imp.app === query().get('m')) { const f = imp.pending; delete imp.pending; importRead(f); }
     on('[data-mf=print]', () => window.print());
     on('[data-mf=csv]', () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); if (en) csv(m, en); });
+    on('[data-mf-fill]', ev => { const rec = byId(ev.currentTarget.dataset.mfFill); if (rec) act('fill', async () => {
+      const out = await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values: {}, revision: rec.revision });
+      upsert(out.record); setTimeout(() => load({ quiet: true }), 0);
+      A.toast(out.record.back_order ? 'Still waiting: there is not enough stock yet.' : out.note || 'Saved.');
+    }); });
     // "Make a copy": a new record with this one's details, so today's day sheet starts from yesterday's (case 02, row 88).
     // Worked-out figures, numbers, photos and documents are not copied; a past date becomes today.
     on('[data-mf-copy]', ev => {
@@ -1868,8 +1883,10 @@
       const values = rec ? changedOnly(en, all, rec.values || {}) : all;
       if (dirtyFor !== editing) dirtyHref = location.href;
       dirtyFor = editing; typed = { id: editing, list: en.key, values: all };
+      // One save_id for this new record until it is saved: a double tap or a retry never saves it twice.
+      const save_id = rec ? null : (saveIds[`${en.key}:${newFor || ''}`] ||= newSaveId());
       act('save', async () => {
-        const send = extra => (rec ? A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision, asks: ['reason'], ...extra }) : A.call('/api/ws/made/r', { app: m.key, entity: en.key, values, ...extra }));
+        const send = extra => (rec ? A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision, asks: ['reason'], ...extra }) : A.call('/api/ws/made/r', { app: m.key, entity: en.key, values, save_id, ...extra }));
         let out;
         // B92: taking stock below zero is asked first; the server says what is short.
         // Goods that already left (28 Dec 2026): the reason is asked too, and kept in the record's story.
@@ -1885,6 +1902,7 @@
             else throw x;
           }
         }
+        saveIds = {};
         upsert(out.record); if (out.copy) upsert(out.copy);
         // Stock and totals on other records follow this save: they are read again, without waiting for a reload.
         if (movesOthers()) setTimeout(() => load({ quiet: true }), 0);
@@ -1909,6 +1927,8 @@
      totals, with the business's logo. A phone shares the file (WhatsApp, Mail…); a computer downloads it. */
   const SHARE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
   let shareAfter = '';
+  let saveIds = {};
+  const newSaveId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
   function docBlocks(rec, e) {
     const cellText = (c, row) => { const v = row?.[c.key]; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
     const tableOf = f => ({ type: 'table', cols: paperCols(f, e).map(c => ({ label: c.label, num: ['number', 'money'].includes(c.type) })),
@@ -2181,16 +2201,17 @@
       const n = ++seq, { values, trs } = formValues(formEl, en);
       // A day the form filled in itself follows the day it starts from, until the person picks their own.
       for (const f of en.fields) if (f.start && formEl.elements[f.key]?.dataset.auto && formEl.elements[f.key].dataset.auto === values[f.key]) delete values[f.key];
-      let out, short = [];
-      try { const res = await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(editing && editing !== 'new' && { id: editing }), ...(fresh && { fresh: true }) }); out = res?.values || {}; short = res?.short || []; } catch { return; }
+      let out, short = [], refused = '', back = false;
+      try { const res = await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(editing && editing !== 'new' && { id: editing }), ...(fresh && { fresh: true }) }); out = res?.values || {}; short = res?.short || []; refused = res?.refused || ''; back = !!res?.back_order; } catch { return; }
       if (n !== seq || !formEl.isConnected) return;
       // B92: what this would take below zero, said before Save.
       const slot = formEl.querySelector('[data-mf-short]');
       if (slot) {
         const q = x => Number(x).toLocaleString('en-GB');
-        const said = short.slice(0, 3).map(x => `${x.item_name} has ${q(x.available)}${x.place_name ? ` at ${x.place_name}` : ''}, so this leaves ${q(x.after)}`).join('; ');
-        slot.hidden = !short.length;
-        slot.textContent = !short.length ? '' : short.some(x => x.mode === 'block') ? `Not enough stock to save this: ${said}.` : `Not enough stock: ${said}. You’ll be asked before it saves.`;
+        const said = short.slice(0, 3).map(x => `${x.item_name} has ${q(x.available)}${x.place_name ? ` at ${x.place_name}` : ''}, and this needs ${q(x.available - x.after)}`).join('; ');
+        // Said once: after a refused save the reason itself stands under the form.
+        slot.hidden = (!short.length && !refused) || !!formEl.querySelector('.mf-err');
+slot.textContent = refused ? refused.replace(/ Nothing was saved\./, '') : !short.length ? '' : `Not enough stock: ${said}.${back ? ' You can change it, or keep it as a back-order.' : ''}`;
       }
       if (fresh) {
         // Only into a table the owner has not started on.

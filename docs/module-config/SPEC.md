@@ -212,34 +212,66 @@ Stock is the first use (products per warehouse); the same shape fits seats, room
   and never add anything up themselves. Renderers that do not know `books` simply skip it.
 - Rodo writes `books` and `rules` as JSON text in the design (like `fields`), and the server checks
   every rule: one that names a missing field, a non-number quantity or an unknown state is dropped.
-- **Below zero (24 Dec 2026).** A rule may have `below_zero`: `warn` (the default, not stored), `block` or `allow`.
-  Before a save, the server works out what the record would leave available (on hand less reserved) for each
-  item and place its rules take from (the whole item when the rule names no place). When that is below zero and
-  lower than before: `block` refuses the save (409 with the reason); `warn` answers 409 with
-  `{ error: "Not enough stock: … Save anyway?", ask: "below_zero", short: [{ item, item_name, place, place_name,
-  available, after, mode }] }`, and the renderer asks the person and sends the same save again with
-  `below_zero: "ok"`. `POST /api/ws/made/compute` returns the same `short` list, so the form can say it before
-  Save. `short` items also carry
-  `elsewhere: [{ place, place_name, available }]`, the other places that have some. Rodo's chat asks too
-  (28 Dec 2026): nothing is saved, his message says what the place has and what others have, and Add on the card
-  (`POST /api/assistant/action`) answers the same 409 until it is sent with `below_zero: "ok"`. The same `ask` with
-  `about: "repeat"` means the same order (customer and rows) was already saved in the last day. A teammate's Rodo
-  does not save it and says why; a WhatsApp order that comes in by itself is saved and said. Stock below zero is
-  always an alert in Attention (level bad), unless every rule that takes from the book is `allow`.
-  A renderer that does not know `ask` shows the error and the save does not happen.
+- **Never below zero (24 and 28 Dec 2026).** A rule may have `below_zero`: `warn` (the default, not stored), `block` or
+  `allow`. Before a save, the server works out what the record would leave available (on hand less reserved) for each
+  item and place its rules take from. When that is below zero and lower than before, nothing is saved:
+  - `block`, a list that is not a sale (a stock change, a transfer), and goods that would leave now on a list that also
+    reserves: 409 with the reason and no `ask`.
+  - a sale (base `order` or `invoice`, not a purchase) with `warn`: 409 with `{ error, ask: "below_zero", back_order: true,
+    short: [{ item, item_name, place, place_name, available, after, mode, elsewhere: [{ place, place_name, available }] }] }`.
+    The person may send the same save with `below_zero: "ok"`: it is kept as a **back-order**. `allow` on a list with
+    base `order` counts as `warn`; elsewhere it is saved without a word.
+- **Back-orders (28 Dec 2026).** The saved record has `back_order: { at, by?, short: [{ item, place, needs, available }] }`.
+  It moves no stock while it has it. Every later save checks again: with enough stock `back_order` is null and it is a
+  normal record (the reply's `note` says so); without, it goes on waiting, and it cannot go out. A renderer shows the
+  mark, and a button that saves with `values: {}`. One that does not know `back_order` shows a normal record. Attention
+  says when a back-order can go ahead.
+- **Two at the same moment.** Every save that can move stock or hold a piece (5b2) raises one number of the workspace
+  (`W#STOCK`) and needs it unchanged since the records were read; the second one is checked again. All writers go
+  through `stockCheck`, `onceMoved` and `stockWriter` in `server/made.js`; never write a made record around them.
+- `POST /api/ws/made/compute` returns `short`, `back_order: true` when a back-order may be kept, and `refused` (words)
+  when the save would be refused. Rodo's chat asks too: nothing is saved, and Add on the card answers the same 409. The
+  same `ask` with `about: "repeat"` means the same order was already saved in the last day. A teammate's Rodo does not
+  save it and says why; a WhatsApp order that comes in by itself is kept as a back-order. A renderer that does not know
+  `ask` shows the error and the save does not happen.
 - **Goods that come back (28 Dec 2026).** A rule may have `place_or`, a second place field used when `place` is empty.
   When an order's status has a choice such as Returned or Refused that no rule reads, the server adds a `returned_to`
   link ("Returned to", the same list as the place that sent it), keeps the goods as sent, and adds a rule that brings
   them back at `returned_to`, else the place that sent them. Both movements stay in `moves`. Choices that say the
   goods are damaged or lost bring nothing back. This is also done for modules made before (`server/spec-tidy.js`).
-- **Quantities on an order (28 Dec 2026).** On a list with base `order`, a quantity (a field or a lines column) must be
-  more than 0: 400 with `{ error: "<label> must be more than 0." }`. A lines field with `rows_from` may keep a 0.
+- **Quantities and prices (28 Dec 2026).** On every way in: a number is a number (400 `<label> must be a number.`); a
+  quantity that is ordered, sold or received is more than 0; one that only adds to stock (a stock change) may be minus
+  but not 0; every other quantity, and money, is 0 or more, except figures that can go both ways (balance, profit,
+  difference). Money or goods that go back are a return or a refund of their own. A lines field with `rows_from` may
+  keep a 0. A value that is not changed is not refused.
+- **Saved once (28 Dec 2026).** `POST /api/ws/made/r` takes `save_id` (8 to 40 letters, digits or dashes), made by the
+  renderer for one new record: the same one again returns the record already saved, with `existing: true`.
+- **Which one (28 Dec 2026).** On a card from chat, a name that could be a saved customer or supplier answers 409
+  `{ ask: "which", which: { field, said, options: [{ id, name, detail }] } }`, and the card has `which`. Send the action
+  again with `pick: { <field>: "<id>" | "new" }`. A new name and its order are saved together or not at all.
 - **`start` on a date field (28 Dec 2026).** The same text as a date `formula` (`add_days(order_date, 1)`), but only
   where the date begins: the server fills it when it is empty and the person can change it. `compute` returns it. A
   delivery, pickup or dispatch date is always `start`, never `formula`. A renderer that does not know `start` shows a
   normal date field, and the server fills it on save.
 - Later, with the same shape: transfers between places (one rule removes from one place, one adds to
   the other).
+
+## 5b2. One of a kind (28 Dec 2026, made modules)
+
+A used wardrobe is one piece: only one deposit or sale may hold it. A `ref` field has `only_one`; on a `lines` field it
+also names the `column`.
+
+```json
+{ "key": "piece", "type": "ref", "ref": "shop.piece",
+  "only_one": { "while": "status", "values": ["On deposit", "Sold"], "until": "hold_until", "ends": ["On deposit"] } }
+```
+
+- A record holds the piece while its choice field `while` is one of `values`. After the day in `until`, a record in one
+  of `ends` no longer holds it, and Attention says "Hold ended".
+- A second record that would hold the same piece is refused (409, no `ask`): what holds it, until when, that nothing was
+  saved. A customer's own deposit in another list does not stop their sale. Not for things a book counts.
+- `GET /api/ws/made` gives a held piece `hold: { state, until?, record: { id, app, entity, title } }`. Renderers show it
+  and work nothing out. One that does not know it shows the server's message when a save is refused.
 
 ## 5c. Reaching people, and handing a record over (20 Dec 2026, made modules)
 

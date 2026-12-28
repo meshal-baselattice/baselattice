@@ -21,9 +21,10 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
-import { movesStock, modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, changeFromProposal, afterMadeAdd, startFreshIfNeeded, twinIn } from './made.js';
+import { movesStock, modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, changeFromProposal, afterMadeAdd, startFreshIfNeeded, onceMoved, stockAnswer, twinIn } from './made.js';
 import { saveClaimsOut } from './save-claims.js';
 import { langOf, addedWords, changedWords } from './said.js';
+import { shortWords, whichWords } from './refusals.js';
 import { NOT_DONE } from './prompts.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
@@ -716,6 +717,9 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     keepIfUnread: action => action?.type === 'requirement' && action?.op === 'add' });
   const proposed = (Array.isArray(out.actions) ? out.actions : []).filter(action => action.op !== 'update' || action.type === 'made' || tools.hasReadFull(action.type, action.id));
   const actions = cleanActions(proposed, data.records, data.profile);
+  // In the owner's language later too, and "a new customer called Sara" is asked about when there is a Sara already.
+  const lang = langOf(text), saysNew = NEW_PERSON.test(text);
+  for (const a of actions) if (a.type === 'made') { if (lang !== 'en') a.lang = lang; if (saysNew && a.op === 'add') a.saysNew = true; }
   for (const action of actions.filter(action => action.op === 'update' && action.type !== 'made')) {
     const target = data.records.find(record => record.type === action.type && record.id === action.id);
     const project = target?.project && data.records.find(record => record.type === 'project' && record.id === target.project);
@@ -725,6 +729,7 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
   }
   const known = knownText(actions.skipped);
   const content = humanDates([(out.actions || []).length && !actions.length && !known ? nothingMade(out.actions) : (actions.length || !known ? clip(out.message, 3000) : saveClaimsOut(clip(out.message, 3000))) || (known ? '' : 'Review the suggested next step.'), known].filter(Boolean).join('\n\n'), data.today);
+  const facts0 = file || actions.length ? null : stockAnswer(data.records, text, langOf(text));
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile).map(d => d && d.text ? { ...d, text: humanDates(d.text, data.today) } : d);
@@ -733,7 +738,7 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
   const facts = file ? (Array.isArray(out.facts) ? out.facts : []).map(f => clip(f, 200)).filter(Boolean).slice(0, 5) : [];
   const reply = [
     { role: 'user', content: file ? `Attached: ${file.name}\n${text}` : text, ...(fileRef && { file_ref: fileNote(fileRef) }) },
-    { role: 'assistant', content: facts.length ? `${content}\n\nI’ve kept ${facts.length === 1 ? 'one figure' : `${facts.length} figures`} from this file in Memory, so I can use ${facts.length === 1 ? 'it' : 'them'} in later chats.` : content, actions: importTo ? [] : actions, sources, ...(importTo && { import_to: importTo }), ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
+    { role: 'assistant', content: facts0 ? stockChecked(content, facts0) : facts.length ? `${content}\n\nI’ve kept ${facts.length === 1 ? 'one figure' : `${facts.length} figures`} from this file in Memory, so I can use ${facts.length === 1 ? 'it' : 'them'} in later chats.` : content, actions: importTo ? [] : actions, sources, ...(importTo && { import_to: importTo }), ...(insight && { insight }), ...(drafts.length && { drafts }), ...(choicesOf(out.choices).length && { choices: choicesOf(out.choices) }) },
   ];
   reply.facts = facts;
   // The new chat's name: Rodo's own, or the first words of the question when he gave none (test mode, files).
@@ -809,6 +814,7 @@ export function draftsOf(raw, records = [], profile = {}) {
   }).filter(Boolean);
 }
 
+const NEW_PERSON = /\b(?:new|another|different) (?:customer|client|buyer|supplier|vendor|guest|patient)\b|(?:عميل|زبون|مورد)[ةه]? جديد|പുതിയ (?:കസ്റ്റമർ|ഉപഭോക്താ|ക്ലയന്റ)/i;
 /* One-tap answers Rodo offers under a question: short, plain and at most four. */
 export const choicesOf = raw => (Array.isArray(raw) ? raw : []).map(c => clip(String(c ?? '').replace(/\s+/g, ' ').trim(), 40)).filter(Boolean).slice(0, 4);
 
@@ -823,14 +829,25 @@ export function replySources(allSources) {
 /* What the owner reads when an order takes more than there is, and the one-tap answers under it. Add on the card saves it
    anyway (it asks once more), which is how a back-order is kept. */
 const count = n => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
-export function askWords(ask) {
+/* The figures in an answer about stock are the saved ones (28 Dec 2026): when Rodo's words hold another number, or leave
+   out the place that was asked about, they are put aside and the records speak; else the full figures follow them. */
+const FIGURE = /\d+(?:,\d{3})*(?:\.\d+)?/g;
+export function stockChecked(content, facts) {
+  if (!facts) return content;
+  let words = String(content || '');
+  for (const n of facts.names) words = words.split(n).join(' ');
+  const said = (words.replace(/\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*(?: \d{4})?/g, ' ').match(FIGURE) || []).map(x => Number(x.replace(/,/g, '')));
+  const right = said.length > 0 && said.every(n => facts.numbers.includes(n)) && facts.must.every(n => said.includes(n)) && facts.places.every(p => words.toLowerCase().includes(p.toLowerCase()));
+  return right ? `${content}\n\n${facts.text}` : facts.text;
+}
+export function askWords(ask, lang = 'en') {
+  if (ask.ask === 'which') return whichWords(lang, ask.which);
   if (ask.ask === 'reason') return `Not saved yet: ${ask.title ? `${ask.title} already left your stock` : 'it already left your stock'}. Tell me why it changes, and I’ll keep the reason with what it was before.`;
   if (ask.about === 'repeat') return `Not saved: ${ask.error.replace(/ Save another one\?$/, '')} Tap Add below only if this is a second one.`;
-  const items = (ask.short || []).slice(0, 3).map(s => `${s.item_name} has ${count(Math.max(0, s.available))} available${s.place_name ? ` in ${s.place_name}` : ''} and this needs ${count(s.available - s.after)}.${s.elsewhere?.length ? ` ${s.elsewhere.map(p => `${p.place_name} has ${count(p.available)}`).join(', ')}.` : ''}`);
-  return `Not saved yet: not enough stock. ${items.join(' ')} Change the quantity or the place, or tap Add below to save it anyway as a back-order.`;
+  return shortWords(lang, ask.short || [], { back: true, card: true });
 }
 export function askChoices(asks) {
-  const s = asks.length === 1 && !asks[0].about && asks[0].short?.length && asks[0].short?.length === 1 ? asks[0].short[0] : null;
+  const s = asks.length === 1 && !asks[0].about && asks[0].ask !== 'which' && asks[0].short?.length && asks[0].short?.length === 1 ? asks[0].short[0] : null;
   if (!s) return [];
   const need = s.available - s.after;
   return choicesOf([s.available > 0 && `Make it ${count(s.available)}`, ...(s.elsewhere || []).filter(p => p.available >= need).slice(0, 2).map(p => `Send it from ${p.place_name}`)].filter(Boolean));
@@ -860,6 +877,7 @@ async function retireReplacedOrders(id, chat, messages) {
 /* Rodo saves the records he proposes for the lists made for this business straight away (23 Dec 2026:
    nobody adds one by one) and says what went where: "Added 12 to Costs." Other kinds of suggestion
    (modules, changes, ready-made records) still wait for the owner. */
+const listOf = (records, list) => { const [app, ent] = String(list || '').split('.'); return records.find(r => r.type === 'made_module' && r.key === app && !r.deleting)?.spec?.entities?.find(e => e.key === ent) || { name: 'record', plural: 'the list', fields: [] }; };
 async function autoAddMade(pilotId, messages, seed) {
   const out = [], lang = langOf(messages.filter(m => m.role === 'user').at(-1)?.content);
   // Rows read from a file that move stock wait for the owner's Add: a sheet can be misread, and stock would be wrong at
@@ -879,22 +897,32 @@ async function autoAddMade(pilotId, messages, seed) {
       if (a.type !== 'made' || a.state !== 'new') { actions.push(a); continue; }
       try {
         if (a.op === 'update') {
-          const { ask, data, current, entity } = await changeFromProposal(pilotId, a);
+          const { ask, current, entity, record, note } = await onceMoved(async () => {
+            const c = await changeFromProposal(pilotId, a, { lang });
+            return c.ask ? c : { ...c, record: await store.wsUpdate(pilotId, 'made', c.current.id, c.data, c.current.revision, { guard: c.guard }) };
+          });
           if (ask) { asks.push({ ...ask, title: a.title }); actions.push({ ...a, ask: ask.ask === 'reason' ? 'reason' : 'stock' }); continue; }
-          const record = await store.wsUpdate(pilotId, 'made', current.id, data, current.revision);
+          if (note) notes.push(note);
           await afterMadeAdd(pilotId, entity, record).catch(() => {});
           actions.push({ ...a, state: 'done', result: record, auto: true });
           changes.push(changedWords(lang, a.summary));
           continue;
         }
         await startFreshIfNeeded(pilotId, String(a.list || '').split('.')[0]);
-        const { entity, data, twin, twinTitle, ask, notes: more = [] } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        // The record and the new names it brings, together or not at all. Its id comes from this reply, so a reply that is
+        // run again after a fault finds what it saved.
+        const rid = `ai-${store.sha256(`${seed}:${i}`).slice(0, 24)}`;
+        const { entity, twin, twinTitle, ask, record, notes: more = [] } = await onceMoved(async () => {
+          const before = await store.wsGet(pilotId, 'made', rid);
+          if (before) return { entity: listOf(await store.wsList(pilotId), a.list), record: before };
+          const p = await madeFromProposal(pilotId, a, `${seed}:${i}`, { lang });
+          return p.ask || p.twin ? p : { ...p, record: await store.wsCreate(pilotId, { type: 'made', id: rid, ...p.data }, { guard: p.guard, also: p.also }) };
+        });
         // Not enough stock, or the same order again: nothing is saved until the owner says so (28 Dec 2026: an order for
         // 6 was saved with 4 in the city).
-        if (ask) { asks.push(ask); actions.push({ ...a, ask: ask.about || 'stock' }); continue; }
+        if (ask) { asks.push(ask); actions.push({ ...a, ask: ask.which ? 'which' : ask.about || 'stock', ...(ask.which && { which: ask.which, fields: Object.fromEntries(Object.entries(a.fields || {}).map(([k, v]) => [k, v === `${ask.which.said} (new)` ? `${ask.which.said} (which one?)` : v])) }) }); continue; }
         notes.push(...more);
         if (twin) { known.push({ why: 'exists', plural: entity.plural, title: twinTitle }); continue; }
-        const record = await store.wsCreate(pilotId, { type: 'made', ...data });
         await afterMadeAdd(pilotId, entity, record).catch(() => {});
         actions.push({ ...a, state: 'done', result: record, auto: true });
         const name = entity.plural || entity.name || 'the list'; per[name] = (per[name] || 0) + 1;
@@ -905,7 +933,7 @@ async function autoAddMade(pilotId, messages, seed) {
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
     const said = Object.entries(per).map(([l, n]) => addedWords(lang, n, l, rows[l])).join(' ');
-    const summary = [said, ...changes, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why.replace(/\.$/, '')})` : ''}; ${failed === 1 ? 'it is' : 'they are'} below.` : '', ...asks.map(askWords)].filter(Boolean).join(' ');
+    const summary = [said, ...changes, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why.replace(/\.$/, '')})` : ''}; ${failed === 1 ? 'it is' : 'they are'} below.` : '', ...asks.map(x => askWords(x, lang))].filter(Boolean).join(' ');
     // Rodo wrote his message before anything was saved, so what it says about saving goes; the lines above are what happened.
     out.push({ ...m, actions, content: [summary, saveClaimsOut(m.content)].filter(Boolean).join('\n\n'), ...(said && { added: per }), ...(asks.length && { choices: askChoices(asks) }) });
   }
@@ -1239,7 +1267,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   app.post('/api/assistant/action', needPilot, wrap(async (req, res) => {
     // tz: the browser's time zone, for a report card sent by itself (SPEC 7a).
     const body = req.body || {}, { key, index, action, tz } = body;
-    if (Object.keys(body).some(k => !['key', 'index', 'action', 'tz', 'below_zero', 'reason'].includes(k)) || (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 200)) || (body.below_zero !== undefined && body.below_zero !== 'ok') || (tz !== undefined && !validZone(tz)) || typeof key !== 'string' || !/^A#M#\d{15}$/.test(key) || !Number.isInteger(index) || index < 0 || index >= MAX_ACTIONS || !['apply', 'dismiss'].includes(action)) fail(400, 'Reload the assistant and choose a suggestion to save or skip.');
+    if (Object.keys(body).some(k => !['key', 'index', 'action', 'tz', 'below_zero', 'reason', 'pick'].includes(k)) || (body.pick !== undefined && (!body.pick || typeof body.pick !== 'object' || Array.isArray(body.pick) || Object.keys(body.pick).length > 4 || Object.values(body.pick).some(v => typeof v !== 'string' || v.length > 40))) || (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 200)) || (body.below_zero !== undefined && body.below_zero !== 'ok') || (tz !== undefined && !validZone(tz)) || typeof key !== 'string' || !/^A#M#\d{15}$/.test(key) || !Number.isInteger(index) || index < 0 || index >= MAX_ACTIONS || !['apply', 'dismiss'].includes(action)) fail(400, 'Reload the assistant and choose a suggestion to save or skip.');
     const message = await store.getAssistantMessage(req.pilot.id, key), suggestion = message?.actions?.[index];
     if (message?.role !== 'assistant' || !suggestion) fail(404, 'That suggestion was not found.');
     try {
@@ -1263,16 +1291,24 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
         if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
         if (suggestion.op === 'update') {
-          const c = await changeFromProposal(req.pilot.id, suggestion, { answer: body.below_zero, reason: body.reason });
-          if (c.ask) return res.status(409).json(c.ask);
-          const done = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', id: c.current.id, revision: c.current.revision, data: c.data });
-          if (!done.existing && done.record) await afterMadeAdd(req.pilot.id, c.entity, done.record).catch(e => console.error('copy after chat change failed', e?.message));
-          return res.json({ record: done.record, action: { state: 'done' }, existing: done.existing, pilot: await store.getPilot(req.pilot.id) });
+          const { ask, entity, note, done } = await onceMoved(async () => {
+            const c = await changeFromProposal(req.pilot.id, suggestion, { answer: body.below_zero, reason: body.reason });
+            return c.ask ? c : { ...c, done: await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', id: c.current.id, revision: c.current.revision, data: c.data, guard: c.guard }) };
+          });
+          if (ask) return res.status(409).json(ask);
+          if (!done.existing && done.record) await afterMadeAdd(req.pilot.id, entity, done.record).catch(e => console.error('copy after chat change failed', e?.message));
+          return res.json({ ...(note && { note }), record: done.record, action: { state: 'done' }, existing: done.existing, pilot: await store.getPilot(req.pilot.id) });
         }
-        const { entity, data, twin, twinTitle, ask, notes = [] } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`, { answer: req.body?.below_zero });
+        // Each look starts from the card as it is now: a second tap, or an old window, gets the order already saved.
+        const { entity, twin, twinTitle, ask, result, notes = [] } = await onceMoved(async () => {
+          const now = (await store.getAssistantMessage(req.pilot.id, key))?.actions?.[index];
+          if (now?.state === 'done') return { result: { record: now.result || null, existing: true } };
+          const p = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`, { answer: body.below_zero, pick: body.pick || {} });
+          if (p.ask || p.twin) return (await store.getAssistantMessage(req.pilot.id, key))?.actions?.[index]?.state === 'done' ? { result: await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }) } : p;
+          return { ...p, result: await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: p.data, guard: p.guard, also: p.also }) };
+        });
         if (ask) return res.status(409).json(ask);
         if (twin) fail(409, `${twinTitle || 'This one'} is already in ${entity.plural}, so it wasn’t added again.`);
-        const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data });
         if (!result.existing && result.record) await afterMadeAdd(req.pilot.id, entity, result.record).catch(e => console.error('copy after chat add failed', e?.message));
         return res.json({ ...(notes.length && { note: notes.join(' ') }), record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
       }

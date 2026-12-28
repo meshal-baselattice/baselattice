@@ -174,17 +174,17 @@ function detailsHtml() {
       <button class="btn" id="od-go" type="submit">Confirm my email</button>
       <p class="od-links"><button class="linkbtn" id="od-resend" type="button">Send a new code</button><button class="linkbtn" id="od-change" type="button">Change email</button></p>
     </form>`;
+  // Each field says its own problem, right under it.
+  const field = (id, label, attrs, value) => `<div class="od-f"><label class="vh" for="${id}">${label}</label>
+      <input id="${id}" placeholder="${label}" value="${esc(value)}" ${attrs} aria-describedby="${id}-err">
+      <p class="od-err" id="${id}-err" hidden></p></div>`;
   return `<form class="gw-login od-box" id="od-box" novalidate>
       <p class="gw-login-t"><b>What is your business called?</b> It goes on your workspace and your order numbers.</p>
-      <label class="vh" for="od-business">Business name</label>
-      <input id="od-business" autocomplete="organization" maxlength="120" placeholder="Business name" value="${esc(businessTyped())}" required>
+      ${field('od-business', 'Business name', 'autocomplete="organization" maxlength="120" required', businessTyped())}
       <p class="gw-login-t"><b>Where should I send your sign-in?</b> Your email is how you sign in.</p>
-      <label class="vh" for="od-email">Email</label>
-      <input id="od-email" type="email" autocomplete="email" inputmode="email" placeholder="Email" value="${esc(details.email)}" required>
-      <label class="vh" for="od-name">Your name</label>
-      <input id="od-name" autocomplete="name" placeholder="Your name" value="${esc(details.name)}" required>
-      <label class="vh" for="od-phone">Phone (optional)</label>
-      <input id="od-phone" type="tel" autocomplete="tel" placeholder="Phone (optional)" value="${esc(details.phone)}">
+      ${field('od-email', 'Email', 'type="email" autocomplete="email" inputmode="email" required', details.email)}
+      ${field('od-name', 'Your name', 'autocomplete="name" required', details.name)}
+      ${field('od-phone', 'Phone (optional)', 'type="tel" autocomplete="tel"', details.phone)}
       <p class="sub od-note">No password. I’ll send a 6-digit code to check it.</p>
       <p class="msg err" id="od-err" role="alert" hidden></p>
       <button class="btn" id="od-go" type="submit">Send me a code</button>
@@ -193,12 +193,18 @@ function detailsHtml() {
 function bindDetails() {
   const box = $('od-box'); if (!box) return;
   const err = m => { const o = $('od-err'); o.textContent = m; o.hidden = !m; };
+  const fieldError = (id, problem) => { const o = $(`${id}-err`); o.textContent = problem || ''; o.hidden = !problem; $(id).toggleAttribute('aria-invalid', !!problem); if (problem) $(id).setAttribute('aria-invalid', 'true'); };
   const redraw = () => { box.outerHTML = detailsHtml(); bindDetails(); ($('od-code') || $('od-email'))?.focus(); };
   const send = async () => {
     const email = details.sentTo || $('od-email').value.trim(), name = details.sentTo ? details.name : $('od-name').value.trim(), business = details.sentTo ? businessTyped() : $('od-business').value.trim();
-    if (!business) { err('Add your business name'); $('od-business')?.focus(); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err('Enter your email, like name@company.com'); $('od-email')?.focus(); return; }
-    if (!name) { err('Add your name, so I know who to send it to'); $('od-name')?.focus(); return; }
+    if (!details.sentTo) {
+      const phone = $('od-phone').value.trim();
+      const wrong = [['od-business', !business && 'Add your business name'], ['od-email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && 'Enter your email, like name@company.com'],
+        ['od-name', !name && 'Add your name, so I know who to send it to'], ['od-phone', phone && !/^\+?[0-9 ()-]{6,20}$/.test(phone) && 'Check the phone number, or leave it empty']];
+      for (const [id, problem] of wrong) fieldError(id, problem);
+      const first = wrong.find(([, problem]) => problem);
+      if (first) { err(''); $(first[0]).focus(); return; }
+    }
     err(''); $('od-go').disabled = true; $('od-go').textContent = 'Sending…';
     try {
       const r = await api('/api/session/details', { business, email, name, phone: details.sentTo ? details.phone : $('od-phone').value.trim() });
@@ -206,7 +212,7 @@ function bindDetails() {
     } catch (error) { err(error.message); $('od-go').disabled = false; $('od-go').textContent = details.sentTo ? 'Confirm my email' : 'Send me a code'; }
   };
   if (!details.sentTo) {
-    box.addEventListener('input', () => { details.business = $('od-business').value; details.email = $('od-email').value; details.name = $('od-name').value; details.phone = $('od-phone').value; });
+    box.addEventListener('input', e => { if ($(`${e.target.id}-err`)?.hidden === false) fieldError(e.target.id, ''); details.business = $('od-business').value; details.email = $('od-email').value; details.name = $('od-name').value; details.phone = $('od-phone').value; });
     box.addEventListener('submit', e => { e.preventDefault(); send(); });
     return;
   }
@@ -365,7 +371,8 @@ function renderConsent() {
         </ul>
       </div>
       <div class="sp-foot">
-        <label class="check sp-agree"><input type="checkbox" id="agree" aria-describedby="err"><span>I’ve read this and the <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>, and I agree.</span></label>
+        <label class="check sp-agree"><input type="checkbox" id="agree" aria-describedby="err"><span>I’ve read this and the privacy notice, and I agree.</span></label>
+        <p class="sp-read"><a href="/privacy" target="_blank" rel="noopener">Read the privacy notice</a></p>
         <div id="err" class="msg err" role="alert" hidden></div>
         <button class="dk-go sp-go" id="go" type="button">Start the chat</button>
       </div>
@@ -398,7 +405,7 @@ function mapHtml() {
       : `<p>${s.summary ? esc(s.summary) : esc(s.hint)}</p>`}
   </li>`).join('');
   return `<details class="mapbox" id="mapbox" ${mapOpen ? 'open' : ''}>
-    <summary><div class="maphead"><span>Your business summary</span><span>${captured} of ${S.sections.length} topics have notes</span></div>
+    <summary><div class="maphead"><span>Your business summary</span></div>
       <span class="sub">Based on what you shared. A captured topic may still contain assumptions or unknowns.</span>
       <span class="sub">${mapOpen ? 'Hide summary' : 'See what we have so far'}</span></summary>
     <ul class="secs">${items}</ul>
@@ -533,7 +540,7 @@ function renderInterview() {
     const who = `<span class="who vh">${Voice.NAME}</span>`;
     // Only Rodo's latest message carries the quick replies and a clear Listen button.
     const play = canPlay && i === lastAi ? `<button class="say-play" type="button" data-play="${i}" aria-label="Listen to ${Voice.NAME}">${PLAY_ICON}</button>` : '';
-    const extra = i === lastAi && (chips || play) ? `<span class="say-chips">${chips}${play}</span>` : '';
+    const extra = i === lastAi && (chips || play) ? `<span class="say-chips${chips ? '' : ' only-play'}">${chips}${play}</span>` : '';
     // The opening "Hi, I'm Rodo." arrives as its own short message, like a new chat.
     const hi = i === 0 && m.content.match(/^(Hi[^.!?]{0,60}?I[’']m Rodo[.!])\s+([\s\S]+)$/);
     if (hi) return `<div class="say ai${pop} tail"><p>${who}${esc(hi[1])}</p></div><div class="say ai${pop}" id="m-${i}"><p>${esc(hi[2])}${extra}</p></div>`;
@@ -551,7 +558,7 @@ function renderInterview() {
   // to Rodo as a revision (the server makes a first plan only once).
   const redo = !!S.framework;
   const early = S.canGenerate && !finished && !redo ? (`<div class="iv-ready is-early">
-        <p class="iv-ready-t"><b>Keep going.</b> The more ${Voice.NAME} knows about your business, the more he can set up for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
+        <p class="iv-ready-t"><b>Keep going.</b> The more ${Voice.NAME} knows about your business, the more he can set up for you.${openList ? ` He’d like to hear more about ${esc(openList)}.` : ''}</p>
         <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
@@ -616,7 +623,7 @@ function renderInterview() {
       </header>
       <div class="side-body">
         ${notesHtml()}
-        <details class="topics" id="topics"${welcome ? ' open' : ''}><summary><span>View all ${S.sections.length} topics</span><span class="tc">${done} covered${started ? ` · ${started} started` : ''}</span></summary>${mapHtml()}</details>
+        <details class="topics" id="topics"${welcome ? ' open' : ''}><summary><span>View all ${S.sections.length} topics</span><span class="tc">${S.sections.filter(s => s.status !== 'empty').length} of ${S.sections.length} have notes</span></summary>${mapHtml()}</details>
       </div>
     </aside>
   </div>`;
@@ -644,7 +651,7 @@ function bindInterview() {
   $('composer').addEventListener('submit', async e => { e.preventDefault(); send(); });
   $('skip-q')?.addEventListener('click', () => { window.blLog?.('chat_skip', { n: S.answers }); send(true); });
   $('unknown-q')?.addEventListener('click', () => send(false, 'I don’t know yet. Please keep this unknown and help me with the next useful detail.'));
-  $('check-answer')?.addEventListener('click', checkSavedAnswer);
+  $('check-answer')?.addEventListener('click', () => checkSavedAnswer());
   // + : a text or CSV file. Its words go into the message box (as on the iPhone), to read and send as the answer.
   $('attach')?.addEventListener('click', () => $('attach-file').click());
   $('attach-file')?.addEventListener('change', async e => {
@@ -990,13 +997,24 @@ function bindHold(btn) {
   cancelBtn.addEventListener('click', () => finish(false));
 }
 const WANTS_PLAN = /^\s*(please\s+)?(create|make|build|generate|draft)\s+(my|the)\s+plan\b|^\s*(i'?m|i am)\s+(done|finished|ready)\b|^\s*(that'?s|thats)\s+(all|it)\b/i;
-async function checkSavedAnswer() {
+/* After a lost connection the page checks by itself: when the phone says it is online, when the owner comes back to the
+   page, and every few seconds (phones do not always say it). It only reads; an answer is never sent again by itself. */
+let recheck = 0;
+function recheckSoon(ms = 3000) {
+  clearTimeout(recheck);
+  if (uncertainAnswer) recheck = setTimeout(async () => { if (!document.hidden && navigator.onLine !== false) await checkSavedAnswer(true); recheckSoon(Math.min(ms * 1.5, 20000)); }, ms);
+}
+addEventListener('online', () => { if (uncertainAnswer) recheckSoon(300); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && uncertainAnswer) recheckSoon(300); });
+async function checkSavedAnswer(quiet = false) {
   if (!uncertainAnswer || checkingAnswer) return;
   checkingAnswer = true;
+  const box = $('answer'), typing = document.activeElement === box, caret = [box?.selectionStart, box?.selectionEnd];
   const pending = uncertainAnswer;
   try {
     const latest = await api('/api/session');
-    const at = latest.messages.findIndex((message, i) => i >= pending.beforeCount && message.role === 'user' && message.content === pending.text);
+    // Phone numbers and emails are hidden when an answer is saved, so the saved words may differ from the typed ones.
+    const at = latest.messages.findIndex((message, i) => i >= pending.beforeCount && message.role === 'user' && (message.content === pending.text || /\[(phone|email) hidden\]/.test(message.content)));
     S = { ...S, ...latest };
     if (at >= 0 && latest.messages.slice(at + 1).some(message => message.role === 'assistant')) {
       uncertainAnswer = null;
@@ -1006,10 +1024,11 @@ async function checkSavedAnswer() {
       answerNotice = 'Your answer was received, but a saved reply is not available yet. Check again before sending another answer.';
     } else {
       uncertainAnswer = null;
-      answerNotice = 'This answer was not found in your saved conversation. Your text is still here; choose Send when you want to try again.';
+      answerNotice = 'You’re back online. Your last answer was not sent: it is still in the box, so press Send.';
     }
     if (S.status === 'interview' && !S.framework) renderInterview(); else render();
-  } catch (error) { showErr(error.message); }
+    if (typing && $('answer')) { $('answer').focus(); $('answer').setSelectionRange(...caret); }
+  } catch (error) { if (!quiet) showErr(error.message); }
   finally {
     checkingAnswer = false;
     if ($('check-answer')) { $('check-answer').disabled = false; $('check-answer').textContent = 'Check saved conversation'; }
@@ -1045,7 +1064,7 @@ async function send(skip = false, spoken = null) {
     sending = false;
     S.messages = S.messages.slice(0, -1);
     if (!skip) answerDraft = text;
-    if (err.network) uncertainAnswer = { text, beforeCount };
+    if (err.network) { uncertainAnswer = { text, beforeCount }; recheckSoon(); }
     renderInterview();
     showErr(err.network ? err.message : skip || spoken ? err.message : `${err.message} Your answer is still in the box, so you can send it again.`);
     $('answer').focus();
@@ -1825,7 +1844,11 @@ function deleteDialog() {
    always told when it is not all of it; the whole file goes in with Import once the workspace is open. */
 async function fileText(f, room) {
   const name = f.name.slice(0, 80);
-  if (/^image\//.test(f.type) || /\.(pdf|xls|docx?|png|jpe?g|heic)$/i.test(name)) throw new Error('Here Rodo reads Excel (.xlsx), CSV and text files. Tell him in your own words, or send this file in your workspace later.');
+  // Photos and PDFs are read in the workspace (assistant.js), not in this chat. Old .xls and Word files are read in neither.
+  if (/^image\//.test(f.type) || /\.(png|jpe?g|heic|heif|webp|gif)$/i.test(name)) throw new Error('Rodo can’t read photos in this chat. Tell him in words what the photo shows. You can send him photos in your workspace once it opens.');
+  if (/\.pdf$/i.test(name)) throw new Error('Rodo can’t read PDFs in this chat. Tell him what it says. You can send him PDFs in your workspace once it opens.');
+  if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read. Save it as .xlsx or CSV and add that.');
+  if (/\.docx?$/i.test(name)) throw new Error('Word files cannot be read. Copy the part that matters into your message.');
   if (f.size > 15e6) throw new Error('That file is too large. Copy the part that matters into the message instead.');
   const sheet = /\.xlsx$/i.test(name), table = sheet || /\.(csv|tsv)$/i.test(name);
   let read;

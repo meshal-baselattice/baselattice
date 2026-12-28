@@ -167,6 +167,8 @@ export async function dynamoKV(table, { documentClient } = {}) {
         if (e.name === 'TransactionCanceledException') {
           const i = (e.CancellationReasons || []).findIndex(r => r.Code === 'ConditionalCheckFailed');
           if (i >= 0) throw new ConditionFailed(i);
+          // Two saves on the same item at the same moment: neither is wrong, so it is read and tried again (index -1).
+          if ((e.CancellationReasons || []).some(r => r.Code === 'TransactionConflict')) throw new ConditionFailed(-1);
         }
         throw e;
       }

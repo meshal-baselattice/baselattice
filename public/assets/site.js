@@ -101,7 +101,18 @@ if ('IntersectionObserver' in window && $('mobile-start')) {
   const stickyStart = $('mobile-start');
   // Phones: the bar is the page's one call to action, shown from the first screen (the hero has no button).
   const phone = matchMedia('(max-width: 639px)');
-  const updateStickyStart = () => { stickyStart.hidden = (heroVisible && (heroHasButton || !phone.matches)) || footerVisible || !mobileNav.hidden; };
+  // The cookie choice may lie over the hero's button on a short screen: the bar then shows, with the choice above it.
+  const covered = () => {
+    const box = document.getElementById('bl-consent'), button = heroActions?.querySelector('.btn');
+    return !!box && !!button && phone.matches && button.getBoundingClientRect().bottom > innerHeight - 20 - box.offsetHeight;
+  };
+  const updateStickyStart = () => {
+    stickyStart.hidden = (heroVisible && !covered() && (heroHasButton || !phone.matches)) || footerVisible || !mobileNav.hidden;
+    document.documentElement.style.setProperty('--bl-start-bar', stickyStart.hidden ? '0px' : `${stickyStart.offsetHeight}px`);
+  };
+  document.addEventListener('bl-consent', updateStickyStart);
+  addEventListener('resize', updateStickyStart);
+  addEventListener('scroll', () => { if (document.getElementById('bl-consent')) updateStickyStart(); }, { passive: true });
   phone.addEventListener('change', updateStickyStart);
   const heroObserver = new IntersectionObserver(entries => {
     heroVisible = entries[0].isIntersecting;

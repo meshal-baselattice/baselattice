@@ -242,11 +242,12 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   const refs = new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
   const already = sameAs(entity, records.filter(r => r.type === 'made' && r.app === key && r.entity === entity.key && !r.sandbox && !r.deleting));
   let dropped = 0, twice = 0;
+  const writer = await (await made()).stockWriter(pilotId);
   for (const raw of (Array.isArray(out?.records) ? out.records : []).slice(0, room)) {
     try {
       const values = (await made()).recordValues(entity, valuesFrom(entity, raw, local.today), { refs });
       if (already(values)) { twice += 1; continue; }
-      await store.wsCreate(pilotId, { type: 'made', app: key, entity: entity.key, base: entity.base, role: entity.role, values, made_by: 'rodo' });
+      await writer.create({ app: key, entity: entity.key, base: entity.base, role: entity.role, values, made_by: 'rodo' });
       entry.made += 1;
     } catch (err) { dropped += 1; console.error('made run record skipped', err?.message); }
   }
