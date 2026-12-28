@@ -23,8 +23,8 @@
     let fresh = false;
     try { const result = await activeApi.call(`/api/ws/brief?today=${localDay()}`); if (epoch !== activeEpoch) return; data = result; failed = false; loadedAt = Date.now(); fresh = true; }
     catch { if (epoch === activeEpoch) failed = true; }
-    // In Rodo's first message (S03, 25 Dec 2026) the line above the cards counts today's question too: draw it again.
-    finally { if (epoch === activeEpoch) { loading = false; paint(); if (fresh && slot()?.closest('.rd-today')) window.BLAssistant?.repaint?.(); } }
+    // Attention and its badge (28 Dec 2026) count today's question too: draw them again.
+    finally { if (epoch === activeEpoch) { loading = false; paint(); if (fresh) window.BLAssistant?.repaint?.(); } }
   }
   const slot = () => document.getElementById('bl-brief');
   function paint() { const el = slot(); if (el) el.innerHTML = html(); }

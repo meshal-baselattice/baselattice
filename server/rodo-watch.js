@@ -274,7 +274,7 @@ export function buildAttention({ pilot = {}, profile = {}, records = [], today, 
     if (!hit?.record?.id) continue;
     add({ condition: `made-alert-${hit.i}`, record: { ...hit.record, type: 'made', title: hit.title }, level: hit.alert.level === 'bad' ? 'bad' : 'warn', rank: hit.alert.level === 'bad' ? 12 : 26, due: localToday,
       title: `${hit.alert.title}: ${hit.title}`, detail: `${hit.list} in ${hit.module}.`, next_step: `Open ${hit.title} and decide what to do.`,
-      link: hit.href, evidence: [hit.record.id, hit.alert.title, hit.record.updated_at || hit.record.created_at || ''] });
+      link: hit.href, group: { key: `${hit.module}/${hit.list}/${hit.alert.title}`.slice(0, 240), title: hit.alert.title, list: hit.list, name: hit.title }, evidence: [hit.record.id, hit.alert.title, hit.record.updated_at || hit.record.created_at || ''] });
   }
   alerts.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1) || a._rank - b._rank || a._due.localeCompare(b._due) || a.id.localeCompare(b.id));
   // The authenticated service may need the complete queue for state counts and

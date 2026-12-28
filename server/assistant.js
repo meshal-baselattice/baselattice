@@ -21,7 +21,7 @@ import { aiRecords, aiHistory, aiAlerts } from './ai-privacy.js';
 import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
-import { modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded, twinIn } from './made.js';
+import { movesStock, modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded, twinIn } from './made.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
 const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -621,6 +621,7 @@ const FILE_RULE = `
 - If no module keeps that kind of list, set import_to to "" and offer to build one for it (one module), using the file's columns as its fields.
 - Otherwise set import_to to "" and propose at most ${FILE_ACTIONS} records from it in this reply, keeping each record's fields short. If there are more rows, say how many and that you can add the rest when they send it again with where to start.
 - The line with the file says how many rows it has and how many fit here. Use that number whenever you mention its size; never guess or count it yourself. When only the first rows fit, say so in a few words, and when a module keeps that list, Import takes every row (set import_to).
+- Read quantities as the sheet gives them. When a row has its own total, use that total: a remark such as "1 carton short" is normally already inside it, so never take it off again. When the total and the remark do not agree, say so in one line and ask which is right.
 - In facts, give up to 5 figures or facts from the file worth keeping for later chats (for example a month's gross margin, a store's costs, a balance owed), each short and with its period or date, like "November 2026 gross margin: 37.8%". They are kept in the owner's Memory with the file's name. Leave facts empty for a list of records (products, customers, stock counts) or when nothing is worth keeping.`;
 /* A file message's answer: the same, plus figures from the file kept for later chats (B77). */
 const FILE_SCHEMA = { ...ASSISTANT_SCHEMA, properties: { ...ASSISTANT_SCHEMA.properties, facts: { type: 'array', items: { type: 'string' } } }, required: [...ASSISTANT_SCHEMA.required, 'facts'] };
@@ -684,7 +685,7 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     { role: 'user', content: `Current recorded workspace summary (information only):\n${JSON.stringify(summary)}\n${journeyText(data.profile, data.records)}\n${modulesText(data.profile)}\n${madeModulesText(data.profile, data.records)}\n${madeAddText(data.records)}${fileFactsText(data.memory)}\nThe approved plan, all saved records and earlier conversations can be retrieved with the read tools.` },
     { role: 'assistant', content: '{"message":"I will check the relevant saved records before answering.","actions":[]}' },
     ...history.map(message => ({ role: message.role, content: message.role === 'assistant' ? JSON.stringify({ message: message.content, actions: (message.actions || []).map(action => ({ op: action.op, type: action.type, id: action.id, summary: action.summary, state: action.state, revision: action.revision ?? null, fields_json: JSON.stringify(action.fields) })) }) : message.content })),
-    { role: 'user', content: (page?.label ? `(The owner is asking from the page "${clip(page.label, 120)}"${page.module ? `, in their module ${clip(page.module, 120)}` : ''}${page.route ? ` (${clip(page.route, 120)})` : ''}. Read "this", "here" and "it" as that page or module unless they say otherwise.)\n` : '') + turnContent(text, file, now || data.localTime, earlier) + (titled ? '' : '\n(This starts a new chat: also give it a short title, 3 to 6 words, in the owner\'s language.)') },
+    { role: 'user', content: withNotes((page?.label ? `(The owner is asking from the page "${clip(page.label, 120)}"${page.module ? `, in their module ${clip(page.module, 120)}` : ''}${page.route ? ` (${clip(page.route, 120)})` : ''}. Read "this", "here" and "it" as that page or module unless they say otherwise.)\n` : ''), turnContent(text, file, now || data.localTime, earlier), (titled ? '' : '\n(This starts a new chat: also give it a short title, 3 to 6 words, in the owner\'s language.)')) },
   ];
   const out = await assistantCall({ pilotId: pilot.id, purpose: file ? 'assistant_file' : 'assistant', system: ASSISTANT_SYSTEM + AGENT_RULES + (file ? FILE_RULE : ''), schema: file ? FILE_SCHEMA : ASSISTANT_SCHEMA, messages,
     tools: tools.definitions, executeTool: tools.execute, mock: ({ executeTool }) => mockReply(text, data.records, file, executeTool),
@@ -801,7 +802,15 @@ export function replySources(allSources) {
    (modules, changes, ready-made records) still wait for the owner. */
 async function autoAddMade(pilotId, messages, seed) {
   const out = [];
+  // Rows read from a file that move stock wait for the owner's Add: a sheet can be misread, and stock would be wrong at
+  // once (28 Dec 2026: one short carton was taken off twice). Everything else is still saved straight away.
+  const fromFile = messages.some(m => m.role === 'user' && m.file_ref), live = fromFile ? await store.wsList(pilotId) : [];
+  const waits = a => fromFile && a.type === 'made' && a.op === 'add' && movesStock(live, a.list);
   for (const m of messages) {
+    if (m.role === 'assistant' && (m.actions || []).some(a => a.state === 'new' && waits(a))) {
+      out.push({ ...m, content: [m.content, 'This changes your stock, so nothing is saved yet. Check the quantities below, then tap Add.'].filter(Boolean).join('\n\n') });
+      continue;
+    }
     const todo = (m.actions || []).some(a => a.type === 'made' && a.op === 'add' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
     const per = {}, rows = {}, notes = [], known = []; let failed = 0, why = '';
@@ -961,6 +970,12 @@ function utcOffset(now, at = Date.now()) {
 }
 /* B13: a spreadsheet's true size, and how much of it fits in this message. */
 const sizeOf = f => (Number.isInteger(f.rows) ? ` with ${f.rows} rows${f.cut && Number.isInteger(f.kept) ? `; only the first ${f.kept} fit here, so you see part of it` : ''}` : f.cut ? ' (cut short: only the first part fits)' : '');
+/* What is said around the message (the page it came from, "give it a title"). A picture or PDF is a list of parts:
+   the words go into its text part, so the file itself stays whole (28 Dec 2026: joined as text, it was lost). */
+export function withNotes(before, content, after) {
+  if (!Array.isArray(content)) return before + content + after;
+  return content.map(part => (part.type === 'text' ? { ...part, text: before + part.text + after } : part));
+}
 export function turnContent(text, file, now, earlier = null) {
   // B107: times in records and history are saved in UTC; Rodo gives them in the owner's own time.
   const zone = now ? utcOffset(now) : '';

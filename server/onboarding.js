@@ -34,6 +34,18 @@ function ownerCookieId(value) {
   const want = ownerMac(`${m[1]}.${m[2]}`);
   return crypto.timingSafeEqual(Buffer.from(m[3]), Buffer.from(want)) ? m[1] : null;
 }
+/* The private planning link opens the conversation on another device, for 30 days and only until the workspace opens;
+   from then on it leads to the sign-in page. It is signed for this one use and never holds the browser's own key
+   (28 Dec 2026: the old link was that key, so it opened the whole business for good). */
+const RESUME_MS = 30 * 864e5;
+const resumeMac = v => crypto.createHmac('sha256', config.sessionSecret).update(`resume:${v}`).digest('base64url');
+const resumeUrl = (req, id) => { const v = `${id}.${Date.now() + RESUME_MS}`; return `${baseUrl(req)}/resume/${v}.${resumeMac(v)}`; };
+function resumeId(value) {
+  const m = value.match(/^([a-f0-9]{32})\.(\d{10,16})\.([A-Za-z0-9_-]{43})$/);
+  if (!m) return value ? sessionIdFor(value) : null; // a link from before 28 Dec 2026
+  if (Number(m[2]) < Date.now()) return null;
+  return crypto.timingSafeEqual(Buffer.from(m[3]), Buffer.from(resumeMac(`${m[1]}.${m[2]}`))) ? m[1] : null;
+}
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // The email the owner gave when asking for access (or the one on the invitation): sign-in uses it.
 async function registeredEmail(s) {
@@ -336,9 +348,9 @@ export function installOnboardingRoutes({ app }) {
     // (New client) is named after the business ("TEST – " marks a student's practice business).
     const known = inv.request_id ? clean((await store.getRequest(inv.request_id))?.business, 120)
       : clean(String(inv.label || '').replace(/^TEST\s*[–-]\s*/, ''), 120).replace(/^Invite$/, '');
-    await store.createSession(token, code, known || null);
+    const s = await store.createSession(token, code, known || null);
     res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
-    res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+    res.json({ ok: true, resumeUrl: resumeUrl(req, s.id) });
   }));
 
   /* Start: is there room for a new conversation today? started: this device already has one. */
@@ -350,14 +362,14 @@ export function installOnboardingRoutes({ app }) {
   /* Start a conversation with Rodo with no invitation code. A device that already has one carries on with it. */
   app.post('/api/session/start', wrap(async (req, res) => {
     const mine = await loadSession(req).catch(() => null);
-    if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` });
+    if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: resumeUrl(req, mine.id) });
     if (await limited(req, 'start', 6, 3600e3)) return res.status(429).json({ error: 'Too many new conversations from here. Please try again later.' });
     if (!(await startOpen())) return res.json({ ok: false, full: true, message: START_FULL });
     const token = randomToken();
     const s = await store.createSession(token, null, null);
     await store.updateSession(s.id, { source: 'start' });
     res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
-    res.json({ ok: true, resumeUrl: `${baseUrl(req)}/resume/${token}` });
+    res.json({ ok: true, resumeUrl: resumeUrl(req, s.id) });
   }));
 
   /* When today's conversations are full: name and contact details, saved as an access request. */
@@ -434,14 +446,17 @@ export function installOnboardingRoutes({ app }) {
   installAppleRoutes({ app, wrap, limited, finishSignIn });
 
   app.get('/resume/:token', wrap(async (req, res) => {
-    const token = clean(req.params.token, 64);
-    const s = token ? await store.getSession(sessionIdFor(token)) : null;
+    const id = resumeId(clean(req.params.token, 200));
+    const s = id ? await store.getSession(id) : null;
     if (!s) return res.redirect('/start?resume=invalid');
-    res.cookie(SESSION_COOKIE, token, { ...cookieOpts, maxAge: 90 * 864e5 });
+    if (await store.getPilot(id)) return res.redirect('/pilot');
+    const exp = Date.now() + OWNER_MS;
+    res.clearCookie(SESSION_COOKIE, cookieOpts); // another conversation on this device must not win over the link's
+    res.cookie(OWNER_COOKIE, ownerCookie(id, exp), { ...cookieOpts, maxAge: OWNER_MS });
     res.redirect('/onboard');
   }));
 
-  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: req.cookies[SESSION_COOKIE] ? `${baseUrl(req)}/resume/${req.cookies[SESSION_COOKIE]}` : null })));
+  app.get('/api/session', needSession, wrap(async (req, res) => res.json({ ...(await sessionState(req.s)), resumeUrl: req.cookies[SESSION_COOKIE] && !(await store.getPilot(req.s.id)) ? resumeUrl(req, req.s.id) : null })));
 
   /* Set the email and password the owner signs in with (also their workspace sign-in later). */
   app.post('/api/session/login-setup', needSession, wrap(async (req, res) => {

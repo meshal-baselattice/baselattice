@@ -16,7 +16,8 @@ import crypto from 'node:crypto';
 import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
-import { recordValues, deriveValues, gateOf, canUse, moduleRec, MAX_LINES } from './made.js';
+import { recordTitle } from './titles.js';
+import { recordValues, deriveValues, toCopyFrom, numberField, gateOf, canUse, moduleRec, MAX_LINES } from './made.js';
 import { mailEnabled, sendOwnerNotice, notifyAdminOfIncident } from './mail.js';
 import { config } from './config.js';
 import { xlsxToCsv } from './sheets.js';
@@ -254,7 +255,14 @@ function cellValue(f, raw, refIndex) {
     default: return v;
   }
 }
-const titleKey = (entity, values) => norm(values[entity.title] ?? '');
+/* L05 (case 03): a row is the same record when it has the same name, except where many records share it. An invoice is
+   itself by its number: named by its shop, 204 of 224 invoices were taken for repeats of the first 20. A list named by
+   a link, a date or a figure has no name of its own, so without a number each row is its own record ('' here). */
+const titleKey = (entity, values) => {
+  const n = numberField(entity), t = entity.fields.find(f => f.key === entity.title);
+  if (n && String(values[n.key] ?? '').trim()) return norm(values[n.key]);
+  return n?.key === entity.title || ['ref', 'date', 'number', 'money', 'select', 'yesno'].includes(t?.type) || (n && ['invoice', 'order', 'payment'].includes(entity.base)) ? '' : norm(values[entity.title] ?? '');
+};
 
 /* ---------- imports that fit the file (24 Dec 2026, Time House B01 B03 B10 B11 B30 B31 B32) ----------
    Besides a column for each field (mapping: field key → column), an import may:
@@ -369,14 +377,15 @@ export function planImport({ entity, appKey, rows, mapping, records, fileHash, e
   const map = mapping && typeof mapping === 'object' ? mapping : autoMap(entity, header);
   const live = records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting);
   const links = linkIndex(live);
+  const from = toCopyFrom(entity, records); // linked records as their lists show them, for the copies
   const refs = new Map(live.map(r => [r.id, `${r.app}.${r.entity}`]));
   const mine = live.filter(r => r.app === appKey && r.entity === entity.key);
-  const existing = new Map(mine.map(r => [titleKey(entity, r.values || {}), r]));
+  const existing = new Map(mine.map(r => [titleKey(entity, r.values || {}), r]).filter(([k]) => k));
   const existingLoose = new Map(mine.map(r => [norm(unmarked(r.values?.[entity.title]).name), r]).filter(([k]) => k));
   const lineFields = entity.fields.filter(f => f.type === 'lines' && x.lines[f.key]);
   const grouped = Number.isInteger(x.group) && lineFields.length > 0;
   // Grouped by the list's own name (a document number): a saved record of that name is the same record.
-  const byName = grouped && x.group === map[entity.title];
+  const byName = grouped && Number.isInteger(x.group) && [map[entity.title], map[numberField(entity)?.key]].includes(x.group);
   const nameOf = ref => { const [a, e] = String(ref || '').split('.'); return (specs.find(m => m.key === a)?.entities.find(y => y.key === e)?.name || 'record').toLowerCase(); };
   const totals = {};
   for (const f of entity.fields) if (['money', 'number'].includes(f.type) && !f.formula && (Number.isInteger(map[f.key]) || x.values[f.key] !== undefined)) totals[f.key] = { label: f.label, source: 0, imported: 0 };
@@ -469,7 +478,7 @@ export function planImport({ entity, appKey, rows, mapping, records, fileHash, e
     const rowHash = (grouped ? hash(`${fileHash}|group|${u.key.toLowerCase()}|${u.part?.n || 1}|${u.nokey ? u.rows[0].row : ''}`) : hash(`${fileHash}|${cells.join('\u0001')}`)).slice(0, 24);
     let status = 'new', clean = null, likely = '';
     // As a form saves it: copies and worked-out figures (an order's total from its rows), then checked.
-    if (!why) { try { clean = deriveValues(entity, recordValues(entity, deriveValues(entity, values, records), { refs }), records); } catch (e) { why = e.message; } }
+    if (!why) { try { clean = deriveValues(entity, recordValues(entity, deriveValues(entity, values, from), { refs }), from); } catch (e) { why = e.message; } }
     const key = clean ? (grouped && !byName ? rowHash : titleKey(entity, clean) || rowHash) : null;
     if (why) status = 'invalid';
     else if (seen.has(key)) { status = 'duplicate'; why = 'Same as an earlier row in this file.'; }
@@ -725,7 +734,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
         const v = String(r.values?.[f.key] ?? '').trim().toLowerCase();
         return v ? [v, ...(f.type === 'phone' && phoneKey(v) ? [phoneKey(v)] : [])] : [];
       });
-      return { ...r, titleOf: { ref: `${r.app}.${r.entity}`, title: r.values?.[e.title] ?? '', keys } };
+      return { ...r, titleOf: { ref: `${r.app}.${r.entity}`, title: recordTitle(r, specs, records), keys } };
     });
     const rows = parseCsv(file.text);
     return { records: titled, mod, entity, file, rows, specs, target: `${mod.key}.${entity.key}` };

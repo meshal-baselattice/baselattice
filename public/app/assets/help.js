@@ -133,7 +133,8 @@
     try {
       const r = await call(`/api/ws/help/verdict/${encodeURIComponent(key)}`, { good: good === 'yes' });
       st.data.verdicts = { ...(st.data.verdicts || {}), [key]: { good: r.good, no: r.no } };
-      if (r.good) { el.innerHTML = `<p>${ICON.check} Thank you. Rodo keeps it as it is.</p>`; setTimeout(() => el.remove(), 2500); return; }
+      try { localStorage.setItem('hp-v-day', new Date().toDateString()); } catch { /* fine */ } // Attention asks about one module a day
+      if (r.good) { el.innerHTML = `<p>${ICON.check} Thank you. Rodo keeps it as it is.</p>`; setTimeout(() => { el.remove(); window.BLAssistant?.repaint?.(); }, 2500); return; }
       if (r.toTeam) { el.innerHTML = `<p>Sorry it still isn’t right. It’s being set up (${esc(r.request?.ref || '')}), and Rodo tells you in the chat when it’s fixed.</p>`; window.BLAssistant?.refresh?.(); return; }
       el.remove();
       (window.BLAssistant?.compose || window.BLAssistant?.bar)?.(`${name} isn’t what I need yet: `);

@@ -1,5 +1,6 @@
 /* Read model only. No model-generated claim becomes a confirmed business fact.
    Dates name capture/update times; absent real-world event dates remain null. */
+import { recordTitle } from './titles.js';
 const ROUTES = { member: 'team', project: 'projects', task: 'tasks', invoice: 'money-in', bill: 'money-out', entry: 'pnl', customer: 'customers', supplier: 'suppliers', sales_order: 'sales-orders', purchase_order: 'purchase-orders', receipt: 'receipts', product: 'products', contract: 'contracts', reminder: 'reminders', risk: 'risks' };
 const title = r => r.title || r.name || r.number || r.customer || r.supplier || r.category || (r.type === 'fact' && r.text) || r.type;
 const recordHref = (type, id) => type === 'fact' ? `#facts?fact=${encodeURIComponent(id)}` : type === 'decision' ? `#decisions?id=${encodeURIComponent(id)}` : `#${ROUTES[type] || 'workspace'}?record=${encodeURIComponent(id)}`;
@@ -37,8 +38,8 @@ function namer(records) {
     if (!r) return '';
     if (r.type === 'made_module') return r.spec?.name || '';
     if (r.type === 'made') {
-      const spec = modOf(r.app)?.spec, e = spec?.entities?.find(x => x.key === r.entity), v = e && r.values?.[e.title];
-      return String(v ?? '').trim() || (e ? `${e.name || 'A record'}${spec?.name ? ` in ${spec.name}` : ''}` : '');
+      const spec = modOf(r.app)?.spec, e = spec?.entities?.find(x => x.key === r.entity), v = e && recordTitle(r, [spec, ...mods.map(m => m.spec).filter(Boolean)], byId);
+      return String(v || '').trim() || (e ? `${e.name || 'A record'}${spec?.name ? ` in ${spec.name}` : ''}` : '');
     }
     return '';
   };

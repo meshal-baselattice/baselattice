@@ -85,10 +85,12 @@
   const jobFailed = () => V?.job?.status === 'failed' && Date.now() - Date.parse(V.job.started_at) < 15 * 60e3 ? V.job.error : '';
   function follow() {
     const j = V?.job;
-    if (j?.status === 'running') { designStart = Date.parse(j.started_at) || designStart; designAsk = j.change || ''; if (!poll) poll = setTimeout(() => { poll = null; if (/^#(made|modules|rodo)\b/.test(location.hash)) load({ quiet: true }); }, 3000); }
+    if (j?.status === 'running') { designStart = Date.parse(j.started_at) || designStart; designAsk = j.change || ''; }
+    // Between two modules of one plan nothing runs for a moment: keep looking while any is still to come.
+    if (j?.status === 'running' || V?.queue?.length) { if (!poll) poll = setTimeout(() => { poll = null; if (/^#(made|modules|rodo)\b/.test(location.hash)) load({ quiet: true }); }, 3000); }
   }
   /* While Rodo works, the page only redraws when something changed, so the tile he is painting keeps moving. */
-  const sig = () => JSON.stringify([V?.job?.id, V?.job?.status, (V?.modules || []).map(m => `${m.key}:${m.status}:${m.version}`), (V?.records || []).length]);
+  const sig = () => JSON.stringify([V?.job?.id, V?.job?.status, V?.queue, V?.unmade, (V?.modules || []).map(m => `${m.key}:${m.status}:${m.version}`), (V?.records || []).length]);
   const inChat = () => /^#rodo\b/.test(location.hash);
   const modOf = key => V?.modules.find(x => x.key === key) || null;
   // B82: a list a teammate's modules link to but their role does not use comes as names only, for choosing; never listed.
@@ -103,11 +105,13 @@
   // A record named by a date or a figure reads as one (29 Dec 2026, not 2026-12-29).
   // B142: a record whose name is empty is named by its number, else its first date ("WC-2611001", not "(no name)").
   const filledIn = (rec, f) => f && rec?.values?.[f.key] != null && rec.values[f.key] !== '';
-  const titleOf = (rec, entity) => {
+  const titleOf = (rec, entity, depth = 0) => {
     let f = entity?.fields?.find(x => x.key === entity.title);
     if (!filledIn(rec, f) && entity?.fields) f = [codeOf(entity), entity.fields.find(x => x.type === 'date')].find(x => filledIn(rec, x)) || f;
     const v = f ? rec?.values?.[f.key] : rec?.values?.[entity?.title];
     if (v == null || v === '') return '(no name)';
+    // Named by a link (a delivery by its shop): the linked record's own name, never its id (28 Dec 2026).
+    if (f?.type === 'ref') { const r = byId(v); return r && depth < 3 ? titleOf(r, findEntity(f.ref), depth + 1) : '(no name)'; }
     return f?.type === 'date' ? A.date(v, true) : ['money', 'number'].includes(f?.type) ? show(f, v, rec) : String(v);
   };
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
@@ -170,9 +174,13 @@
   }
   /* period and due: the status words come from the design. */
   // SPEC 5f (B165): a due date is also done while a choice holds a value that finishes the record (Paid, Cancelled).
+  // SPEC 5f (28 Dec 2026): a figure there (Still owed) is finished once nothing is left, written "0": 0 or below.
+  const stateWord = v => (typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' && v <= 0 ? '0' : String(v ?? ''));
+  const isFigure = f => ['number', 'money'].includes(f?.type);
+  const doneWords = (d, e) => (isFigure(e.fields.find(f => f.key === d.done_when.field)) ? 'nothing is left to pay' : orWords(d.done_when.values));
   const doneWhen = d => (d?.done_when?.field && Array.isArray(d.done_when.values) && d.done_when.values.length ? d.done_when : null);
   const orWords = vs => (vs.length > 1 ? `${vs.slice(0, -1).join(', ')} or ${vs[vs.length - 1]}` : vs.join(''));
-  const dueDone = (d, v) => !!(d.done && v[d.done]) || !!(doneWhen(d) && d.done_when.values.includes(String(v[d.done_when.field] ?? '')));
+  const dueDone = (d, v) => !!(d.done && v[d.done]) || !!(doneWhen(d) && d.done_when.values.includes(stateWord(v[d.done_when.field])));
   function status(rec, e) {
     const v = rec.values || {}, t = today();
     // An end date alone is enough: a vehicle's insurance has an expiry but often no start typed in (case 02, row 103).
@@ -199,9 +207,11 @@
       loading = false;
       // In Rodo's chat only the module cards change, never the chat itself, so the owner's typing is not interrupted.
       if (inChat()) fillChat(document);
-      else if (!quiet || sig() !== was) A.draw();
+      else if (!quiet || sig() !== was) redraw();
     }
   }
+  /* A refresh nobody asked for never redraws a form being typed in: closing or saving the form draws the page again. */
+  const redraw = () => { if (!unsaved()) A.draw(); };
   async function act(kind, fn) {
     if (busy) return;
     busy = kind; err = ''; A.draw();
@@ -366,6 +376,7 @@
     if (e.target.closest?.('[data-mf-create]')) { const B = window.BLAssistant; B?.ask ? B.ask('I need a new module.') : B?.bar?.('Make a module for '); }
     const again = e.target.closest?.('[data-mf-build]'); if (again) build(again.dataset.mfBuild);
     // B06: Try again on Modules: the same change, or the first modules from the interview; a refusal shows at once.
+    const later = e.target.closest?.('[data-mf-unmade]'); if (later && A && !busy) design({ unmade: later.dataset.mfUnmade }).finally(() => load({ quiet: true }));
     const give = e.target.closest?.('[data-mf-give]'); if (give && A && !busy) giveRole(give.dataset.mfGive);
     if (e.target.closest?.('[data-mf-retry]') && A && !busy) { const j = V?.job; design(j?.change ? { change: j.change } : {}).finally(() => load({ quiet: true })); }
   });
@@ -477,7 +488,10 @@
     // B104: while Rodo's modules load (a second or more after a reload), their place shows waiting tiles, so nothing
     // looks gone.
     if (!V) { if (!loading) load(); return find ? '' : `<section class="ws-mod-group mf-group" aria-busy="true"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p></div><div class="mf-tiles">${'<div class="mf-tile mf-tile-wait" aria-hidden="true"><span class="mf-wait-ic"></span><span class="mf-wait-t"><span></span><span></span></span></div>'.repeat(3)}</div><p class="vh" role="status">Loading your modules…</p></section>`; }
+    if (designing() || V.queue?.length) follow(); // back on Modules after another page: carry on looking
     const making = designing() ? paintTile(V.job?.change || designAsk) : building ? paintTile(building) : '';
+    const still = teammate() || String(find || '').trim() ? '' : (V.queue || []).map(n => `<div class="mf-tile mf-off mf-next-tile"><span class="ws-mod-ic">${svg('box')}</span><span class="mf-tile-txt"><strong>${esc(n)}</strong><small>Rodo makes this one next</small></span></div>`).join('')
+      + (V.unmade || []).map(n => `<div class="mf-tile mf-off mf-next-tile"><span class="ws-mod-ic">${svg('box')}</span><span class="mf-tile-txt"><strong>${esc(n)}</strong><small>Not made yet</small></span><button type="button" class="ws-btn small" data-mf-unmade="${esc(n)}" ${busy || designing() ? 'disabled' : ''}>Make it now</button></div>`).join('');
     const f = String(find || '').trim().toLowerCase();
     const on = newestFirst(listed(V.modules).filter(m => m.status === 'ACTIVE' && (!f || `${m.name} ${m.spec?.entities?.map(e => e.plural).join(' ') || ''}`.toLowerCase().includes(f)))).map(m => tileOf(m, true)).join('');
     const create = A.owner?.() === false || !withCreate ? '' : `<button type="button" class="mf-tile mf-create" data-mf-create title="Tell Rodo what to keep or track. He makes it in 1 to 3 minutes."><span class="ws-mod-ic mf-create-ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="mf-tile-txt"><strong>Create a module</strong></span></button>`;
@@ -488,16 +502,16 @@
     const cannot = withCannot && !teammate() && !f && V.cannot?.length ? `<details class="mf-cannot"><summary>What Rodo can’t build (${V.cannot.length})</summary><p class="ws-small">Ask the team if you need these.</p><ul>${V.cannot.map(c => `<li><b>${esc(c.need)}</b><small>${esc(c.why)}</small></li>`).join('')}</ul></details>` : '';
     // B06: modules that could not be made (the first ones after the interview, or a change asked for today) say so here
     // with Try again, after a reload too; Rodo's message "Open Modules and tap Try again" now finds the button.
-    const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
+    const j = V.job, gone = !teammate() && !making && j?.status === 'failed' && !j.name && (!j.change || Date.now() - Date.parse(j.started_at) < 864e5) ? j : null;
     const failed = gone && !f ? `<div class="mf-paint-fail mf-fail-note"><p class="mf-err" role="alert"><b>${gone.change ? `Not made yet: “${esc(gone.change.length > 90 ? `${gone.change.slice(0, 89)}…` : gone.change)}”` : 'Your modules are not made yet'}</b><br>${esc(gone.error || 'Rodo could not make them just now.')}</p><button type="button" class="ws-btn small" data-mf-retry>Try again</button></div>` : '';
     if (f && !on) return '';
     // Hanan (24 Dec 2026): a teammate saw only Tasks and the owner was never told. Teammates whose role uses no
     // module are named here, with one tap to let that role use every module (each role still sees only what it may).
     const blind = !teammate() && !f && V.modules.some(m => m.status === 'ACTIVE') ? teamGaps() : '';
-    if (!on && !notOn && !making && !create && !failed) return teammate() && !f ? '<section class="ws-mod-group mf-group"><p class="ws-muted mf-none">No modules for you yet. The owner chooses which modules your role uses.</p></section>' : '';
+    if (!on && !notOn && !making && !still && !create && !failed) return teammate() && !f ? '<section class="ws-mod-group mf-group"><p class="ws-muted mf-none">No modules for you yet. The owner chooses which modules your role uses.</p></section>' : '';
     setTimeout(typeIn, 0);
     // Create a module is the first tile (23 Dec 2026); on Modules it is a button in the page head instead (25 Dec 2026).
-    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p></div>${blind}${failed}<div class="mf-tiles">${create}${making}${on}${notOn}</div>${cannot}</section>`;
+    return `<section class="ws-mod-group mf-group"><div class="mf-group-h"><p class="ws-mod-h">${teammate() ? 'Your lists' : 'Made for you'}</p></div>${blind}${failed}<div class="mf-tiles">${create}${making}${on}${notOn}${still}</div>${cannot}</section>`;
   }
 
   /* The teammates whose role uses no module yet, by role: "Staff member can’t see any module yet." */
@@ -527,7 +541,7 @@
       <a class="ws-btn ${m.status === 'ACTIVE' ? 'primary' : ''} mf-wide" href="${esc(s.href)}">${esc(s.action)}</a></article>`;
   }
   const shape = m => m.spec.entities.map(e => `<div class="mf-ent"><b>${esc(e.plural)}</b><ul>${e.fields.map(f => `<li>${esc(f.label)}</li>`).join('')}</ul>
-    ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}${doneWhen(e.due) ? ` unless ${esc(orWords(e.due.done_when.values))}` : ''}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
+    ${[e.period && `Shows ${esc(e.period.active.toLowerCase())}, ${esc(e.period.soon.toLowerCase())} and ${esc(e.period.ended.toLowerCase())}`, e.due && `Flags ${esc(e.due.label.toLowerCase())}${doneWhen(e.due) ? ` unless ${esc(doneWords(e.due, e))}` : ''}`, e.document && `Prints a ${esc(e.document.name)} as PDF`].filter(Boolean).map(t => `<p class="mf-blk">${t}</p>`).join('')}</div>`).join('');
 
   function overview() {
     const mods = newestFirst(listed(V.modules)), cannot = V.cannot || [];
@@ -590,7 +604,7 @@
   function watchRun() {
     clearTimeout(runPoll); runPoll = null;
     if (!V?.modules.some(m => m.run?.job)) return;
-    runPoll = setTimeout(async () => { try { V = await A.call('/api/ws/made'); } catch { /* the next draw shows the error */ } if (inChat()) fillChat(document); else A.draw(); watchRun(); }, 5000);
+    runPoll = setTimeout(async () => { try { V = await A.call('/api/ws/made'); } catch { /* the next draw shows the error */ } if (inChat()) fillChat(document); else redraw(); watchRun(); }, 5000);
   }
   function runPanel(m) {
     const r = m.run;
@@ -746,17 +760,17 @@
   const CONTACT = { whatsapp: 'WhatsApp', call: 'Call', email: 'Email' };
   /* A message carries the record's items as lines people can read ("• Pergola · 1 · AED 5,600"), where the template
      names the lines field, or at the end when it doesn't (case 02, row 78). */
-  const itemsText = (f, rec) => {
+  const itemsText = (f, rec, e) => {
     const rows = Array.isArray(rec.values?.[f.key]) ? rec.values[f.key] : [];
     const cell = (c, row) => { const v = row?.[c.key]; if (v == null || v === '') return ''; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
-    const out = rows.map(row => (f.columns || []).map(c => cell(c, row)).filter(Boolean).join(' · ')).filter(Boolean);
+    const out = rows.map(row => paperCols(f, e).map(c => cell(c, row)).filter(Boolean).join(' · ')).filter(Boolean);
     return out.slice(0, 15).map(l => `• ${l}`).join('\n') + (out.length > 15 ? `\n…and ${out.length - 15} more` : '');
   };
   const message = (template, rec, e, withItems = false) => {
     let used = false;
-    const text = String(template || '').replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => { const f = e.fields.find(x => x.key === p && x.type === 'lines'); if (f) { used = true; return `\n${itemsText(f, rec)}\n`; } return fieldText(p, rec, e); }).replace(/\n{3,}/g, '\n\n').trim();
+    const text = String(template || '').replace(/\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, (_, p) => { const f = e.fields.find(x => x.key === p && x.type === 'lines'); if (f) { used = true; return `\n${itemsText(f, rec, e)}\n`; } return fieldText(p, rec, e); }).replace(/\n{3,}/g, '\n\n').trim();
     if (!withItems || used || !text) return text;
-    const items = e.fields.filter(f => f.type === 'lines').map(f => itemsText(f, rec)).filter(Boolean).join('\n');
+    const items = e.fields.filter(f => f.type === 'lines').map(f => itemsText(f, rec, e)).filter(Boolean).join('\n');
     return items ? `${text}\n\n${items}` : text;
   };
   function contactRow(rec, e, compact = false) {
@@ -786,7 +800,7 @@
   }
   /* B93/B97 (24 Dec 2026): a record in a final state (an issued invoice) is locked for teammates: they may change only
      what the lock leaves open, and move it on to another final state. The number the list gave is theirs to read only. */
-  const stateNow = (e, rec) => { const v = rec?.values?.[e.lock?.field]; return typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? ''); };
+  const stateNow = (e, rec) => stateWord(rec?.values?.[e.lock?.field]);
   const lockedNow = (e, rec) => !!(e.lock && rec && e.lock.values.includes(stateNow(e, rec)));
   function fixedOf(e, rec) {
     const out = new Set();
@@ -798,7 +812,7 @@
   }
   function lockNote(e, rec) {
     if (!lockedNow(e, rec)) return '';
-    const lf = e.fields.find(f => f.key === e.lock.field), state = lf?.type === 'yesno' ? `marked ${lf.label}` : stateNow(e, rec);
+    const lf = e.fields.find(f => f.key === e.lock.field), state = lf?.type === 'yesno' ? `marked ${lf.label}` : isFigure(lf) ? 'fully paid' : stateNow(e, rec);
     const open = (e.lock.open || []).map(k => e.fields.find(f => f.key === k)?.label).filter(Boolean);
     return `<p class="mf-lock" role="note">${teammate() ? `This ${esc(low(e.name))} is ${esc(state)}, so only the owner can change it now.${open.length ? ` You can still change ${esc(open.join(', '))}.` : ''}` : `This ${esc(low(e.name))} is ${esc(state)}: your teammates can no longer change it.`}</p>`;
   }
@@ -870,11 +884,14 @@
     return `<div class="mf mf-recpage"><button type="button" class="mf-back" data-mf="cancel">${BACK}<span>${esc(e.plural)}</span></button>
       ${form(m, e)}${rec ? storyView(rec, e) : ''}</div>`;
   }
+  /* A large total is written smaller, on one line, never cut inside the number (L14, case 03): --n is its length. */
+  const bigFigure = v => `<strong style="--n:${Math.max(...v.split(' + ').map(x => x.length))}">${v.split(' + ').map(x => `<span class="mf-fig">${esc(x)}</span>`).join(' + ')}</strong>`;
   function tilesView(m, e) {
     if (!e.tiles?.length) return [];
     const all = records(m.key, e.key);
     return e.tiles.map(t => {
-      const hit = r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : v === t.where_value; };
+      const wf = e.fields.find(x => x.key === t.where_field);
+      const hit = r => { const v = r.values?.[t.where_field]; return t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : isFigure(wf) ? stateWord(v) === t.where_value : v === t.where_value; };
       const rows = t.where_field ? all.filter(r => (t.where_op === 'is_not' ? !hit(r) : hit(r))) : all;
       const f = e.fields.find(x => x.key === t.field);
       // A sum never adds different currencies together: one total per currency.
@@ -1046,11 +1063,13 @@
       const parts = [c.new && `${nfi(c.new)} new`, c.update && `${nfi(c.update)} to update`, c.same && `${nfi(c.same)} already here`, c.duplicate && `${nfi(c.duplicate)} repeated`, c.invalid && `${nfi(c.invalid)} with a problem`, c.likely && `${nfi(c.likely)} left out`].filter(Boolean);
       const count = `<p class="mf-imp-count"><b>${nfi(c.rows)} row${c.rows === 1 ? '' : 's'}</b> in ${esc(p.file?.name || 'your file')}${c.other ? ` (${nfi(c.other)} of another kind left out)` : ''}${p.grouped ? ` make ${nfi(c.records)} ${c.records === 1 ? esc(one) : esc(plural)}` : ''}${parts.length ? `: ${parts.join(' · ')}` : ''}.</p>`;
       const probs = (p.problems || []).filter(x => x.status !== 'likely');
+      // Most rows reading as repeats means the file names its records by a column this list does not use (28 Dec 2026).
+      const repeats = c.duplicate && c.duplicate > c.rows / 4 ? `<p class="mf-warn" role="note">${nfi(c.duplicate)} of ${nfi(c.rows)} rows look like repeats of another row, so they would stay out. If each row is its own ${esc(one)}, choose the column with its number under “Which column fills which field”.</p>` : '';
       // A part the owner opened stays open while the preview redraws after each change.
       const opened = (k, first) => ((imp.open ||= {})[k] ?? first ? 'open' : '');
       return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
         ${imp.said || p.rodo ? `<p class="mf-imp-said">${esc(imp.said || p.rodo)}</p>` : ''}
-        ${kinds}${count}${list}
+        ${kinds}${count}${repeats}${list}
         ${matches ? `<details class="mf-imp-more" data-mf-open="match" ${opened('match', true)}><summary>Match your file’s words${unmatchedRows ? ` <small>${nfi(unmatchedRows)}</small>` : ''}</summary><p class="mf-imp-hint">These words aren’t choices or names in this list yet. Match each one, or leave it.</p>${matches}</details>` : ''}
         ${likelyNote}
         <details class="mf-imp-more" data-mf-open="map" ${opened('map', !go && !!c.invalid)}><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.filter(importable).map(pick).join('')}${groupPick}${rowFields.map(linesPick).join('')}</div></details>
@@ -1362,7 +1381,7 @@
       const moves = (m.rules || []).map(r => r.entity).find(k => k !== e.key && m.entities.some(x => x.key === k));
       const neg = list.some(([, v]) => below(v));
       const hint = neg ? `<p class="mf-neg-hint" role="note">Below zero: more went out than came in. ${moves && !teammate() ? `<a class="ws-link" href="#made?m=${esc(m.key)}&e=${esc(moves)}">Add the opening stock</a>` : 'Add the opening stock to put it right.'}</p>` : '';
-      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile${below(v) ? ' neg' : ''}"><span>${esc(l)}</span><strong>${esc(String(v).replace(/(\d)\.00\b/g, '$1'))}</strong></div>`).join('')}</div>${hint}` : '';
+      return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile${below(v) ? ' neg' : ''}"><span>${esc(l)}</span>${bigFigure(String(v).replace(/(\d)\.00\b/g, '$1'))}</div>`).join('')}</div>${hint}` : '';
     })();
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
     const sorted = list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -1396,20 +1415,36 @@
       ${importView(m, e)}
       ${editing ? `<div class="mf-scrim" data-mf="cancel" aria-hidden="true"></div><div class="mf-sheet" role="dialog" aria-modal="true" aria-labelledby="mf-form-h" tabindex="-1"><button type="button" class="mf-sheet-x" data-mf="cancel" aria-label="Close">${CLOSE}</button>${form(m, e)}${editing !== 'new' && byId(editing) ? storyView(byId(editing), e) : ''}</div>` : ''}
       ${records(m.key, e.key).length ? `<div class="ws-tools"><label class="ws-filter-q"><span class="vh">Search ${esc(low(e.plural))}</span><input type="search" id="mf-q" value="${esc(q)}" placeholder="Search"></label>${editing || !canAdd ? '' : `<button type="button" class="mf-icon mf-plus" data-mf="new" aria-label="${esc(e.add)}" title="${esc(e.add)}">${PLUS_ICON}</button>`}${more(true)}</div>${filterChips(pkey, F, fon)}${shownLine}
-        ${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
-        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => cellOf(f, r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}"${['number', 'money'].includes(shown[i].type) && Number(r.values?.[shown[i].key]) < 0 ? ' class="mf-neg"' : ''}>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}`
+        <div class="mf-scroll" data-k="${esc(pkey)}">${photo ? `<div class="mf-plist" data-mf-list="${esc(pkey)}">${rows.length ? photoTiles(e, rows) : '<p class="mf-small">Nothing matches. Try another search or filter.</p>'}</div>`
+        : `<div class="ws-table-wrap mf-cards-wrap" data-mf-list="${esc(pkey)}"><table class="ws-table ws-click mf-rows"><thead><tr>${shown.map(f => `<th>${esc(listLabel(f))}</th>`).join('')}${e.period || e.due ? '<th></th>' : ''}<th class="mf-meta"></th><th class="mf-chev"><span class="vh">Open</span></th></tr></thead><tbody>${rows.map(r => { const cells = shown.map(f => cellOf(f, r)); return `<tr data-mf-edit="${esc(r.id)}" tabindex="0">${cells.map((c, i) => `<td data-l="${esc(listLabel(shown[i]))}"${['number', 'money'].includes(shown[i].type) && Number(r.values?.[shown[i].key]) < 0 ? ' class="mf-neg"' : ''}>${esc(c)}</td>`).join('')}${e.period || e.due ? `<td class="mf-st">${chip(status(r, e))}</td>` : ''}<td class="mf-meta">${esc(cells.slice(1).filter(Boolean).join(' · '))}</td><td class="mf-chev" aria-hidden="true">${CHEVRON}</td></tr>`; }).join('') || `<tr><td colspan="${shown.length + 3}">Nothing matches your search.</td></tr>`}</tbody></table></div>`}${pages_}</div>`
         : editing || (imp?.app === m.key && imp?.entity === e.key) ? '' : `<div class="ws-empty mf-empty"><span class="mf-empty-ic" aria-hidden="true">${PLUS_ICON}</span><p>${esc(e.empty || `No ${low(e.plural)} yet.`)}</p><div class="ws-row">${canAdd ? `<button type="button" class="ws-btn primary" data-mf="new" ${busy ? 'disabled' : ''}>${busy === `data:${m.key}` ? 'One moment…' : esc(e.add)}</button>` : ''}${canImport ? `<button type="button" class="ws-btn ghost" data-mf="import">${UPLOAD_ICON}Import from a file</button>` : ''}${moreBy === 'card' ? more(false) : ''}</div>${canAdd ? `<p class="mf-empty-hint">${teammate() ? 'Have a list? Paste it to Rodo in the <a class="ws-link" href="#rodo">Rodo tab</a> and add it all at once.' : 'Have a list? Paste it to Rodo below and add it all at once.'}</p>` : ''}${errOnly()}</div>`}
       ${sum?.run?.granted && sum.run.on && sum.run.entity === e.key ? `<p class="mf-small">Rodo adds ${sum.run.count} a day from ${hourWord(sum.run.hour)}. <a class="ws-link" href="#made?d=${esc(m.key)}">Change the daily run</a></p>` : ''}
 </div>`;
   }
 
   /* ---------- a document: the template filled in, with the logo; the browser saves it as PDF ---------- */
+  /* What only the owner should read never goes on a paper or into a message (28 Dec 2026: a shop's order printed our cost
+     and margin): margin and profit always; a cost too, unless it is a purchase, where it is the price. */
+  function ownerOnly(f, e, among = e?.fields || []) {
+    if (!isFigure(f)) return false;
+    if (f.private && !['purchase', 'in', 'vendor'].includes(e?.role)) return true; // Rodo marked it as the owner's own (B96)
+    const label = String(f.label || '');
+    if (/\b(margin|profit|mark-?up)\b/i.test(label)) return true;
+    if (!/\bcosts?\b|\blanded\b|\b(buying|purchase) price\b/i.test(label) || /\b(delivery|shipping|freight|install\w*|service|labou?r)\b/i.test(label)) return false;
+    if (['purchase', 'in', 'vendor'].includes(e?.role)) return false;
+    return ['sale', 'out', 'customer'].includes(e?.role) || among.some(x => x !== f && x.type === 'money' && !/\bcosts?\b|\blanded\b|margin|profit/i.test(x.label || ''));
+  }
+  const paperCols = (f, e) => (f.columns || []).filter(c => !ownerOnly(c, e, f.columns));
+  const PATHS = /\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g;
+  const hiddenPath = (path, e) => { const [a, b] = path.split('.'), f = e.fields.find(x => x.key === a); if (!f) return false; if (!b) return ownerOnly(f, e); const le = f.type === 'ref' && findEntity(f.ref), lf = le && le.fields.find(x => x.key === b); return !!lf && (ownerOnly(lf, e, le.fields) || (!['purchase', 'in', 'vendor'].includes(e.role) && ownerOnly(lf, le))); };
+  /* The template without the lines that only show such a figure. */
+  const paperText = (tpl, e) => String(tpl || '').split('\n').filter(l => { const h = [...l.matchAll(PATHS)]; return !h.length || !h.every(x => hiddenPath(x[1], e)); }).join('\n');
   /* One {{path}} of a template as text: a field, a field of a linked record, the business or today. */
   function fieldText(path, rec, e) {
     if (path === 'business') return (A.profile() || {}).companyName || '';
     if (path === 'today') return A.date(today(), true);
     const [a, b] = path.split('.'), f = e.fields.find(x => x.key === a);
-    if (!f) return '';
+    if (!f || hiddenPath(path, e)) return '';
     if (b && f.type === 'ref') { const linked = byId(rec.values?.[a]), le = findEntity(f.ref), lf = le?.fields.find(x => x.key === b); return linked && lf ? show(lf, linked.values?.[b], linked) : ''; }
     return f.type === 'date' ? (rec.values?.[a] ? A.date(rec.values[a], true) : '') : show(f, rec.values?.[a], rec);
   }
@@ -1419,11 +1454,11 @@
     const table = key => {
       const f = e.fields.find(x => x.key === key && x.type === 'lines');
       if (!f) return null;
-      const rows = Array.isArray(rec.values?.[key]) ? rec.values[key] : [], cols = f.columns || [];
+      const rows = Array.isArray(rec.values?.[key]) ? rec.values[key] : [], cols = paperCols(f, e);
       const cellText = (c, row) => { const v = row?.[c.key]; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
       return `<table class="mf-doc-lines"><thead><tr>${cols.map(c => `<th${['number', 'money'].includes(c.type) ? ' class="num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${cols.map(c => `<td${['number', 'money'].includes(c.type) ? ' class="num"' : ''}>${esc(cellText(c, row))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     };
-    return template.split(/\n{2,}/).map(block => {
+    return paperText(template, e).split(/\n{2,}/).map(block => {
       const t = block.trim();
       const only = /^\{\{\s*([a-z0-9_]+)\s*\}\}$/.exec(t), lines = only && table(only[1]);
       if (lines) return lines;
@@ -1840,9 +1875,9 @@
   let shareAfter = '';
   function docBlocks(rec, e) {
     const cellText = (c, row) => { const v = row?.[c.key]; if (c.type === 'ref') { const r = byId(v); return r ? titleOf(r, findEntity(c.ref)) : ''; } return show(c, v, rec); };
-    const tableOf = f => ({ type: 'table', cols: (f.columns || []).map(c => ({ label: c.label, num: ['number', 'money'].includes(c.type) })),
-      rows: (Array.isArray(rec.values?.[f.key]) ? rec.values[f.key] : []).map(row => (f.columns || []).map(c => cellText(c, row))) });
-    const out = [], tpl = e.document?.template;
+    const tableOf = f => ({ type: 'table', cols: paperCols(f, e).map(c => ({ label: c.label, num: ['number', 'money'].includes(c.type) })),
+      rows: (Array.isArray(rec.values?.[f.key]) ? rec.values[f.key] : []).map(row => paperCols(f, e).map(c => cellText(c, row))) });
+    const out = [], tpl = e.document?.template && paperText(e.document.template, e);
     if (tpl) {
       const PH = /\{\{\s*([a-z0-9_]+(?:\.[a-z0-9_]+)?)\s*\}\}/g, put = t => t.replace(PH, (_, p) => fieldText(p, rec, e));
       for (const block of tpl.split(/\n{2,}/)) {
@@ -1870,13 +1905,13 @@
     out.push({ type: 'title', text: titleOf(rec, e) });
     const sums = e.fields.filter(f => f.formula && /sum\(/.test(f.formula));
     for (const f of e.fields) {
-      if (f.key === e.title || sums.includes(f) || ['image', 'file'].includes(f.type)) continue;
+      if (f.key === e.title || sums.includes(f) || ['image', 'file'].includes(f.type) || ownerOnly(f, e)) continue;
       if (f.type === 'lines') { const t = tableOf(f); if (t.rows.length) out.push({ type: 'heading', text: f.label }, t); continue; }
       const v = rec.values?.[f.key];
       if (v == null || v === '') continue;
       out.push({ type: 'kv', label: f.label, value: f.type === 'date' ? A.date(v, true) : show(f, v, rec) });
     }
-    for (const f of sums) { const v = rec.values?.[f.key]; if (v != null && v !== '') out.push({ type: 'total', label: f.label, value: show(f, v, rec) }); }
+    for (const f of sums) { if (ownerOnly(f, e)) continue; const v = rec.values?.[f.key]; if (v != null && v !== '') out.push({ type: 'total', label: f.label, value: show(f, v, rec) }); }
     return out;
   }
   /* A4 pages drawn on canvases (180 dots an inch): the business and the document's name on top of each page. */

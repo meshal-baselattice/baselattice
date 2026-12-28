@@ -589,8 +589,8 @@ function renderInterview() {
           <label for="answer" class="vh">Your answer</label>
           <span class="vh" id="answer-hint">${S.turnsLeft === 0 ? 'Create your workspace from your saved answers.' : 'Leave out names of customers or staff.'}</span>
           <div class="rz">
-            <button class="rz-btn rz-plus" id="attach" type="button" aria-label="Add a file: text or CSV" ${canType ? '' : 'disabled'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-            <input type="file" id="attach-file" accept=".txt,.csv,.tsv,.md,text/plain,text/csv" hidden>
+            <button class="rz-btn rz-plus" id="attach" type="button" aria-label="Add a file: Excel, CSV or text" ${canType ? '' : 'disabled'}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <input type="file" id="attach-file" accept=".xlsx,.txt,.csv,.tsv,.md,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
             <textarea id="answer" rows="1" maxlength="3000" placeholder="${placeholder}" aria-describedby="answer-hint" ${canType ? '' : 'disabled'}>${esc(answerDraft)}</textarea>
             <button class="rz-btn rz-go rz-send" type="submit" aria-label="${sending ? 'Sending' : 'Send answer'}" ${canType && answerDraft.trim() ? '' : 'disabled'} ${canVoice && !answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.SEND}</button>
             ${canVoice && Voice.langChip ? Voice.langChip() : ''}${canVoice ? `<button class="rz-btn rz-go rz-hold" id="talk" type="button" aria-label="Hold to talk. Release to send. Or tap to start and tap again to send." ${answerDraft.trim() ? 'hidden' : ''}>${Voice.ICONS.MIC}</button>
@@ -643,10 +643,13 @@ function bindInterview() {
   $('attach-file')?.addEventListener('change', async e => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
-    if (f.size > 200000) { showErr('That file is too large. Copy the part that matters into the message instead.'); return; }
-    const text = (await f.text()).trim().slice(0, 3000 - answerDraft.length - 2);
-    const a = $('answer'); a.value = answerDraft.trim() ? `${answerDraft.trim()}\n\n${text}` : text;
-    a.dispatchEvent(new Event('input')); a.focus();
+    const before = answerDraft.trim(), room = 3000 - (before ? before.length + 2 : 0);
+    try {
+      const got = await fileText(f, room);
+      const a = $('answer'); a.value = [before, got.text].filter(Boolean).join('\n\n');
+      a.dispatchEvent(new Event('input')); a.focus();
+      if (got.note) showErr(got.note);
+    } catch (err) { showErr(err.message); }
   });
   const answer = $('answer'), sendBtn = $('composer').querySelector('.rz-send'), talkBtn = $('talk');
   // Past one line the text takes the full width and the buttons move to a row underneath (like ChatGPT).
@@ -1813,14 +1816,38 @@ function deleteDialog() {
   });
 }
 
+/* A file for the interview: its name, how many rows it has, and as many whole rows as fit in one answer. The owner is
+   always told when it is not all of it; the whole file goes in with Import once the workspace is open. */
+async function fileText(f, room) {
+  const name = f.name.slice(0, 80);
+  if (/^image\//.test(f.type) || /\.(pdf|xls|docx?|png|jpe?g|heic)$/i.test(name)) throw new Error('Here Rodo reads Excel (.xlsx), CSV and text files. Tell him in your own words, or send this file in your workspace later.');
+  if (f.size > 15e6) throw new Error('That file is too large. Copy the part that matters into the message instead.');
+  const sheet = /\.xlsx$/i.test(name), table = sheet || /\.(csv|tsv)$/i.test(name);
+  let read;
+  try { read = sheet ? await BLSheet.xlsxToCsv(await f.arrayBuffer()) : { text: await f.text() }; }
+  catch (e) { throw new Error(e.message === 'bad zip' ? 'We could not open that Excel file. Try saving it as CSV.' : e.message); }
+  const all = read.text.replace(/\r/g, '').trim();
+  if (!all) throw new Error('That file looks empty.');
+  if (!table) {
+    if (all.length <= room) return { text: all };
+    return { text: all.slice(0, Math.max(0, room)), note: 'Your file is longer than one answer, so only the first part is in the message. Check it before you send.' };
+  }
+  const lines = all.split('\n').filter(l => l.trim()), rows = read.rows ?? lines.length - 1;
+  const head = n => `${name} (${rows.toLocaleString('en-GB')} ${rows === 1 ? 'row' : 'rows'}${n < rows ? `, the first ${n} here` : ''}):`;
+  let n = 0, size = head(0).length + 1 + lines[0].length;
+  while (n + 1 < lines.length && size + 1 + lines[n + 1].length <= room - 12) size += 1 + lines[++n].length;
+  if (size > room) throw new Error('That sheet is too wide for one answer. Tell Rodo its column names instead.');
+  return { text: [head(n), ...lines.slice(0, n + 1)].join('\n'), note: n < rows ? `Rodo reads the first ${n} of ${rows.toLocaleString('en-GB')} rows here, enough to learn what you keep. You can import the whole file once your workspace opens.` : '' };
+}
+
 $('save-exit').addEventListener('click', () => {
   openDialog(`<h2 id="dlg-h">Pick up where you left off</h2>
-    <p>Your sent answers are saved. Return to this page on this device, or use your private planning link on another device:</p>
+    <p>Your sent answers are saved. Return to this page on this device${S?.resumeUrl ? ', or use your private planning link on another device:' : '.'}</p>
     ${S?.status === 'interview' && answerDraft.trim() ? '<p class="msg">Your unsent answer is kept only in this tab. Choose “Keep going” to send it or copy it before leaving. It will be lost if this tab is reloaded or closed.</p>' : ''}
-    <div class="copyrow"><input id="rl" readonly value="${esc(S?.resumeUrl || '')}" aria-label="Private planning link"><button class="btn sm" id="cp" type="button">Copy link</button></div>
-    <p class="sub" style="margin-top:10px">Keep this link private. Anyone with it can open your saved planning conversation.</p>
+    ${S?.resumeUrl ? `<div class="copyrow"><input id="rl" readonly value="${esc(S.resumeUrl)}" aria-label="Private planning link"><button class="btn sm" id="cp" type="button">Copy link</button></div>
+    <p class="sub" style="margin-top:10px">Keep this link private. Anyone with it can open your saved planning conversation. It works for 30 days, until your workspace opens.</p>` : ''}
     <div class="row"><a class="btn ghost" href="/">Go to the website</a><button class="btn ghost" type="button" data-close>Keep going</button></div>`);
-  $('cp').addEventListener('click', async () => {
+  $('cp')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('rl').value); $('cp').textContent = 'Copied'; } catch { $('rl').select(); }
   });
 });

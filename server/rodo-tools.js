@@ -4,6 +4,7 @@ import { TYPES } from './workspace.js';
 import { needsReview, isStale } from './facts.js';
 import { aiRecords, aiAlerts, aiHistory, aiMemory } from './ai-privacy.js';
 import { balance, paidSoFar, writtenOff } from './money.js';
+import { recordTitle } from './titles.js';
 import { runReport, checkSpec, RANGES, MEASURES, FILTER_OPS } from './reports.js';
 import { withRollups, linkCurrency, isOverdue } from './made.js';
 import { withBooks } from './books.js';
@@ -363,7 +364,8 @@ export function createRodoTools({ pilot = {}, profile = {}, records: allRecords 
   // Stock and figures across lists (books, rollups) worked out as the pages show them, so Rodo reads the same numbers.
   const madeRows = withRollups(withBooks(records.filter(r => r.type === 'made' && !r.sandbox && !r.locked && !r.deleting), madeSpecs, []), madeSpecs, null);
   const madeEntity = source => { const [m, e] = String(source || '').split('.'); return { mod: madeSpecs.find(x => x.key === m), entity: madeSpecs.find(x => x.key === m)?.entities.find(x => x.key === e) }; };
-  const madeTitle = id => { const r = madeRows.find(x => x.id === id); const e = r && madeEntity(`${r.app}.${r.entity}`).entity; return e ? String(r.values?.[e.title] ?? '') : ''; };
+  const madeById = new Map(madeRows.map(r => [r.id, r]));
+  const madeTitle = id => { const r = madeById.get(id); return r ? recordTitle(r, madeSpecs, madeById) : ''; };
   const moduleRecords = value => {
     const v = input(value, ['source', 'query', 'overdue', 'names', 'limit', 'offset']);
     if (!v.source) return { lists: madeSpecs.flatMap(m => m.entities.map(e => ({ source: `${m.key}.${e.key}`, name: `${m.name}: ${e.plural}`, count: madeRows.filter(r => r.app === m.key && r.entity === e.key).length, fields: e.fields.map(f => `${f.key} (${f.label}, ${f.type})`) }))), asOf: localTime || today };

@@ -52,12 +52,14 @@ export async function attentionFor(pilot, { at = new Date(), context, offset = 0
     const { proposal, evidence, ...view } = alert;
     return { ...view, state, ...(state === 'snoozed' && { until: choice.until }), ...(choice?.assignee && { assignee: choice.assignee, assignee_id: choice.assignee_id }), proposalAvailable: Boolean(proposal) };
   });
+  // Attention (28 Dec 2026): one alert on 100 records is one row to look at, so the badge counts rows, not records.
+  const rows = new Set(alerts.filter(alert => alert.state === 'open').map(alert => alert.group?.key || alert.id)).size;
   const start = Number.isInteger(offset) && offset >= 0 ? offset : 0;
   const size = Number.isInteger(limit) ? Math.max(1, Math.min(200, limit)) : 100;
   const page = alerts.slice(start, start + size);
   return {
     alerts: page, checkedAt: at.toISOString(), offset: start, nextOffset: start + page.length < alerts.length ? start + page.length : null, queueVersion: store.sha256(JSON.stringify([alerts.map(alert => [alert.id, alert.fingerprint, alert.state])])).slice(0, 24),
-    counts: { ...rules.counts, total: alerts.length, shown: page.length, omitted: alerts.length - page.length, open: alerts.filter(alert => alert.state === 'open').length, snoozed: alerts.filter(alert => alert.state === 'snoozed').length, dismissed: alerts.filter(alert => alert.state === 'dismissed').length, bad: alerts.filter(alert => alert.state === 'open' && alert.level === 'bad').length, warn: alerts.filter(alert => alert.state === 'open' && alert.level !== 'bad').length },
+    counts: { ...rules.counts, total: alerts.length, shown: page.length, omitted: alerts.length - page.length, open: alerts.filter(alert => alert.state === 'open').length, rows, snoozed: alerts.filter(alert => alert.state === 'snoozed').length, dismissed: alerts.filter(alert => alert.state === 'dismissed').length, bad: alerts.filter(alert => alert.state === 'open' && alert.level === 'bad').length, warn: alerts.filter(alert => alert.state === 'open' && alert.level !== 'bad').length },
     coverage: { records: data.records.length, lastRecordUpdate: data.records.reduce((last, record) => String(record.updated_at || record.created_at || '') > last ? String(record.updated_at || record.created_at || '') : last, '') || null, basis: 'Checks cover saved records only. Record update and review times do not confirm real-world events. No bank or inbox is connected.' },
     watch: { enabled: data.profile.rodoWatchEnabled === true, cadence: data.profile.watchCadence === 'weekly' ? 'weekly' : 'daily', timeZone: data.timeZone, lastRunAt: saved?.completed_at || null, lastAiAt: saved?.last_ai_at || null, reviewUnavailable: Boolean(saved?.ai_error), nextReviewAt: saved?.last_ai_attempt_at ? new Date(Date.parse(saved.last_ai_attempt_at) + (data.profile.watchCadence === 'weekly' ? 7 : 1) * DAY).toISOString() : null },
   };
