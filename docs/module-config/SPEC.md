@@ -149,6 +149,16 @@ empty row as before.
   rows take the product's QAR price (`{ field: "currency", from: { "QAR": "product.price_qar" } }`), every other
   invoice the AED price. Like `fill_from`, it only fills an empty value.
 
+**Dates worked out from another date (28 Dec 2026, made modules).** A `date` field may have `formula` too:
+`add_days(<date field>, <figure>)`, `add_months(<date field>, <figure>)` or `add_years(<date field>, <figure>)`,
+where the figure is a plain number or a number formula of the same list (`warranty_months`, `years * 12`). A
+warranty end is `add_months(handover_date, warranty_months)`, a follow-up visit `add_days(visit_date, 30)`. The
+server works it out on every save as `YYYY-MM-DD`; a month added to the 31st ends on that month's last day. It stays
+empty while the date or the figure is empty. The date it starts from may be worked out itself only when it comes
+earlier in the list. A status from that date ("Under warranty", "Expired") is the entity's `period`, with the start
+date and the worked-out end. Renderers show the field read-only, like every worked-out figure; one that does not know
+date formulas shows a date box, and the server's value wins on save.
+
 **Figures across records: `rollup` (24 Dec 2026, made modules; piece 2 of 13a).** A `number` or `money` field may
 have `rollup: { from: "<module.entity>", via: "<its ref field to this list>", op: "sum" | "count" | "min" | "max",
 field: "<its number or money field>" (not for count), where_field, where_value, where_op ("is" | "is_not"),
