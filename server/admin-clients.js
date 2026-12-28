@@ -245,6 +245,10 @@ export function installClientRoutes({ app, needAdmin }) {
       if (!Number.isInteger(b.max) || b.max < 1 || b.max > MAX_PLACES) return res.status(400).json({ error: `Choose from 1 to ${MAX_PLACES} clients.` });
       next.max = b.max;
     }
+    if (b.per_day !== undefined) {
+      if (!Number.isInteger(b.per_day) || b.per_day < 0 || b.per_day > MAX_PLACES) return res.status(400).json({ error: 'Give the number of new clients per day, or 0 for no daily number.' });
+      next.per_day = b.per_day;
+    }
     if (b.client_daily_usd !== undefined && !(typeof b.client_daily_usd === 'number' && b.client_daily_usd >= 0 && b.client_daily_usd <= 1000)) return res.status(400).json({ error: 'Give the daily amount per client in US dollars.' });
     await store.setSetting('access', { ...next, updated_at: new Date().toISOString() });
     if (b.client_daily_usd !== undefined) await store.setSetting('limits', { ...(await store.getSetting('limits', {})), workspaceDailyUsd: b.client_daily_usd });
