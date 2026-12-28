@@ -20,12 +20,13 @@ Small businesses that have outgrown notebooks, chats and spreadsheets but do not
 
 - Not full accounting or payroll software; does not file tax returns.
 - No till, card payments or online shop.
-- Does not connect by itself to banks, accounting tools, email or messages.
+- Does not connect to banks, accounting tools or email. Owners can ask to connect WhatsApp or Instagram from the workspace; nothing is connected until they do.
 - Rodo uses AI and can make mistakes; owners check what it makes.
 
 ## Access and pricing
 
 - Free during early access, with no payment details. Anyone can start at https://baselattice.com/start with no code; at times of high traffic, new visitors leave their details and are emailed an invitation code when a place opens.
+- Rodo's AI has a limit: up to 100 message credits a month, within a set amount of AI for each workspace. When it is used up, Rodo stops until the owner contacts BaseLattice; lists and records keep working.
 - Any future pricing will be explained before anyone is asked to pay.
 
 ## Rodo Studio

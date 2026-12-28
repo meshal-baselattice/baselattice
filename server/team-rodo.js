@@ -13,6 +13,7 @@ import { usedUp } from './errors.js';
 import { fail } from './pilot.js';
 import { config } from './config.js';
 import { addMadeRecords, forTeammate } from './made.js';
+import { saveClaimsOut } from './save-claims.js';
 
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const firstName = s => clip(s, 60).split(' ')[0] || '';
@@ -138,7 +139,7 @@ export function installTeamRodoRoutes({ app, wrap, needPilot, limited }) {
       for (const a of saved.added) { const l = recs.find(r => r.app === a.app && r.entity === a.entity)?.list || a.entity; per[l] = (per[l] || 0) + 1; }
       summary = [Object.entries(per).map(([l, n]) => `Added ${n} to ${l}.`).join(' '), ...(saved.notes || []), saved.failed ? `${saved.failed} couldn’t be saved${saved.errors[0] ? `: ${saved.errors[0]}` : ''}.` : ''].filter(Boolean).join(' ');
     }
-    await store.addTeamRodoMessage(req.pilot.id, staff.memberId, { role: 'assistant', content: [summary, clip(out.message, 2000)].filter(Boolean).join(' ') || 'Done.', records: recs, chat });
+    await store.addTeamRodoMessage(req.pilot.id, staff.memberId, { role: 'assistant', content: [summary, recs.length ? saveClaimsOut(clip(out.message, 2000)) : clip(out.message, 2000)].filter(Boolean).join(' ') || 'Done.', records: recs, chat });
     if (fresh) await store.titleTeamRodoChat(req.pilot.id, staff.memberId, chat, clip(out.title, 60) || text.split(' ').slice(0, 6).join(' '));
     res.json({ chat, chats: await chatsOf(req, staff), messages: (await store.teamRodoMessages(req.pilot.id, staff.memberId, chat)).map(view) });
   }));

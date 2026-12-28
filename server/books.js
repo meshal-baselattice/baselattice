@@ -157,6 +157,20 @@ export function shortages(records, specs, record) {
   return out;
 }
 
+/* Items whose stock is below zero now, place by place (28 Dec 2026): an order went out with more than the city had, and
+   nothing said so. available is on hand less reserved, so an order that promises more than there is counts too. A book
+   whose rules all allow going below zero is left alone. records: with their books worked out (withBooks). */
+export function belowZero(records, specs) {
+  const out = [];
+  for (const r of records) for (const b of r.books || []) {
+    const takes = specs.flatMap(m => m.rules || []).filter(x => x.book === b.book && (x.kind === 'reserved' ? x.sign === 'add' : x.sign === 'remove'));
+    if (takes.length && takes.every(x => x.below_zero === 'allow')) continue;
+    const places = b.by_place.length ? b.by_place.filter(p => p.available < 0) : b.available < 0 ? [{ name: '', on_hand: b.on_hand, reserved: b.reserved, available: b.available }] : [];
+    if (places.length) out.push({ record: r, book: b.label, places });
+  }
+  return out;
+}
+
 /* The records as the owner sees them: each item record of a book gets its figures (into its book fields) and
    a short account (by place, and the latest movements). The stored records are never changed. */
 export function withBooks(records, liveSpecs, previewSpecs) {

@@ -22,6 +22,7 @@ import { balance, paidSoFar, applyReceipt } from './money.js';
 import { currencyFor, purchaseCurrency, isTwoCurrency, defaultRate } from './currency.js';
 import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
 import { movesStock, modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, afterMadeAdd, startFreshIfNeeded, twinIn } from './made.js';
+import { saveClaimsOut } from './save-claims.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
 const SWITCH_LABEL = { sales: 'Orders & Customers', purchasing: 'Suppliers & Purchases', catalog: 'Products', contracts: 'Contracts' };
@@ -492,14 +493,17 @@ async function mockReply(text, records, file, executeTool) {
   // for this business (the link by name, numbers by the first word of a field's label), so Add can be tried locally.
   // Test mode: "add a stock count with rows: MTP-1 x 4, MTP-2 x 3" fills a record's rows from chat (B36/B69): the first
   // link column by name or code, the first number column by the count.
-  const withRows = !file && t.match(/^add\s+(?:an?\s+)?([a-z][a-z ]{1,30}?)\s+with\s+rows?:\s*(.+)$/i);
+  const withRows = !file && t.match(/^add\s+(?:an?\s+)?([a-z][a-z ]{1,30}?)(?:\s+for\s+(.+?)\s+from\s+(.+?))?\s+with\s+rows?:\s*(.+)$/i);
   if (withRows) {
     for (const m of records.filter(r => r.type === 'made_module' && !r.deleting && r.status === 'ACTIVE')) {
       const e = m.spec.entities.find(x => [x.name, x.key, x.plural].some(w => String(w || '').toLowerCase() === withRows[1].trim().toLowerCase()));
       const lf = e?.fields.find(f => f.type === 'lines'), ref = lf?.columns.find(c => c.type === 'ref'), num = lf?.columns.find(c => c.type === 'number' && !c.formula);
       if (!lf || !ref || !num) continue;
-      const rows = withRows[2].split(/\s*[,;]\s*/).map(x => x.match(/^(.+?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i)).filter(Boolean).map(x => ({ [ref.key]: x[1].trim(), [num.key]: Number(x[2]) }));
-      return { message: `(Test mode) I'm adding the ${e.name.toLowerCase()} with ${rows.length} rows.`, choices: [], actions: [{ op: 'add', type: 'made', list: `${m.key}.${e.key}`, id: '', summary: '', fields_json: JSON.stringify({ [lf.key]: rows }), lines_json: '' }] };
+      const rows = withRows[4].split(/\s*[,;]\s*/).map(x => x.match(/^(.+?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i)).filter(Boolean).map(x => ({ [ref.key]: x[1].trim(), [num.key]: Number(x[2]) }));
+      // "add order for Sara from Dubai with rows: …": the customer and the place by name, today, its first status.
+      const links = e.fields.filter(f => f.type === 'ref'), party = links.find(f => /customer|client/i.test(f.key)), place = links.find(f => /location|city|place|warehouse/i.test(f.key));
+      const named = withRows[2] ? { ...Object.fromEntries(e.fields.filter(f => f.required && ['date', 'select'].includes(f.type)).map(f => [f.key, f.type === 'date' ? new Date().toISOString().slice(0, 10) : f.options[0]])), ...(party && { [party.key]: withRows[2].trim() }), ...(place && { [place.key]: withRows[3].trim() }) } : {};
+      return { message: `(Test mode) I'm adding the ${e.name.toLowerCase()} with ${rows.length} rows.`, choices: [], actions: [{ op: 'add', type: 'made', list: `${m.key}.${e.key}`, id: '', summary: '', fields_json: JSON.stringify({ ...named, [lf.key]: rows }), lines_json: '' }] };
     }
   }
   // Test mode: "add A, B and C to clients" adds one record per name to that list (its first text field).
@@ -799,6 +803,40 @@ export function replySources(allSources) {
   return [...records.slice(-10), ...summaries.slice(-4), ...memory.slice(-6)];
 }
 
+/* What the owner reads when an order takes more than there is, and the one-tap answers under it. Add on the card saves it
+   anyway (it asks once more), which is how a back-order is kept. */
+const count = n => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
+export function askWords(ask) {
+  if (ask.about === 'repeat') return `Not saved: ${ask.error.replace(/ Save another one\?$/, '')} Tap Add below only if this is a second one.`;
+  const items = (ask.short || []).slice(0, 3).map(s => `${s.item_name} has ${count(Math.max(0, s.available))} available${s.place_name ? ` in ${s.place_name}` : ''} and this needs ${count(s.available - s.after)}.${s.elsewhere?.length ? ` ${s.elsewhere.map(p => `${p.place_name} has ${count(p.available)}`).join(', ')}.` : ''}`);
+  return `Not saved yet: not enough stock. ${items.join(' ')} Change the quantity or the place, or tap Add below to save it anyway as a back-order.`;
+}
+export function askChoices(asks) {
+  const s = asks.length === 1 && !asks[0].about && asks[0].short?.length === 1 ? asks[0].short[0] : null;
+  if (!s) return [];
+  const need = s.available - s.after;
+  return choicesOf([s.available > 0 && `Make it ${count(s.available)}`, ...(s.elsewhere || []).filter(p => p.available >= need).slice(0, 2).map(p => `Send it from ${p.place_name}`)].filter(Boolean));
+}
+/* A card that still waits because of the stock, or could not be saved, is put away once the corrected order is saved: the
+   same list, the same customer and one of the same items. Otherwise its Add would save the order a second time. */
+export function replacedBy(waiting, saved) {
+  if (waiting?.type !== 'made' || waiting.state !== 'new' || waiting.list !== saved.list) return false;
+  const rows = a => Object.values(a.values || {}).filter(Array.isArray).flat().flatMap(r => Object.values(r || {})).filter(v => typeof v === 'string' && v);
+  const words = v => String(v ?? '').replace(/ \(new\)$/, '').trim().toLowerCase();
+  const who = Object.keys(saved.fields || {}).filter(k => /customer|client|buyer|supplier/i.test(k));
+  return who.length > 0 && who.every(k => words(waiting.fields?.[k]) === words(saved.fields[k])) && rows(waiting).some(v => rows(saved).includes(v));
+}
+async function retireReplacedOrders(id, chat, messages) {
+  const saved = messages.flatMap(m => (m.actions || []).filter(a => a.type === 'made' && a.auto));
+  if (!saved.length) return;
+  try {
+    for (const m of await store.chatMessages(id, chat ?? undefined)) {
+      if (m.role !== 'assistant' || !m.key) continue;
+      for (const [i, a] of (m.actions || []).entries()) if (saved.some(s => replacedBy(a, s))) await store.dismissAssistantAction(id, m.key, i).catch(() => {});
+    }
+  } catch (err) { console.error('retire replaced orders failed', err?.message); }
+}
+
 /* Rodo saves the records he proposes for the lists made for this business straight away (23 Dec 2026:
    nobody adds one by one) and says what went where: "Added 12 to Costs." Other kinds of suggestion
    (modules, changes, ready-made records) still wait for the owner. */
@@ -815,13 +853,17 @@ async function autoAddMade(pilotId, messages, seed) {
     }
     const todo = (m.actions || []).some(a => a.type === 'made' && a.op === 'add' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
-    const per = {}, rows = {}, notes = [], known = []; let failed = 0, why = '';
+    const per = {}, rows = {}, notes = [], known = [], asks = []; let failed = 0, why = '';
     const actions = [];
     for (const [i, a] of m.actions.entries()) {
       if (a.type !== 'made' || a.op !== 'add' || a.state !== 'new') { actions.push(a); continue; }
       try {
         await startFreshIfNeeded(pilotId, String(a.list || '').split('.')[0]);
-        const { entity, data, twin, twinTitle } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        const { entity, data, twin, twinTitle, ask, notes: more = [] } = await madeFromProposal(pilotId, a, `${seed}:${i}`);
+        // Not enough stock, or the same order again: nothing is saved until the owner says so (28 Dec 2026: an order for
+        // 6 was saved with 4 in the city).
+        if (ask) { asks.push(ask); actions.push({ ...a, ask: ask.about || 'stock' }); continue; }
+        notes.push(...more);
         if (twin) { known.push({ why: 'exists', plural: entity.plural, title: twinTitle }); continue; }
         const record = await store.wsCreate(pilotId, { type: 'made', ...data });
         await afterMadeAdd(pilotId, entity, record).catch(() => {});
@@ -834,8 +876,9 @@ async function autoAddMade(pilotId, messages, seed) {
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
     const said = Object.entries(per).map(([l, n]) => `Added ${n} to ${l}${rows[l] ? ` (${rows[l]} ${rows[l] === 1 ? 'row' : 'rows'})` : ''}.`).join(' ');
-    const summary = [said, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why})` : ''}; they are below.` : ''].filter(Boolean).join(' ');
-    out.push({ ...m, actions, content: [summary, m.content].filter(Boolean).join('\n\n'), ...(said && { added: per }) });
+    const summary = [said, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why.replace(/\.$/, '')})` : ''}; ${failed === 1 ? 'it is' : 'they are'} below.` : '', ...asks.map(askWords)].filter(Boolean).join(' ');
+    // Rodo wrote his message before anything was saved, so what it says about saving goes; the lines above are what happened.
+    out.push({ ...m, actions, content: [summary, saveClaimsOut(m.content)].filter(Boolean).join('\n\n'), ...(said && { added: per }), ...(asks.length && { choices: askChoices(asks) }) });
   }
   return out;
 }
@@ -894,7 +937,7 @@ export async function runAssistantJob(id, jobId) {
     if (chat) messages = messages.map(m => ({ ...m, chat }));
     if (chat && !titled) await store.titleAssistantChat(id, chat, title);
     if (note) messages = asTeamNote(messages, note);
-    else messages = await autoAddMade(id, messages, `job:${jobId}`);
+    else { messages = await autoAddMade(id, messages, `job:${jobId}`); await retireReplacedOrders(id, chat, messages); }
     await store.finishAssistantJob(id, jobId, messages);
     if (!note) await retireReplacedCards(id, chat);
     if (note) await store.updateTeamNote(id, note.id, { status: 'read' });
@@ -1167,7 +1210,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   app.post('/api/assistant/action', needPilot, wrap(async (req, res) => {
     // tz: the browser's time zone, for a report card sent by itself (SPEC 7a).
     const body = req.body || {}, { key, index, action, tz } = body;
-    if (Object.keys(body).some(k => !['key', 'index', 'action', 'tz'].includes(k)) || (tz !== undefined && !validZone(tz)) || typeof key !== 'string' || !/^A#M#\d{15}$/.test(key) || !Number.isInteger(index) || index < 0 || index >= MAX_ACTIONS || !['apply', 'dismiss'].includes(action)) fail(400, 'Reload the assistant and choose a suggestion to save or skip.');
+    if (Object.keys(body).some(k => !['key', 'index', 'action', 'tz', 'below_zero'].includes(k)) || (body.below_zero !== undefined && body.below_zero !== 'ok') || (tz !== undefined && !validZone(tz)) || typeof key !== 'string' || !/^A#M#\d{15}$/.test(key) || !Number.isInteger(index) || index < 0 || index >= MAX_ACTIONS || !['apply', 'dismiss'].includes(action)) fail(400, 'Reload the assistant and choose a suggestion to save or skip.');
     const message = await store.getAssistantMessage(req.pilot.id, key), suggestion = message?.actions?.[index];
     if (message?.role !== 'assistant' || !suggestion) fail(404, 'That suggestion was not found.');
     try {
@@ -1190,11 +1233,12 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
         // finds the suggestion done and returns the same record).
         if (suggestion.state !== 'new') { const r = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data: {} }); return res.json({ record: r.record, action: { state: 'done' }, existing: true, pilot: await store.getPilot(req.pilot.id) }); }
         if (suggestion.expiresAt && Date.parse(suggestion.expiresAt) <= Date.now()) fail(409, 'This suggestion has expired. Ask Rodo to prepare it again from your current records.');
-        const { entity, data, twin, twinTitle } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`);
+        const { entity, data, twin, twinTitle, ask, notes = [] } = await madeFromProposal(req.pilot.id, suggestion, `${key}:${index}`, { answer: req.body?.below_zero });
+        if (ask) return res.status(409).json(ask);
         if (twin) fail(409, `${twinTitle || 'This one'} is already in ${entity.plural}, so it wasn’t added again.`);
         const result = await store.applyAssistantAction(req.pilot.id, key, index, { type: 'made', data });
         if (!result.existing && result.record) await afterMadeAdd(req.pilot.id, entity, result.record).catch(e => console.error('copy after chat add failed', e?.message));
-        return res.json({ record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
+        return res.json({ ...(notes.length && { note: notes.join(' ') }), record: result.record, action: { state: 'done' }, existing: result.existing, pilot: await store.getPilot(req.pilot.id) });
       }
       if (!Object.hasOwn(TYPES, suggestion.type) || !['add', 'update'].includes(suggestion.op)) fail(400, 'That suggestion cannot be saved. Ask the assistant for a new one.');
       let data = {};

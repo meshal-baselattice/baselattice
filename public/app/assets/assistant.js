@@ -1048,10 +1048,17 @@
     let saved = false;
     try {
       // A report sent by itself goes out at the hour the owner means, where they are (SPEC 7a).
-      const result = await api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss', ...(apply && a.type === 'report' && ZONE && { tz: ZONE }) });
+      const send = extra => api.call('/api/assistant/action', { key, index: i, action: apply ? 'apply' : 'dismiss', ...(apply && a.type === 'report' && ZONE && { tz: ZONE }), ...extra });
+      let result;
+      // As on the form: more than the stock, or the same order again, is asked first and saved on a yes.
+      try { result = await send({}); } catch (x) {
+        if (!apply || x.body?.ask !== 'below_zero') throw x;
+        if (!confirm(x.message)) return;
+        result = await send({ below_zero: 'ok' });
+      }
       if (apply) {
         // A record of a list made for this business: the module screens read their own data, so they load it again.
-        if (a.type === 'made') { if (!bulk) { window.BLMade?.refresh?.(); api.toast('Saved.'); } }
+        if (a.type === 'made') { if (!bulk) { window.BLMade?.refresh?.(); api.toast(result.note ? `Saved. ${result.note}` : 'Saved.'); } }
         else if (a.type === 'report') { window.BLReports?.refresh?.(); if (!bulk) api.toast('Saved. It’s on your Reports page.'); }
         else if (result.record) api.saved(result.record);
         else if (result.existing) api.toast('This suggestion was already saved. Its record has since been deleted.');

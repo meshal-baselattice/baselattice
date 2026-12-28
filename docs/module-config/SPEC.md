@@ -219,7 +219,13 @@ Stock is the first use (products per warehouse); the same shape fits seats, room
   `{ error: "Not enough stock: … Save anyway?", ask: "below_zero", short: [{ item, item_name, place, place_name,
   available, after, mode }] }`, and the renderer asks the person and sends the same save again with
   `below_zero: "ok"`. `POST /api/ws/made/compute` returns the same `short` list, so the form can say it before
-  Save. Records Rodo saves from chat are saved with a warn, and his message says what went below zero.
+  Save. `short` items also carry
+  `elsewhere: [{ place, place_name, available }]`, the other places that have some. Rodo's chat asks too
+  (28 Dec 2026): nothing is saved, his message says what the place has and what others have, and Add on the card
+  (`POST /api/assistant/action`) answers the same 409 until it is sent with `below_zero: "ok"`. The same `ask` with
+  `about: "repeat"` means the same order (customer and rows) was already saved in the last day. A teammate's Rodo
+  does not save it and says why; a WhatsApp order that comes in by itself is saved and said. Stock below zero is
+  always an alert in Attention (level bad), unless every rule that takes from the book is `allow`.
   A renderer that does not know `ask` shows the error and the save does not happen.
 - Later, with the same shape: transfers between places (one rule removes from one place, one adds to
   the other).

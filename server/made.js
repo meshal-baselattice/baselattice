@@ -18,7 +18,7 @@ import { PilotError } from './pilot.js';
 import { assistantCall, LimitError } from './ai.js';
 import { limitWords, localClock, usedUp } from './errors.js';
 import { CAPABILITIES, capability, registryForPrompt, REGISTRY_VERSION } from './capabilities.js';
-import { cleanBooks, withBooks, shortages } from './books.js';
+import { cleanBooks, withBooks, shortages, belowZero } from './books.js';
 import { balanceOf, followBalance } from './balance.js';
 import { recordTitle } from './titles.js';
 import { LENSED } from './staff.js';
@@ -1087,9 +1087,19 @@ export function applySteps(entity, before, values, { teammate = false, by = null
 export function madeAlertHits(records, today, profile = null) {
   const mods = records.filter(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec);
   const specs = mods.map(m => m.spec);
-  if (!specs.some(m => (m.entities || []).some(e => e.alerts?.length))) return [];
-  const rows = withRollups(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked), specs, profile);
+  if (!specs.some(m => m.books?.length || (m.entities || []).some(e => e.alerts?.length))) return [];
+  // Stock figures too, so an alert on them ("Available is under 5") reads the number the page shows.
+  const rows = withRollups(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.sandbox && !r.locked), specs, []), specs, profile);
   const hits = [];
+  // Stock below zero is always told, whether or not Rodo set an alert for it.
+  for (const { record: r, book, places } of belowZero(rows, specs)) {
+    const m = specs.find(x => x.key === r.app), e = m?.entities.find(x => x.key === r.entity);
+    if (!e) continue;
+    const title = recordTitle(r, specs, rows).slice(0, 80) || e.name;
+    const figures = places.map(p => `${p.name ? `${p.name}: ` : ''}${qtyWord(p.available)} (${qtyWord(p.on_hand)} on hand${p.reserved ? `, ${qtyWord(p.reserved)} promised` : ''})`).join('; ');
+    hits.push({ i: 'below-zero', alert: { title: `${book} below zero`, level: 'bad' }, record: r, title, list: e.name, module: m.name, href: `#made?m=${m.key}&e=${e.key}&r=${r.id}`,
+      detail: `${figures}.`, next_step: `Count ${title}, then correct the stock, bring more in or change the orders that take it.`, evidence: [figures] });
+  }
   for (const m of specs) for (const e of m.entities || []) for (const [i, a] of (e.alerts || []).entries()) {
     for (const r of rows) if (r.app === m.key && r.entity === e.key && a.when.every(c => condHolds(c, r.values, today))) {
       hits.push({ i, alert: a, record: r, title: recordTitle(r, specs, rows).slice(0, 80) || e.name, list: e.name, module: m.name, href: `#made?m=${m.key}&e=${e.key}&r=${r.id}` });
@@ -2407,11 +2417,15 @@ export function numberFree(entity, records, appKey, entKey, values, { id = null,
 /* B92: a save that takes stock below zero. block: refused; warn (the default): the person is asked first and saves again
    with below_zero "ok"; allow: nothing. Returns the question to send instead of saving, or null. */
 const qtyWord = n => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-function stockAsk(records, specs, candidate, answer) {
+function stockAsk(records, specs, candidate, answer, names = {}) {
   const short = shortages(records, specs, candidate);
   if (!short.length) return null;
   const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); return r ? clip(recordTitle(r, specs, records), 60) : ''; };
-  const items = short.map(s => ({ item: s.item, item_name: titleOf(s.item) || 'An item', place: s.place || null, place_name: s.place ? titleOf(s.place) || null : null, available: s.before, after: s.after, mode: s.mode }));
+  // Where else there is some of it, most first, so the answer can be another place and not only "save anyway".
+  const stock = new Map(withBooks(records.filter(r => r.type === 'made' && !r.deleting && !r.locked), specs, specs).map(r => [r.id, r.books || []]));
+  const elsewhere = s => (s.place ? (stock.get(s.item) || []).find(b => b.book === s.book)?.by_place || [] : []).filter(p => p.place && p.place !== s.place && p.available > 0)
+    .sort((a, b) => b.available - a.available).slice(0, 3).map(p => ({ place: p.place, place_name: p.name, available: p.available }));
+  const items = short.map(s => ({ item: s.item, item_name: titleOf(s.item) || 'An item', place: s.place || null, place_name: s.place ? titleOf(s.place) || names[s.place] || null : null, available: s.before, after: s.after, mode: s.mode, elsewhere: elsewhere(s) }));
   const words = list => list.slice(0, 3).map(s => `${s.item_name} has ${qtyWord(s.available)}${s.place_name ? ` at ${s.place_name}` : ''}, so this leaves ${qtyWord(s.after)}`).join('; ') + (list.length > 3 ? `; and ${list.length - 3} more` : '');
   const blocked = items.filter(s => s.mode === 'block');
   if (blocked.length) fail(409, `Not enough stock: ${words(blocked)}.`);
@@ -2520,7 +2534,8 @@ export function madeAddText(records) {
   const live = rodoSpecs(records);
   const rows = live.flatMap(m => m.entities.map(e => `${m.key}.${e.key} (${e.plural}): ${e.fields.filter(f => (CHAT_KINDS.includes(f.type) || f.type === 'lines') && !f.formula && !f.book).map(f => `${f.key} (${f.label}, ${f.type === 'lines' ? linesHint(f, live) : f.type}${f.type === 'select' ? ` ${f.options.join('/')}` : ''}${f.type === 'ref' ? ` = the name of a ${entityOf(live, ...f.ref.split('.'))?.name?.toLowerCase() || 'record'}` : ''}${f.required ? ', needed' : ''})`).join(', ')}`));
   if (!rows.length) return '';
-  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A field with rows (an order's items, a stock count, a shipment's watches) takes a JSON array in fields_json, one object per row by column key: put in every row the owner gave, however many; a link column takes the linked record's name or code; leave worked-out columns out. A link field takes the linked record's name: when the owner means a record that is already there, use it, even by a short name (\"Dubai Hills\" for the project \"Dubai Hills Villa 14\", a contract by its client), and never make a second one; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, and the app says what was saved, with how many rows and any row it could not match, so write "I'm adding…" and never claim more than you put in the action. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 7000);
+  return `Lists made for this business that you can add records to. When the owner tells you about something to keep in one of these lists (a new order, a customer, a cooking day), propose it: op "add", type "made", list "<module>.<list>" exactly as listed below, id "", fields_json with the owner's values by field key (a date as YYYY-MM-DD, a number or amount without units or currency), lines_json "". A field with rows (an order's items, a stock count, a shipment's watches) takes a JSON array in fields_json, one object per row by column key: put in every row the owner gave, however many; a link column takes the linked record's name or code; leave worked-out columns out. A link field takes the linked record's name: when the owner means a record that is already there, use it, even by a short name (\"Dubai Hills\" for the project \"Dubai Hills Villa 14\", a contract by its client), and never make a second one; a name not in its list yet is added to it automatically, so never ask them to add it first. Never fill worked-out figures: the server works them out. One record per action. When the owner gives several (a pasted table, a list of costs), propose every one in the same reply, one action each, however many. They are saved as soon as you reply, and the app says what was saved, with how many rows and any row it could not match, and why when it was not, above your message. So never write that you are adding, saving or have added something: write only what else is useful, or a few words on what the record is.
+Before you propose a record that takes stock, read the item with get_module_records and compare the quantity with "available" of the place it leaves from (stock, by_place), never with the total of all places. When there is not enough, say how many that place has and which other place has enough, ask what they want, and propose nothing yet. Never ask them to tap Add or to confirm, and never send them to add records or rows by hand. Never say you cannot add records or rows to these lists.\nThe lists (list: field keys):\n${rows.join('\n')}`.slice(0, 7000);
 }
 /* The record a name from Rodo's chat means (case 02, row 90: "Dubai Hills" and "Al Barari" became new records beside
    the existing project and contract). The exact name first; then the one record whose name holds the words said
@@ -2594,7 +2609,42 @@ export function movesStock(records, list) {
   const [app, ent] = String(list || '').split('.');
   return records.some(r => r.type === 'made_module' && r.status === 'ACTIVE' && !r.deleting && r.spec?.key === app && (r.spec.rules || []).some(x => x.entity === ent));
 }
-export async function madeFromProposal(pilotId, suggestion, seed = '') {
+/* A new name's own record, made with the record that names it. Only the name is known, so the other fields its list needs
+   are left empty for now, and a phone or address given on the order goes to the customer too (28 Dec 2026: an order
+   from a new customer failed because Customers needs a phone). Returns the values, and what is still missing. */
+function linkedValues(target, ra, re, name, entity, given, records, profile) {
+  const own = { [target.title]: name }, open = { ...target, fields: target.fields.map(f => (f.key === target.title ? f : { ...f, required: false })) };
+  let values = madeValues(open, ra, re, own, records, profile);
+  for (const f of target.fields) {
+    if (f.key === target.title || !['text', 'longtext', 'phone', 'email'].includes(f.type) || f.formula || f.fill_from || (values[f.key] ?? '') !== '') continue;
+    const from = entity.fields.find(x => x.type === f.type && (x.key === f.key || x.label.toLowerCase() === f.label.toLowerCase()) && !/^notes?$/i.test(x.label) && !x.number_format);
+    if (!from || (given[from.key] ?? '') === '') continue;
+    try { values = madeValues(open, ra, re, { ...own, [f.key]: given[from.key] }, records, profile); own[f.key] = given[from.key]; } catch { /* not a value this list takes */ }
+  }
+  return { values, missing: target.fields.filter(f => f.required && !f.formula && (values[f.key] ?? '') === '').map(f => f.label) };
+}
+const missingNote = (target, name, missing) => `Added ${name} to ${target.plural}${missing.length ? `. ${listWords(missing)} ${missing.length === 1 ? 'is' : 'are'} still empty there` : ''}.`;
+
+/* The same order saved twice (28 Dec 2026): a card can wait while the order is saved another way, or be pasted again. An
+   order with the same customer and the same rows as one from the last day is asked about, never refused. */
+const rowsKey = rows => JSON.stringify((Array.isArray(rows) ? rows : []).map(r => Object.entries(r || {}).filter(([, v]) => v !== null && v !== '').sort(([a], [b]) => a.localeCompare(b))));
+function repeatAsk(records, specs, entity, candidate, answer) {
+  const lines = entity.fields.filter(f => f.type === 'lines' && candidate.values?.[f.key]?.length);
+  const party = entity.fields.filter(f => f.type === 'ref' && candidate.values?.[f.key] && entityOf(specs, ...f.ref.split('.'))?.base === 'party');
+  if (answer === 'ok' || !lines.length || !party.length) return null;
+  const twin = records.find(r => r.type === 'made' && r.app === candidate.app && r.entity === candidate.entity && !r.deleting && !r.sandbox && !r.locked && Date.now() - Date.parse(r.created_at) < 864e5
+    && party.every(f => r.values?.[f.key] === candidate.values[f.key]) && lines.every(f => rowsKey(r.values?.[f.key]) === rowsKey(candidate.values[f.key])));
+  return twin ? { error: `${clip(recordTitle(twin, specs, records), 60) || `This ${entity.name.toLowerCase()}`} is already saved today with the same customer and items. Save another one?`, ask: 'below_zero', about: 'repeat', short: [] } : null;
+}
+
+/* answer 'ok': the owner was asked about the stock (or a repeat) and wants it saved. Returns { ask } instead of values
+   when there is something to ask; nothing is added then, not even a linked name. */
+export async function madeFromProposal(pilotId, suggestion, seed = '', { answer = '' } = {}) {
+  // Lists still waiting for their first record start now: this one's, and those of the new names it brings (an order's
+  // first customer failed with "Customer is needed" while Customers was still waiting).
+  const [ownKey, ownEntity] = String(suggestion.list || '').split('.');
+  const early = entityOf(rodoSpecs(await store.wsList(pilotId)), ownKey, ownEntity);
+  for (const app of new Set([ownKey, ...Object.keys(suggestion.newRefs || {}).map(k => early?.fields.find(f => f.key === k && f.type === 'ref')?.ref.split('.')[0]).filter(Boolean)])) await startFreshIfNeeded(pilotId, app);
   const records = await store.wsList(pilotId);
   const live = liveSpecs(records), [appKey, entKey] = String(suggestion.list || '').split('.');
   const entity = entityOf(live, appKey, entKey);
@@ -2605,6 +2655,18 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
   // as it is, and nothing new is made for it, not even a linked name.
   const twin = twinOf(records, entity, appKey, entKey, values);
   if (twin) return { entity, twin, twinTitle: twinTitle(records, twin) };
+  // Checked whole before anything is added. A new name has no record yet, so it stands in by itself (a new place has no stock).
+  const profile = await store.wsProfile(pilotId), waiting = Object.keys(suggestion.newRefs || {});
+  const loose = { ...entity, fields: entity.fields.map(f => (waiting.includes(f.key) ? { ...f, required: false } : f)) };
+  const candidate = { type: 'made', id: '(new)', app: appKey, entity: entKey, values: { ...madeValues(loose, appKey, entKey, values, records, profile) } }, names = {};
+  for (const [key, name] of Object.entries(suggestion.newRefs || {})) {
+    const f = entity.fields.find(x => x.key === key && x.type === 'ref'), [ra, re] = String(f?.ref || '').split('.');
+    const hit = f && findByName(records.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox), entityOf(live, ra, re), name);
+    candidate.values[key] = hit ? hit.id : `new:${key}`; names[`new:${key}`] = name;
+  }
+  const ask = stockAsk(records, live, candidate, answer, names) || repeatAsk(records, live, entity, candidate, answer);
+  if (ask) return { entity, ask };
+  const notes = [];
   for (const [key, name] of Object.entries(suggestion.newRefs || {})) {
     const f = entity.fields.find(x => x.key === key && x.type === 'ref');
     if (!f) continue;
@@ -2615,13 +2677,14 @@ export async function madeFromProposal(pilotId, suggestion, seed = '') {
     if (hit) { values[key] = hit.id; continue; }
     // One id per suggestion and field, so two taps at once still add the new name only once.
     const rid = seed ? `ai-${store.sha256(`${seed}:${key}`).slice(0, 24)}` : undefined;
-    try { values[key] = (await store.wsCreate(pilotId, { type: 'made', ...(rid && { id: rid }), app: ra, entity: re, base: target.base, role: target.role, values: madeValues(target, ra, re, { [target.title]: name }, fresh, await store.wsProfile(pilotId)) })).id; }
+    const linked = linkedValues(target, ra, re, name, entity, values, fresh, profile);
+    try { values[key] = (await store.wsCreate(pilotId, { type: 'made', ...(rid && { id: rid }), app: ra, entity: re, base: target.base, role: target.role, values: linked.values })).id; notes.push(missingNote(target, name, linked.missing)); }
     catch (e) { if (!rid || !(e instanceof store.WorkspaceConflict)) throw e; values[key] = rid; }
   }
   const after = await store.wsList(pilotId);
-  const saved = madeValues(entity, appKey, entKey, values, after, await store.wsProfile(pilotId));
+  const saved = madeValues(entity, appKey, entKey, values, after, profile);
   const trail = applySteps(entity, null, saved, {});
-  return { entity, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: saved, ...(trail && { steps_trail: trail }) } };
+  return { entity, notes, data: { app: appKey, entity: entKey, base: entity.base, role: entity.role, values: saved, ...(trail && { steps_trail: trail }) } };
 }
 export async function afterMadeAdd(pilotId, entity, record) { const records = await store.wsList(pilotId); return copyOver(pilotId, records, entity, record); }
 
@@ -3110,15 +3173,21 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
     if (records.filter(r => r.type === 'made' && r.app === appKey && r.entity === entKey && !r.sandbox && !r.deleting).length >= LIMITS.records) { out.failed++; out.errors.push('This list is full.'); continue; }
     try {
       // Links and rows as Rodo writes them in chat: by name or code (B36), resolved to the records they name.
-      const live = rodoSpecs(records), given = it.values && typeof it.values === 'object' && !Array.isArray(it.values) ? { ...it.values } : {};
+      const fresh = [], live = rodoSpecs(records), given = it.values && typeof it.values === 'object' && !Array.isArray(it.values) ? { ...it.values } : {};
       for (const f of entity.fields) {
-        if (f.type === 'ref' && given[f.key]) { const hit = findNamed(records, live, f.ref, given[f.key]); if (hit) given[f.key] = hit.id; else delete given[f.key]; }
+        if (f.type === 'ref' && given[f.key]) {
+          const hit = findNamed(records, live, f.ref, given[f.key]), name = clip(String(given[f.key]), 200).trim(), target = entityOf(live, ...f.ref.split('.'));
+          if (hit) given[f.key] = hit.id;
+          // A customer not in the list yet is added with the record, as in the owner's chat; other links are left out.
+          else { delete given[f.key]; if (target?.base === 'party' && name && (!role || canUse(moduleRec(records, f.ref.split('.')[0]), role))) fresh.push({ f, name, target }); }
+        }
         if (f.type === 'lines' && given[f.key] !== undefined) { const { rows, missed } = chatRows(f, given[f.key], records, live); given[f.key] = rows; if (missed.length) out.notes.push(`${missed.length} ${missed.length === 1 ? 'row' : 'rows'} of ${f.label} left out, not found: ${missed.slice(0, 8).join(', ')}.`); }
       }
       // What the teammate's role may not see is never set by their Rodo either.
       let optional = null;
       if (role) { const h = roleLens(role, liveSpecs(records)).hidden(appKey, entKey); for (const k of h.fields) delete given[k]; for (const [lk, set] of h.columns) if (Array.isArray(given[lk])) given[lk] = given[lk].map(row => Object.fromEntries(Object.entries(row || {}).filter(([k]) => !set.has(k)))); optional = h.fields; }
-      const values = madeValues(entity, appKey, entKey, given, records, profile, { sandbox: false, optional });
+      const added = new Set(fresh.map(x => x.f.key));
+      let values = madeValues(added.size ? { ...entity, fields: entity.fields.map(f => (added.has(f.key) ? { ...f, required: false } : f)) } : entity, appKey, entKey, given, records, profile, { sandbox: false, optional });
       const twin = twinOf(records, entity, appKey, entKey, values);
       if (twin) { out.results[out.results.length - 1] = twin.id; out.notes.push(`${twinTitle(records, twin) || 'One'} is already in ${entity.plural}, so it wasn’t added again.`); continue; }
       numberFree(entity, records, appKey, entKey, values);
@@ -3126,6 +3195,18 @@ export async function addMadeRecords(pilotId, items, { by = null, role = null } 
       // Stock below zero (B92): refused when the rule blocks it; else saved, and said.
       const short = shortages(records, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values });
       if (short.some(x => x.mode === 'block')) throw new PilotError(409, 'Not enough stock for it.');
+      // A teammate is told and decides on the form; what comes in by itself (a WhatsApp order) is kept, and said below.
+      if (role && short.length) throw new PilotError(409, stockAsk(records, liveSpecs(records), { type: 'made', id: '(new)', app: appKey, entity: entKey, values }, '').error.replace(/ Save anyway\?$/, ` Change the quantity, or add it in ${entity.plural} if it should be saved anyway`).replace(/\.$/, ''));
+      for (const { f, name, target } of fresh) {
+        const [ra, re] = f.ref.split('.');
+        await startFreshIfNeeded(pilotId, ra);
+        const now = await store.wsList(pilotId), hit = findByName(now.filter(r => r.type === 'made' && r.app === ra && r.entity === re && !r.deleting && !r.sandbox), target, name);
+        if (hit) { given[f.key] = hit.id; continue; }
+        const linked = linkedValues(target, ra, re, name, entity, given, now, profile);
+        given[f.key] = (await store.wsCreate(pilotId, { type: 'made', app: ra, entity: re, base: target.base, role: target.role, values: linked.values, ...(by && { added_by: by }) })).id;
+        out.notes.push(missingNote(target, name, linked.missing));
+      }
+      if (fresh.length) { records = await store.wsList(pilotId); values = madeValues(entity, appKey, entKey, given, records, profile, { sandbox: false, optional }); }
       const record = await store.wsCreate(pilotId, { type: 'made', app: appKey, entity: entKey, base: entity.base, role: entity.role, values, ...(trail && { steps_trail: trail }), ...(by && { added_by: by }) });
       if (short.length) {
         const titleOf = id => { const r = records.find(x => x.type === 'made' && x.id === id); return (r && clip(recordTitle(r, liveSpecs(records), records), 60)) || 'An item'; };

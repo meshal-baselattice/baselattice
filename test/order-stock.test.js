@@ -1,0 +1,156 @@
+/* Orders from chat and the stock (28 Dec 2026, a trial of a perfume shop in two cities): the total of both cities was
+   read as one city's, an order for more than the city had was saved, nothing said the stock was below zero, and an
+   order from a new customer failed. Mock AI, in-memory store. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+Object.assign(process.env, {
+  AWS_LAMBDA_FUNCTION_NAME: 'baselattice-order-stock-test', AI_MODE: 'mock', TABLE_NAME: '', WORKER_FUNCTION: '', MAIL_FROM: '',
+  ADMIN_PASSWORD: 'order-stock-test-admin-password', SESSION_SECRET: 'o'.repeat(40), PUBLIC_URL: 'http://localhost', GTM_ID: '', META_PIXEL_ID: '',
+  ASSISTANT_CREDITS: '20',
+});
+const { app } = await import('../server/app.js');
+(await import('../server/open-workspace.js')).straight.on = false;
+const store = await import('../server/store.js');
+const made = await import('../server/made.js');
+const server = app.listen(0, '127.0.0.1');
+await new Promise(resolve => server.once('listening', resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+test.after(() => server.close());
+
+let n = 0;
+function client(jar = {}) {
+  const ip = `198.51.100.${10 + ++n}`;
+  return async (path, body) => {
+    const r = await fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'CloudFront-Viewer-Address': `${ip}:1`, Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') }, body: body === undefined ? undefined : JSON.stringify(body) });
+    for (const c of r.headers.getSetCookie()) { const f = c.split(';')[0]; const i = f.indexOf('='); jar[f.slice(0, i)] = f.slice(i + 1); }
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+}
+const plan = {
+  business_name: 'Watch Co', one_line: 'x', how_it_makes_money: 'x', strategy: { name: 'x', what_you_offer: 'x', why_it_wins: 'x', where_it_can_cost: 'x' },
+  stages: [{ name: 'x', what_happens: 'x', value_created: 'x', risk: 'x' }], signals: [], playbooks: [], measures: [], roles: [],
+  first_workflow: { name: 'x', why_first: 'x', steps: ['x'] }, assumptions: [],
+};
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+async function workspace() {
+  const invite = await store.createInvite({ label: 'Watch Co', max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString(), email: `r${++n}@example.com`, name: 'Owner' });
+  const token = store.randomToken();
+  const s = await store.createSession(token, invite.code);
+  await store.addFramework(s.id, 1, JSON.stringify(plan));
+  await store.updateSession(s.id, { status: 'framework', business_name: 'Watch Co' });
+  const owner = client({ bl_s: token });
+  assert.equal((await owner('/api/session/review', { version: 1, checks: {} })).status, 200);
+  const conf = await owner('/api/session/confirm', {});
+  const p = client();
+  assert.equal((await p('/api/pilot/access/redeem', { token: new URL(conf.body.access.url).searchParams.get('token') })).status, 200);
+  ok(await p('/api/ws/setup', { companyName: 'Watch Co', teamSize: '2-5', currency: 'AED', theme: 'light', accent: 'green' }));
+  const F = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', number_format: '', number_reset: 'period', fill_from: '', formula: '', columns: [], rows_from: '', book: '', ...extra });
+  const E = (key, name, plural, title, fields) => ({ key, base: key === 'product' ? 'item' : 'other', role: key === 'product' ? 'product' : 'other', name, plural, intro: '', empty: '', add: `Add ${name.toLowerCase()}`, title, contact: '[]', copy_to: '', open: 'page', fields: JSON.stringify(fields),
+    period: { on: false, start: '', end: '', soon_days: 14, active: '', soon: '', ended: '' }, due: { on: false, field: '', done: '', label: '' }, document: { on: false, name: '', template: '', color: '' }, tiles: [] });
+  const ref = (key, label, to, extra = {}) => F(key, label, 'ref', { ref: to, ...extra });
+  const col = (key, label, type, to = '') => ({ key, label, type, options: [], ref: to, fill_from: '', formula: '' });
+  const M = (key, name, entities, extra = {}) => ({ key, name, purpose: 'x', icon: 'box', why: 'x', level_hint: 1, needs: [], books: '[]', rules: '[]', moves: '[]', entities, ...extra });
+  const rule = (entity, kind, sign, values, item = 'items.product', qty = 'items.qty') => ({ entity, book: 'stock', kind, sign, item, qty, place: 'location', when_field: values ? 'status' : '', when_values: values || [], label: 'x' });
+  const specs = made.designSpec({ intro: '', cannot: [], modules: [
+    M('shop', 'Orders & stock', [
+      { ...E('order', 'Order', 'Orders', 'order_no', [F('order_no', 'Order no', 'text', { number_format: 'ORD-{seq:4}' }), F('date', 'Date', 'date', { required: true }), ref('customer', 'Customer', 'customers.customer', { required: true }), F('phone', 'Phone', 'phone'), ref('location', 'Send from', 'location', { required: true }),
+        F('status', 'Status', 'select', { required: true, options: ['New', 'Sent', 'Cancelled'] }), F('items', 'Items', 'lines', { list: false, required: true, columns: [col('product', 'Product', 'ref', 'product'), col('qty', 'Quantity', 'number')] })]), base: 'order', role: 'sale' },
+      E('product', 'Product', 'Products', 'name', [F('name', 'Name', 'text', { required: true }), F('available', 'Available', 'number', { book: 'stock:available' })]),
+      E('location', 'City', 'Cities', 'name', [F('name', 'Name', 'text', { required: true })]),
+      E('adjustment', 'Stock change', 'Stock changes', 'product', [ref('product', 'Product', 'product', { required: true }), ref('location', 'City', 'location', { required: true }), F('qty', 'Quantity', 'number', { required: true })])],
+    { books: JSON.stringify([{ key: 'stock', label: 'Stock', item: 'product', place: 'location' }]), rules: JSON.stringify([rule('order', 'reserved', 'add', ['New']), rule('order', 'on_hand', 'remove', ['Sent']), rule('adjustment', 'on_hand', 'add', null, 'product', 'qty')]) }),
+    M('customers', 'Customers', [{ ...E('customer', 'Customer', 'Customers', 'name', [F('name', 'Name', 'text', { required: true }), F('phone', 'Phone', 'phone', { required: true })]), base: 'party', role: 'customer' }]),
+  ] }).modules;
+  // As a new workspace has them: in use, still waiting for their first record.
+  for (const spec of specs) await store.wsCreate(s.id, { type: 'made_module', key: spec.key, version: 1, spec, decision: { level: 'instant', reasons: [] }, status: 'ACTIVE', data: { status: spec.key === 'customers' ? 'needed' : 'done' }, history: [] });
+  const add = async (entity, values) => ok(await p('/api/ws/made/r', { app: 'shop', entity, values })).record;
+  const amber = await add('product', { name: 'Amber Night' }), dubai = await add('location', { name: 'Dubai' }), sharjah = await add('location', { name: 'Sharjah' });
+  await add('adjustment', { product: amber.id, location: dubai.id, qty: 4 }); await add('adjustment', { product: amber.id, location: sharjah.id, qty: 7 });
+  const say = async text => { const r = ok(await p('/api/assistant', { text })); return (r.messages || (await p('/api/assistant')).body.messages).at(-1); };
+  const list = async entity => (await store.wsList(s.id)).filter(r => r.type === 'made' && r.entity === entity);
+  return { p, id: s.id, amber, dubai, sharjah, add, say, list };
+}
+
+test('an order from a new customer is saved with the customer, though Customers needs a phone and has no record yet', async () => {
+  const { say, list } = await workspace();
+  const last = await say('add order for Sara from Dubai with rows: Amber Night x 2');
+  assert.match(last.content, /Added 1 to Orders \(1 row\)\. Added Sara to Customers\. Phone is still empty there\./, last.content);
+  assert.doesNotMatch(last.content, /I'm adding/, 'the app says what was saved, not Rodo');
+  const [order] = await list('order'), [sara] = await list('customer');
+  assert.equal(order.values.customer, sara.id); assert.equal(sara.values.name, 'Sara');
+});
+
+test('a phone on the order goes to the new customer', async () => {
+  const { id, amber, dubai } = await workspace();
+  const p = made.madeProposal(await store.wsList(id), { op: 'add', list: 'shop.order', fields_json: JSON.stringify({ date: '2026-12-28', customer: 'Omar', phone: '+971501234567', location: 'Dubai', status: 'New', items: [{ product: 'Amber Night', qty: 1 }] }) }, {});
+  const out = await made.madeFromProposal(id, p, 'seed');
+  assert.deepEqual(out.notes, ['Added Omar to Customers.']);
+  const omar = (await store.wsList(id)).find(r => r.entity === 'customer');
+  assert.equal(omar.values.phone.replace(/\D/g, ''), '971501234567');
+  assert.deepEqual([out.data.values.location, out.data.values.items[0].product], [dubai.id, amber.id]);
+});
+
+test('more than the city has is not saved: Rodo says so, offers what fits, and Add saves it only on a yes', async () => {
+  const { p, id, say, list } = await workspace();
+  const last = await say('add order for Sara from Dubai with rows: Amber Night x 6');
+  assert.match(last.content, /Not saved yet: not enough stock\. Amber Night has 4 available in Dubai and this needs 6\. Sharjah has 7\./, last.content);
+  assert.deepEqual(last.choices, ['Make it 4', 'Send it from Sharjah']);
+  assert.deepEqual([(await list('order')).length, (await list('customer')).length], [0, 0], 'nothing is saved, not even the customer');
+  const asked = await p('/api/assistant/action', { key: last.key, index: 0, action: 'apply' });
+  assert.equal(asked.status, 409); assert.equal(asked.body.ask, 'below_zero');
+  ok(await p('/api/assistant/action', { key: last.key, index: 0, action: 'apply', below_zero: 'ok' }));
+  assert.equal((await list('order')).length, 1, 'a back-order, on the owner’s word');
+  // Attention says it, with the city.
+  const { madeAlertHits } = await import('../server/made.js');
+  const hits = madeAlertHits(await store.wsList(id), '2026-12-28');
+  assert.deepEqual(hits.map(h => [h.alert.title, h.alert.level, h.title, h.detail]), [['Stock below zero', 'bad', 'Amber Night', 'Dubai: -2 (4 on hand, 6 promised).']]);
+  const attention = ok(await p('/api/assistant/attention'));
+  assert.ok(attention.alerts.some(a => a.title === 'Stock below zero: Amber Night' && a.level === 'bad'), JSON.stringify(attention.alerts));
+});
+
+test('the corrected order puts the waiting card away, so it cannot be added a second time', async () => {
+  const { p, say, list } = await workspace();
+  const first = await say('add order for Sara from Dubai with rows: Amber Night x 6');
+  const other = await say('add order for Omar from Dubai with rows: Amber Night x 9');
+  await say('add order for Sara from Sharjah with rows: Amber Night x 6');
+  assert.equal((await list('order')).length, 1);
+  const seen = (await p('/api/assistant')).body.messages;
+  assert.equal(seen.find(m => m.key === first.key).actions[0].state, 'dismissed');
+  assert.equal(seen.find(m => m.key === other.key).actions[0].state, 'new', 'another customer’s order still waits');
+});
+
+test('the same order again is asked about, not saved twice', async () => {
+  const { say, list } = await workspace();
+  await say('add order for Sara from Dubai with rows: Amber Night x 1');
+  const again = await say('add order for Sara from Dubai with rows: Amber Night x 1');
+  assert.match(again.content, /already saved today with the same customer and items/, again.content);
+  assert.equal((await list('order')).length, 1);
+});
+
+test('Rodo reads the stock of each city, not only the total', async () => {
+  const { id } = await workspace();
+  const { createRodoTools } = await import('../server/rodo-tools.js');
+  const tools = createRodoTools({ pilot: { id }, records: await store.wsList(id), today: '2026-12-28' });
+  const out = await tools.execute('get_module_records', { source: 'shop.product', query: 'amber' });
+  assert.equal(out.records[0].Available, 11);
+  assert.deepEqual(out.records[0].stock, [{ stock: 'Stock', by_place: [{ place: 'Dubai', on_hand: 4, reserved: 0, available: 4 }, { place: 'Sharjah', on_hand: 7, reserved: 0, available: 7 }] }]);
+});
+
+test('a teammate’s Rodo: a new customer is added with the order; too little stock is said and not saved', async () => {
+  const { id, list } = await workspace();
+  const order = qty => ({ app: 'shop', entity: 'order', values: { date: '2026-12-28', customer: 'Sara', location: 'Dubai', status: 'New', items: [{ product: 'Amber Night', qty }] } });
+  const by = { id: 'm1', name: 'Huda' };
+  const no = await made.addMadeRecords(id, [order(6)], { by, role: 'sales' });
+  assert.match(no.errors[0], /Amber Night has 4 at Dubai.*add it in Orders/, no.errors[0]);
+  assert.equal((await list('customer')).length, 0);
+  const yes = await made.addMadeRecords(id, [order(2)], { by, role: 'sales' });
+  assert.deepEqual([yes.errors, yes.added.length, yes.notes], [[], 1, ['Added Sara to Customers. Phone is still empty there.']]);
+});
+
+test('only Rodo’s own words about saving go; the rest of his message stays', async () => {
+  const { saveClaimsOut } = await import('../server/save-claims.js');
+  assert.equal(saveClaimsOut("I'm adding this order. Dubai delivery usually takes a day."), 'Dubai delivery usually takes a day.');
+  assert.equal(saveClaimsOut('Done. I’ve saved it for Sara.\nShe still owes AED 200.'), 'Done.\nShe still owes AED 200.');
+  for (const same of ['I added up your sales: AED 900.', 'Shall I add a delivery date?', 'You have 3 orders to send today.']) assert.equal(saveClaimsOut(same), same);
+});
