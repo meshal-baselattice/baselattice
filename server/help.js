@@ -45,7 +45,7 @@ async function teamRequest(pilot, { about, text, who, page, module, error, ref, 
   ].filter((l, i) => l || i === 1);
   if (chat) {
     const recent = (await store.assistantMessages(pilot.id, 40).catch(() => [])).filter(m => typeof m.content === 'string').slice(-6);
-    if (recent.length) lines.push('', 'Last messages with Rodo:', ...recent.map(m => `${m.role === 'user' ? 'Owner' : 'Rodo'}: ${clip(m.content, 220)}`));
+    if (recent.length) lines.push('', 'Last messages with BaseLattice:', ...recent.map(m => `${m.role === 'user' ? 'Owner' : 'BaseLattice'}: ${clip(m.content, 220)}`));
   }
   const title = `${ABOUT[about] || ABOUT.other}${mod ? `: ${mod.name}` : ''}${text ? ` (${clip(text, 70)})` : ''}`;
   const record = await store.wsCreate(pilot.id, { ...(id && { id }), type: 'change_request', title: clip(title, 200), details: block(lines.join('\n'), 2000), module: mod?.key || '', kind: 'help', status: 'recorded', source: 'help' });
@@ -119,7 +119,7 @@ export function installHelpRoutes({ app, wrap, needPilot, limited }) {
     const no = good ? 0 : (before?.no || 0) + 1;
     await store.setModuleVerdict(req.pilot.id, key, { good, no, version: mod.version });
     let request = null;
-    if (!good && no >= 2) request = requestView(await teamRequest(req.pilot, { about: 'module', text: clip(req.body?.text, 600) || `${mod.name} still does not work the way the owner needs, after Rodo changed it.`, who: 'The owner', module: key, chat: true }));
+    if (!good && no >= 2) request = requestView(await teamRequest(req.pilot, { about: 'module', text: clip(req.body?.text, 600) || `${mod.name} still does not work the way the owner needs, after BaseLattice changed it.`, who: 'The owner', module: key, chat: true }));
     res.json({ good, no, toTeam: !!request, request });
   }));
 

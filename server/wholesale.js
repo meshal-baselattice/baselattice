@@ -94,7 +94,7 @@ export async function rodoWholesaleInvoice(pilotId, { customer: name, lines: raw
   const of = type => records.filter(r => r.type === type);
   const customer = of('customer').find(c => String(c.name).trim().toLowerCase() === String(name || '').trim().toLowerCase());
   if (!customer) fail(409, `Add ${name || 'the customer'} as a customer first (tap Add on the customer card), then save this invoice.`);
-  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_LINES) fail(400, 'This invoice has no product lines. Ask Rodo to prepare it again.');
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_LINES) fail(400, 'This invoice has no product lines. Ask BaseLattice to prepare it again.');
   const lines = raw.map((l, i) => {
     const p = records.find(r => r.type === 'product' && r.id === l.product_id);
     if (!p) fail(409, `Line ${i + 1}: that product is no longer in your catalogue.`);

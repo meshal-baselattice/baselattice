@@ -60,7 +60,7 @@ async function workspace() {
   return { p, id: s.id, ks, av };
 }
 
-test('rows from chat: found by code or name, saved with the record, and counted in what Rodo says', async () => {
+test('rows from chat: found by code or name, saved with the record, and counted in what BaseLattice says', async () => {
   const { p, id, ks, av } = await workspace();
   const reply = ok(await p('/api/assistant', { text: 'add stock move with rows: KS-1 x 4, aviator x 3, NOPE-9 x 2' }));
   const last = (reply.messages || (await p('/api/assistant')).body.messages).at(-1);

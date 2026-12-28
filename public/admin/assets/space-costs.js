@@ -106,7 +106,7 @@
   }
 
   /* Case 02, row 17: which AI cap is full right now, and what each one refused today. */
-  const CAP_NAME = { daily: 'All AI today', monthly: 'All AI this month', onboarding_day: 'Onboarding chat today', workspace: 'Rodo per workspace, today', onboarding: 'One onboarding’s own budget' };
+  const CAP_NAME = { daily: 'All AI today', monthly: 'All AI this month', onboarding_day: 'Onboarding chat today', workspace: 'BaseLattice per workspace, today', onboarding: 'One onboarding’s own budget' };
   const CHEVRON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
   const clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const stopHtml = (c, Lm) => { const full = (Lm?.caps || []).filter(k => k.full); return full.length ? `<a class="cs-stop" role="status" href="#costs" data-cost-limits>Stopping AI now: ${full.map(k => c.esc(CAP_NAME[k.key] || k.key)).join(', ')}. See AI limits below.</a>` : ''; };
@@ -124,7 +124,7 @@
         out.push(k.full ? (k.stops_chats ? 'Onboarding chats stop until tomorrow (UTC).' : 'Start is closed to new customers until tomorrow (UTC). Chats already going can finish.') : 'Change it on Live.');
       } else if (k.key === 'workspace') {
         const full = (k.workspaces || []).filter(w => w.full), near = (k.workspaces || []).filter(w => !w.full);
-        out.push(full.length ? `Full for ${full.map(w => `${c.esc(w.name || 'a workspace')} (${money(w.usd)})`).join(', ')}. Their Rodo stops until tomorrow (UTC).` : 'No workspace has reached it today.');
+        out.push(full.length ? `Full for ${full.map(w => `${c.esc(w.name || 'a workspace')} (${money(w.usd)})`).join(', ')}. Their BaseLattice stops until tomorrow (UTC).` : 'No workspace has reached it today.');
         if (near.length) out.push(`Close: ${near.map(w => `${c.esc(w.name || 'a workspace')} (${money(w.usd)})`).join(', ')}.`);
       } else if (k.key === 'onboarding') out.push('An onboarding reached its own budget (Per onboarding, on AI cost).');
       if (k.refused) out.push(`${c.int(k.refused)} AI ${k.refused === 1 ? 'call' : 'calls'} refused today, the last at ${c.esc(clock(k.refused_at))}.`);

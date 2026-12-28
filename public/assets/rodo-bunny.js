@@ -28,7 +28,7 @@
     build() {
       const u = this.uid, svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('viewBox', `-40 -40 ${W + 80} ${H + 80}`);
-      svg.setAttribute('class', 'rodo-bunny'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Rodo');
+      svg.setAttribute('class', 'rodo-bunny'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'BaseLattice');
       svg.style.cssText = 'width:100%;height:100%;display:block;overflow:visible;user-select:none';
       const FUR = 78; // lids wear the fur from just above each eye
       const lids = EYES.map((e, i) => {

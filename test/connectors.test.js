@@ -71,7 +71,7 @@ test('the owner links WhatsApp to modules, sets a flow and the auto replies, and
   v = ok(await p('/api/ws/connectors/whatsapp', { modules: ['kitchen'] }));
   const wa = v.connectors[0];
   assert.deepEqual(wa.modules, ['kitchen']);
-  assert.deepEqual(wa.flows.kitchen.steps, [{ do: 'add', entity: 'order' }, { do: 'reply', reply: 'order' }], 'Rodo’s first flow: make an order and reply');
+  assert.deepEqual(wa.flows.kitchen.steps, [{ do: 'add', entity: 'order' }, { do: 'reply', reply: 'order' }], 'BaseLattice’s first flow: make an order and reply');
 
   const flow = { module: 'kitchen', on: true, check: 'Is it an order?', steps: [
     { do: 'add', entity: 'order' }, { do: 'reply', reply: 'order' },

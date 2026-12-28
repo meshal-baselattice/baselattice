@@ -98,7 +98,7 @@ test('a spreadsheet says its true size, and a follow-up still has it (B13, B27)'
   assert.match(pic, /attached "receipt\.jpg" \(a picture\)\. It is not attached again/);
 });
 
-test('times reach Rodo with the owner’s clock, and his rules ask for local times and amounts as the lists show them (B107, B73, B44)', () => {
+test('times reach BaseLattice with the owner’s clock, and its rules ask for local times and amounts as the lists show them (B107, B73, B44)', () => {
   const now = new Date(Date.now() + 4 * 3600e3), pad = x => String(x).padStart(2, '0');
   const dubai = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}T${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`;
   assert.match(turnContent('When did it go live?', null, dubai), /\(UTC\+04:00\)\. Times saved in records and history are UTC: say every time in the owner's local time\]/);
@@ -114,14 +114,14 @@ test('figures from a report are kept in Memory with the file’s name and day, a
   assert.ok(notes.some(m => m.text === 'From the file "November report.csv" (shared 24 Dec 2026):\n- (Test mode) Rows in this report: 5'), JSON.stringify(notes.map(m => m.text)));
 });
 
-test('when the AI is off or a budget is spent, Rodo says which and when, and the credit comes back (B22)', async () => {
+test('when the AI is off or a budget is spent, BaseLattice says which and when, and the credit comes back (B22)', async () => {
   const { p } = await workspace();
   const before = ok(await p('/api/assistant')).credits.left;
   await store.setSetting('ai_enabled', false);
   try {
     const r = await p('/api/assistant', { text: 'Who owes me money?', chat: 'new', operationId: 'paused-0001' });
     assert.equal(r.status, 503);
-    assert.equal(r.body.error, 'Rodo is paused just now. Your credit was returned, and everything that needs no AI keeps working.');
+    assert.equal(r.body.error, 'BaseLattice is paused just now. Your credit was returned, and everything that needs no AI keeps working.');
     assert.equal(ok(await p('/api/assistant')).credits.left, before);
   } finally { await store.setSetting('ai_enabled', true); }
   // A Dubai owner reads when it opens in their own time; a file's five credits are said as credits.
@@ -129,8 +129,8 @@ test('when the AI is off or a budget is spent, Rodo says which and when, and the
   assert.equal(reopensAt('2026-12-24T20:10', at), 'from 04:00 tomorrow');
   assert.equal(reopensAt('2026-12-25T02:10', Date.parse('2026-12-24T22:10:00Z')), 'from 04:00 today');
   assert.equal(reopensAt(null, at), 'from 00:00 UTC tomorrow');
-  assert.match(limitWords(new LimitError('workspace', 'x'), null, { credits: 5 }), /^Rodo has used today’s AI allowance for this workspace\. He can answer again from 00:00 UTC (today|tomorrow)\. Your credits were returned, and everything that needs no AI keeps working\.$/);
-  assert.match(limitWords(new LimitError('daily', 'x'), null), /^Rodo has reached today’s AI limit\. He can answer again/);
+  assert.match(limitWords(new LimitError('workspace', 'x'), null, { credits: 5 }), /^BaseLattice has used today’s AI allowance for this workspace\. It can answer again from 00:00 UTC (today|tomorrow)\. Your credits were returned, and everything that needs no AI keeps working\.$/);
+  assert.match(limitWords(new LimitError('daily', 'x'), null), /^BaseLattice has reached today’s AI limit\. It can answer again/);
 });
 
 test('each workspace has its own daily AI budget, and the real cost replaces the reserved worst case (B24)', async () => {
@@ -158,20 +158,20 @@ test('a module change over the hourly limit says when it can start, keeps a Try 
   assert.equal(r.status, 429);
   // The next clock hour, in the owner's time (Dubai is 4 hours ahead of UTC).
   const next = pad((new Date(Date.now()).getUTCHours() + 5) % 24);
-  assert.match(r.body.error, new RegExp(`^Rodo has made 20 changes this hour, so he can start this one from ${next}:00 (today|tomorrow)\\. Tap Try again then\\.$`));
+  assert.match(r.body.error, new RegExp(`^BaseLattice has made 20 changes this hour, so it can start this one from ${next}:00 (today|tomorrow)\\. Tap Try again then\\.$`));
   const v = ok(await p('/api/ws/made'));
   assert.equal(v.job.status, 'failed'); assert.equal(v.job.error, r.body.error); assert.equal(v.job.change, 'Add a Colour field to Products');
   assert.equal(localClock(Date.parse('2026-12-24T18:00:00Z'), '2026-12-24T21:37', Date.parse('2026-12-24T17:37:00Z')), 'from 22:00 today');
 });
 
-test('Rodo’s “Done” goes into the chat the change was asked from, not the chat open by then (B43)', async () => {
+test('BaseLattice’s “Done” goes into the chat the change was asked from, not the chat open by then (B43)', async () => {
   const { p, id } = await workspace();
   const asked = await store.startAssistantChat(id);
   const other = await store.startAssistantChat(id);
   assert.equal(await store.currentAssistantChat(id), other);
   ok(await p('/api/ws/made/design', { change: 'Keep my suppliers and what they quote', now: '2026-12-24T10:00', chat: asked }));
   const said = (await store.chatMessages(id, asked)).filter(m => m.kind === 'setup');
-  assert.equal(said.length, 1, 'Rodo’s message is in the chat it was asked from');
+  assert.equal(said.length, 1, 'BaseLattice’s message is in the chat it was asked from');
   assert.equal((await store.chatMessages(id, other)).filter(m => m.kind === 'setup').length, 0);
 });
 
@@ -192,7 +192,7 @@ test('a long list comes back as a page that fits, with where the next one starts
   assert.equal(out.shortened, `Only ${out.records.length} records fit in one read. Ask again with offset ${out.records.length} for the next ones.`);
 });
 
-test('Recents: Rodo\'s first welcome alone is no earlier chat; what the owner wrote before chats still is (24 Dec 2026)', async () => {
+test('Recents: BaseLattice\'s first welcome alone is no earlier chat; what the owner wrote before chats still is (24 Dec 2026)', async () => {
   const { p, id } = await workspace();
   assert.ok((await store.chatMessages(id, '')).some(m => m.kind === 'welcome'), 'the welcome came before any chat');
   const r = ok(await p('/api/assistant', { text: 'Hello', chat: 'new', now: '2026-12-24T09:30' }));

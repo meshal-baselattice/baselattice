@@ -9,7 +9,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const SIGNED_OUT = 'Your sign-in has ended. Ask your manager for a new invitation code.';
   const STATUSES = [['todo', 'To do'], ['doing', 'Doing'], ['stuck', 'Stuck'], ['done', 'Done']];
-  const NOTE_STATUS = { read: 'Rodo read it', added: 'Added to the workspace', dismissed: 'Not needed' };
+  const NOTE_STATUS = { read: 'BaseLattice read it', added: 'Added to the workspace', dismissed: 'Not needed' };
   const QUESTIONS = [
     { say: 'Hey! How’s it going? What did you get done since we last talked?', key: 'done', label: 'Done since last time' },
     { say: 'Nice. And what are you working on today?', key: 'today', label: 'Today' },
@@ -113,9 +113,9 @@
     main.innerHTML = `<div class="tm-join">
       <img class="tm-rodo" src="${ROUND}" alt="">
       <h1>Join ${esc(business)}</h1>
-      <p class="lead">${esc(hi)}${r.role ? `You’re joining as ${esc(r.role)}. ` : ''}You’ll see the tasks that are yours and can send notes to Rodo, the team’s assistant.</p>
+      <p class="lead">${esc(hi)}${r.role ? `You’re joining as ${esc(r.role)}. ` : ''}You’ll see the tasks that are yours and can send notes to BaseLattice, the team’s assistant.</p>
       <form id="tm-agree-form" novalidate>
-        <label class="tm-check"><input type="checkbox" id="tm-agree"><span>I agree to the privacy notice. My notes are shared with ${esc(r.business || 'the business')} and read by Rodo, which uses AI.</span></label>
+        <label class="tm-check"><input type="checkbox" id="tm-agree"><span>I agree to the privacy notice. My notes are shared with ${esc(r.business || 'the business')} and read by BaseLattice, which uses AI.</span></label>
         <a class="tm-link" href="/privacy" target="_blank" rel="noopener">Read the privacy notice</a>
         <p class="tm-err" id="tm-join-err" role="alert"></p>
         <button class="tm-btn" id="tm-join" type="submit" disabled>Join the team</button>
@@ -184,21 +184,21 @@
     main.innerHTML = `
       <section class="tm-hero">
         <img class="tm-rodo" src="${ROUND}" alt="">
-        <p class="tm-eyebrow">Rodo · your team’s assistant</p>
-        <h1>Tell Rodo what happened.</h1>
-        <p>${esc(hi)}An update, a problem or a photo of a receipt. Rodo reads it and suggests updates; ${esc(home.business)} decides what is saved.</p>
+        <p class="tm-eyebrow">BaseLattice · your team’s assistant</p>
+        <h1>Tell BaseLattice what happened.</h1>
+        <p>${esc(hi)}An update, a problem or a photo of a receipt. BaseLattice reads it and suggests updates; ${esc(home.business)} decides what is saved.</p>
       </section>
       ${Array.isArray(home.standups) ? standupCard() : ''}
       <div id="tm-home-box"></div>
-      <div id="tm-home-sent">${Date.now() - sentAt < 3000 ? `<p class="tm-sent">${ICON.check.replace('<svg', '<svg width="18" height="18"')} Sent to Rodo</p>` : ''}</div>
+      <div id="tm-home-sent">${Date.now() - sentAt < 3000 ? `<p class="tm-sent">${ICON.check.replace('<svg', '<svg width="18" height="18"')} Sent to BaseLattice</p>` : ''}</div>
       <section class="tm-section" aria-labelledby="tm-tasks-h">${tasksHtml()}</section>
       ${notesHtml()}
       ${roleHtml()}
       ${planHtml()}`;
-    const box = noteBox({ placeholder: 'What happened today?', label: 'Note to Rodo', big: true, onSend: async (text, photo) => {
+    const box = noteBox({ placeholder: 'What happened today?', label: 'Note to BaseLattice', big: true, onSend: async (text, photo) => {
       const ok = await sendNote(text, photo, null, box.error);
       // "Sent to Rodo" for three seconds; the page redraws when the notes come back, so it is drawn from sentAt.
-      if (ok) { sentAt = Date.now(); const s = $('tm-home-sent'); s.innerHTML = `<p class="tm-sent">${ICON.check.replace('<svg', '<svg width="18" height="18"')} Sent to Rodo</p>`; setTimeout(() => { const n = $('tm-home-sent'); if (n) n.innerHTML = ''; }, 3000); }
+      if (ok) { sentAt = Date.now(); const s = $('tm-home-sent'); s.innerHTML = `<p class="tm-sent">${ICON.check.replace('<svg', '<svg width="18" height="18"')} Sent to BaseLattice</p>`; setTimeout(() => { const n = $('tm-home-sent'); if (n) n.innerHTML = ''; }, 3000); }
       return ok;
     } });
     $('tm-home-box').append(box.el);
@@ -266,7 +266,7 @@
       const a = Math.abs(s);
       return a < 60 ? rel.format(0, 'second') : a < 3600 ? rel.format(Math.round(s / 60), 'minute') : a < 86400 ? rel.format(Math.round(s / 3600), 'hour') : rel.format(Math.round(s / 86400), 'day');
     };
-    return `<section class="tm-section" aria-labelledby="tm-notes-h"><h2 class="tm-eyebrow" id="tm-notes-h">Your notes to Rodo</h2>
+    return `<section class="tm-section" aria-labelledby="tm-notes-h"><h2 class="tm-eyebrow" id="tm-notes-h">Your notes to BaseLattice</h2>
       <div class="tm-notes">${notes.map(n => `<div class="tm-bubble-wrap">
         <div class="tm-bubble">${n.hasPhoto ? '<span class="tm-ph">Photo</span>' : ''}${esc(n.text)}</div>
         <div class="tm-bubble-meta ${esc(n.status)}">${esc(NOTE_STATUS[n.status] || 'Sent')}${when(n.createdAt) ? ` · ${esc(when(n.createdAt))}` : ''}</div>
@@ -396,14 +396,14 @@
 
   // A note for Rodo about one task.
   function openComposer(task) {
-    const s = sheet('Note to Rodo', { save: 'Send' });
+    const s = sheet('Note to BaseLattice', { save: 'Send' });
     s.body.innerHTML = `${task ? `<div class="tm-about"><span class="tm-icon">${ICON.checklist}</span><span><small>About this task</small><b>${esc(task.title)}</b></span></div>` : ''}
       <div class="tm-ask"><img src="${ROUND}" alt=""><p>${task ? 'How is this going? Tell me what happened, what you need, or add a photo.' : 'What happened? Tell me in your own words, or add a photo.'}</p></div>
       <div id="tm-compose-box"></div>
-      <p class="tm-fine">Rodo reads your note and suggests updates. ${esc(home.business || 'Your manager')} decides what is saved.</p>`;
-    const box = noteBox({ placeholder: 'Write your note…', label: 'Note to Rodo', big: true, onSend: async (text, photo) => {
+      <p class="tm-fine">BaseLattice reads your note and suggests updates. ${esc(home.business || 'Your manager')} decides what is saved.</p>`;
+    const box = noteBox({ placeholder: 'Write your note…', label: 'Note to BaseLattice', big: true, onSend: async (text, photo) => {
       const ok = await sendNote(text, photo, task?.id, box.error);
-      if (ok) { s.close(); toast('Sent to Rodo'); }
+      if (ok) { s.close(); toast('Sent to BaseLattice'); }
       return ok;
     } });
     s.body.querySelector('#tm-compose-box').append(box.el);

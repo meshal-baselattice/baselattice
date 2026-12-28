@@ -24,7 +24,7 @@ function client() {
   };
 }
 
-test('Rodo answers with cards built from real data, and changes wait for Allow', async () => {
+test('BaseLattice answers with cards built from real data, and changes wait for Allow', async () => {
   const a = client();
   assert.equal((await a('/api/admin/rodo/brief')).status, 401);
   await adminLogin(a);
@@ -38,7 +38,7 @@ test('Rodo answers with cards built from real data, and changes wait for Allow',
   assert.equal(reply.role, 'rodo');
   assert.equal(reply.cards[0].type, 'cost');
 
-  const leadId = await store.createRequest({ business: 'Rodo Test Bakery', name: 'Ana', email: 'ana@example.com' });
+  const leadId = await store.createRequest({ business: 'BaseLattice Test Bakery', name: 'Ana', email: 'ana@example.com' });
   const invite = (await a('/api/admin/rodo/chat', { text: 'invite the new lead' })).body.messages[1];
   const p = invite.actions[0];
   assert.equal(p.kind, 'invite_lead');
@@ -84,12 +84,12 @@ test('Rodo answers with cards built from real data, and changes wait for Allow',
   assert.equal((await a('/api/admin/rodo/clear', {})).body.messages.length, 0);
 });
 
-test('the admin adds its own module through Rodo, then keeps records in it', async () => {
+test('the admin adds its own module through BaseLattice, then keeps records in it', async () => {
   const a = client();
   await adminLogin(a);
   const answer = (await a('/api/admin/rodo/chat', { text: 'Add a module for suppliers' })).body.messages[1];
   const p = answer.actions.find(x => x.kind === 'create_module');
-  assert.ok(p, 'Rodo proposes the module on an Allow card');
+  assert.ok(p, 'BaseLattice proposes the module on an Allow card');
   assert.equal(p.module.name, 'Suppliers');
   assert.ok(p.module.item.fields.every(f => ['text', 'longtext', 'number', 'money', 'date', 'email', 'phone', 'url', 'select', 'yesno'].includes(f.type)), 'fixed field kinds only');
   assert.equal((await a('/api/admin/modules')).body.modules.length, 0, 'not made before Allow');
@@ -148,7 +148,7 @@ test('New chat keeps the old one in past chats, and a past chat can be opened ag
   assert.equal((await a('/api/admin/rodo/chats')).body.chats.length, chats.length - 1);
 });
 
-test('Rodo asks first, then offers options: ready now, now plus a build request, or build it first', async () => {
+test('BaseLattice asks first, then offers options: ready now, now plus a build request, or build it first', async () => {
   const a = client();
   await adminLogin(a);
   await a('/api/admin/rodo/clear', {});
@@ -183,7 +183,7 @@ test('Rodo asks first, then offers options: ready now, now plus a build request,
   assert.equal((await a(`/api/admin/rodo/builds/${builds[0].id}`, { status: 'maybe' })).status, 400);
 });
 
-test('Rodo tells Meshal what clients asked for: added for them, not possible yet, and requests waiting for him', async () => {
+test('BaseLattice tells Meshal what clients asked for: added for them, not possible yet, and requests waiting for it', async () => {
   const a = client();
   await adminLogin(a);
   await a('/api/admin/rodo/clear', {});
@@ -212,7 +212,7 @@ test('Rodo tells Meshal what clients asked for: added for them, not possible yet
   assert.equal((await store.wsGet(s.id, 'change_request', cr.id)).status, 'accepted');
 });
 
-test('the button actions Rodo can suggest become the same requests the buttons send', async () => {
+test('the button actions BaseLattice can suggest become the same requests the buttons send', async () => {
   const { buildProposal } = await import('../server/admin-rodo.js');
   const ch = { id: 'CH-2026-001', business: 'Fake Florist', status: 'rejected', priority: null };
   const reader = {
@@ -267,7 +267,7 @@ test('A pasted picture is read with its message; only its name is kept in the ch
   assert.equal((await a('/api/admin/rodo/chat', { text: 'x', picture: { mediaType: 'text/html', data: png } })).status, 400);
 });
 
-test('Rodo sees the students programme and can message the students, after Allow', async () => {
+test('BaseLattice sees the students programme and can message the students, after Allow', async () => {
   const a = client();
   await adminLogin(a);
   const inv = (await a('/api/admin/students/invite', { email: 'rodo-student@example.com', name: 'Hana Rafeeq', track: 'qa' })).body;

@@ -140,7 +140,7 @@ test('a failed lookup keeps an answer without suggestions, and says so', async (
   assert.deepEqual(out.actions, []);
 });
 
-test('a lookup too long to read says which and why, and Rodo is told to read it in smaller pages (B67)', async () => {
+test('a lookup too long to read says which and why, and BaseLattice is told to read it in smaller pages (B67)', async () => {
   const t = tools(); let n = 0, told = '';
   const big = async (name, input) => (name === 'get_sales_summary' ? { rows: 'x'.repeat(30000) } : t.execute(name, input));
   const out = await runToolConversation({ tools: t.definitions, executeTool: big, messages: [], request: async ({ messages }) => {
@@ -152,7 +152,7 @@ test('a lookup too long to read says which and why, and Rodo is told to read it 
   assert.match(out.message, /I couldn’t read all of your sales figures: it was too long to read in one go, so this may leave something out\./);
 });
 
-test('a lookup that fails tells Rodo why, and a successful retry lets the answer through', async () => {
+test('a lookup that fails tells BaseLattice why, and a successful retry lets the answer through', async () => {
   const t = tools(); let n = 0;
   const out = await runToolConversation({ tools: t.definitions, executeTool: t.execute, messages: [], request: async ({ messages }) => {
     if (!n++) return use('search_workspace_records', { type: 'task', limit: 99 });

@@ -177,7 +177,7 @@ export function interviewTurn(session, history, map) {
   const messages = [
     ...history.map(m => ({ role: m.role, content: m.content })),
     // Mid-conversation system message: current map state, appended last so the cached prefix stays intact.
-    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}${session?.about ? `What Rodo was told about the business before the interview (build on it; never ask what the business does): ${session.about}\n` : ''}${session?.entry === 'change' ? 'The owner started from "Something has changed".\n' : ''}Current business map:\n${mapText(map)}\nCurrent business notes:\n${notesText(session)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
+    { role: 'system', content: `${session?.business_name ? `Business name (from the owner's request): ${session.business_name}\n` : ''}${session?.about ? `What BaseLattice was told about the business before the interview (build on it; never ask what the business does): ${session.about}\n` : ''}${session?.entry === 'change' ? 'The owner started from "Something has changed".\n' : ''}Current business map:\n${mapText(map)}\nCurrent business notes:\n${notesText(session)}\nOwner answers so far: ${history.filter(m => m.role === 'user').length}.` },
   ];
   return callClaude({ session, purpose: 'interview', system: INTERVIEW_SYSTEM, schema: INTERVIEW_SCHEMA, messages, mock: () => mockInterview(history, map) });
 }
@@ -203,7 +203,7 @@ export async function assistantCall({ pilotId, purpose = 'assistant', system, sc
   const args = { session: null, tag: pilotId, purpose, system, schema, messages, mock, meter };
   if (serverTools.length) return callClaude({ ...args, tools: serverTools, serverTools: true });
   if (!tools.length) return callClaude(args);
-  if (typeof executeTool !== 'function') throw new Error('Rodo lookups are not configured.');
+  if (typeof executeTool !== 'function') throw new Error('BaseLattice lookups are not configured.');
   if (config.aiMode !== 'live') {
     // Exercise the same authenticated read contract in local/test mode. Existing
     // mock callbacks may ignore the optional argument; no live request is made.
@@ -222,7 +222,7 @@ export async function assistantCall({ pilotId, purpose = 'assistant', system, sc
    writes; the application still requires the owner's existing approval flow.
    request is injected so the actual provider protocol can be tested offline. */
 export async function runToolConversation({ messages, tools, executeTool, request, maxToolRounds = 3, initialLookup = null, keepIfUnread = null }) {
-  if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 3 || !Array.isArray(tools) || !tools.length || typeof executeTool !== 'function' || typeof request !== 'function') throw new Error('Rodo lookup settings are not valid.');
+  if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 3 || !Array.isArray(tools) || !tools.length || typeof executeTool !== 'function' || typeof request !== 'function') throw new Error('BaseLattice lookup settings are not valid.');
   const names = new Set(tools.map(t => t.name));
   const transcript = [...messages], seen = new Set();
   let rounds = 0, totalTools = 0, resultChars = 0, verifiedRead = false;
@@ -235,11 +235,11 @@ export async function runToolConversation({ messages, tools, executeTool, reques
   // paired result. This is server-chosen context, never a client assertion that
   // a lookup happened. Exact record updates still require a full current read.
   if (initialLookup !== null) {
-    if (initialLookup.name !== 'get_workspace_summary' || !names.has(initialLookup.name) || !initialLookup.input || typeof initialLookup.input !== 'object' || Array.isArray(initialLookup.input) || Object.keys(initialLookup.input).length) throw new Error('Rodo initial lookup is not valid.');
+    if (initialLookup.name !== 'get_workspace_summary' || !names.has(initialLookup.name) || !initialLookup.input || typeof initialLookup.input !== 'object' || Array.isArray(initialLookup.input) || Object.keys(initialLookup.input).length) throw new Error('BaseLattice initial lookup is not valid.');
     let content;
     try { content = JSON.stringify(await executeTool(initialLookup.name, initialLookup.input)) ?? 'null'; }
-    catch { throw new Error('Rodo could not verify the initial business context. Please try again.'); }
-    if (content.length > 24000) throw new Error('Rodo initial lookup exceeds the verified context limit.');
+    catch { throw new Error('BaseLattice could not verify the initial business context. Please try again.'); }
+    if (content.length > 24000) throw new Error('BaseLattice initial lookup exceeds the verified context limit.');
     const id = 'server_preflight_summary';
     seen.add(id); totalTools = 1; resultChars = content.length; verifiedRead = true;
     transcript.push({ role: 'assistant', content: [{ type: 'tool_use', id, name: initialLookup.name, input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] });
@@ -250,12 +250,12 @@ export async function runToolConversation({ messages, tools, executeTool, reques
     // answer from verified results. A provider that still asks for tools is
     // rejected below; this never expands the call, read or payload limits.
     const response = await request({ messages: transcript, toolChoice: { type: rounds >= maxToolRounds || totalTools >= 8 ? 'none' : 'auto' } });
-    if (!response || !Array.isArray(response.content)) throw new Error('Rodo returned an unreadable lookup response.');
-    if (['refusal', 'max_tokens'].includes(response.stop_reason)) throw new Error('Rodo could not finish a verified answer.');
+    if (!response || !Array.isArray(response.content)) throw new Error('BaseLattice returned an unreadable lookup response.');
+    if (['refusal', 'max_tokens'].includes(response.stop_reason)) throw new Error('BaseLattice could not finish a verified answer.');
     const calls = response.content.filter(b => b.type === 'tool_use');
     if (calls.length) {
-      if (response.stop_reason !== 'tool_use' || rounds >= maxToolRounds || calls.length > 4 || totalTools + calls.length > 8) throw new Error('Rodo reached its lookup limit. Please ask a more specific question.');
-      if (calls.some(c => typeof c.id !== 'string' || !c.id || c.id.length > 200 || seen.has(c.id)) || new Set(calls.map(c => c.id)).size !== calls.length) throw new Error('Rodo returned an invalid lookup reference.');
+      if (response.stop_reason !== 'tool_use' || rounds >= maxToolRounds || calls.length > 4 || totalTools + calls.length > 8) throw new Error('BaseLattice reached its lookup limit. Please ask a more specific question.');
+      if (calls.some(c => typeof c.id !== 'string' || !c.id || c.id.length > 200 || seen.has(c.id)) || new Set(calls.map(c => c.id)).size !== calls.length) throw new Error('BaseLattice returned an invalid lookup reference.');
       calls.forEach(c => seen.add(c.id));
       totalTools += calls.length;
       const results = [];
@@ -273,7 +273,7 @@ export async function runToolConversation({ messages, tools, executeTool, reques
           // B67: what could not be read, and why, so the answer can say so plainly; logged without the owner's data (B23).
           const tooLong = err?.message === 'Lookup output exceeds limit';
           failed.set(call.name, tooLong ? 'long' : 'failed'); anyFailed = true;
-          console.warn('Rodo lookup failed', call.name, tooLong ? 'too_long' : err?.name === 'RodoToolError' ? 'refused' : 'error');
+          console.warn('BaseLattice lookup failed', call.name, tooLong ? 'too_long' : err?.name === 'RodoToolError' ? 'refused' : 'error');
           const why = err?.name === 'RodoToolError' && err.message ? `${String(err.message).slice(0, 300)} ` : tooLong ? 'The result was too long to read in one go: ask again with a smaller limit, then the next offset. ' : '';
           results.push({ type: 'tool_result', tool_use_id: call.id, is_error: true, content: `${why}This lookup could not be verified. Use valid filters and a smaller page. Do not claim a change was made.` });
         }
@@ -283,10 +283,10 @@ export async function runToolConversation({ messages, tools, executeTool, reques
       continue;
     }
     const lookupFailed = failed.size > 0;
-    if ((!verifiedRead && !anyFailed) || response.stop_reason !== 'end_turn') throw new Error('Rodo did not finish a verified lookup.');
+    if ((!verifiedRead && !anyFailed) || response.stop_reason !== 'end_turn') throw new Error('BaseLattice did not finish a verified lookup.');
     let out;
-    try { out = JSON.parse(response.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch { throw new Error('Rodo returned an unreadable answer.'); }
-    if (!out || typeof out !== 'object' || Array.isArray(out) || typeof out.message !== 'string' || !Array.isArray(out.actions)) throw new Error('Rodo returned an invalid answer.');
+    try { out = JSON.parse(response.content.filter(b => b.type === 'text').map(b => b.text).join('')); } catch { throw new Error('BaseLattice returned an unreadable answer.'); }
+    if (!out || typeof out !== 'object' || Array.isArray(out) || typeof out.message !== 'string' || !Array.isArray(out.actions)) throw new Error('BaseLattice returned an invalid answer.');
     // A failed lookup never leads to a suggestion. An answer without suggestions (an explanation) is kept,
     // with a note that something could not be checked, instead of being lost.
     if (lookupFailed && out.actions.length) {

@@ -77,7 +77,7 @@ test('a story is worked out from links, chats, notes, imports and changes, newes
   assert.deepEqual(s.items.map(i => [i.kind, i.text || i.title]), [
     ['chat', 'All paid up.'], ['chat', 'How is noor doing?'], ['link', 'A-2'], ['event', 'Changed'],
     ['note', 'Tagged us https://www.instagram.com/p/abc/'], ['link', 'A-1'], ['event', 'Imported from clients.csv']]);
-  assert.deepEqual(s.items[0].who, 'Rodo');
+  assert.deepEqual(s.items[0].who, 'BaseLattice');
   assert.deepEqual(s.items[1].who, 'You');
   assert.deepEqual(s.items[2].open, { app: 'orders', entity: 'order', id: 'o3' }, 'a copy made from it links back');
   assert.equal(s.items[2].field, 'Copied to');
@@ -135,7 +135,7 @@ test('a record shows its story in the workspace; notes and links are added and r
   let s = ok(await p(`/api/ws/made/r/${faisal.id}/story`)).story;
   assert.equal(s.title, 'Faisal Al Kindi');
   assert.deepEqual(s.items.filter(i => i.kind === 'link').map(i => [i.open.id, i.open.app, i.field]), [[sub.id, 'subscriptions', 'Client']]);
-  assert.deepEqual(s.items.filter(i => i.kind === 'chat').map(i => i.who), ['Rodo', 'You'], 'the chats that used or named it, not the others');
+  assert.deepEqual(s.items.filter(i => i.kind === 'chat').map(i => i.who), ['BaseLattice', 'You'], 'the chats that used or named it, not the others');
   assert.equal(s.items.at(-1).text, 'Added');
   assert.deepEqual(ok(await p(`/api/ws/made/r/${other.id}/story`)).story.items.map(i => i.kind), ['chat', 'event']);
 

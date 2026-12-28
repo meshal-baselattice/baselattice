@@ -50,7 +50,7 @@ export async function forgetClient(id) {
 }
 
 /* Where an onboarding is, in the order the admin watches it happen (ADM-4). */
-const STEPS = [['started', 'Started'], ['chat', 'Chatting with Rodo'], ['notes', 'Notes taken'], ['plan', 'Plan made'], ['details', 'Details given'], ['pilot', 'Pilot created']];
+const STEPS = [['started', 'Started'], ['chat', 'Chatting with BaseLattice'], ['notes', 'Notes taken'], ['plan', 'Plan made'], ['details', 'Details given'], ['pilot', 'Pilot created']];
 function stepsOf(s, { hasLogin, hasPilot }) {
   const done = {
     started: true, chat: (s.turns || 0) > 0, notes: notesOf(s).length > 0,
@@ -155,7 +155,7 @@ const COMMENT_SCHEMA = { type: 'object', additionalProperties: false, required: 
   why: { type: 'string', description: 'why that verdict, 1 or 2 plain sentences' },
   todo: { type: 'array', items: { type: 'string' }, description: 'up to 5 things the admin must test, fix or follow up, most urgent first; empty if none' },
 } };
-const COMMENT_SYSTEM = `You help the one person who runs BaseLattice, a service where small business owners describe their business to an assistant called Rodo and get a plan and a workspace with modules made for them.
+const COMMENT_SYSTEM = `You help the one person who runs BaseLattice, a service where small business owners describe their business to an assistant called BaseLattice and get a plan and a workspace with modules made for them.
 Read what is known about one client and write a short note for the admin. Use plain, calm English. No jargon, no hype, no emojis.
 - looking_for: what the client wants from BaseLattice, in their terms.
 - verdict: "good" when things are on track, "watch" when something may go wrong soon, "act" when the admin must do something now (a waiting request, a stuck onboarding, credits running out, an error).
@@ -169,10 +169,10 @@ function commentInput(d) {
     `Modules: ${d.modules.map(m => `${m.name} (${m.status})`).join(', ') || 'none'}.`,
     `Agreed requirements: ${(d.wanted.requirements?.groups || []).flatMap(g => g.items.map(i => `${g.label}: ${i.title}`)).slice(0, 25).join('; ') || 'none'}.`,
     `Open requests: ${d.wanted.requests.map(r => `${r.title} [${r.status}]${r.details ? ` – ${cut(r.details, 160)}` : ''}`).slice(0, 15).join('; ') || 'none'}.`,
-    `Rodo credits: ${d.credits ? `${d.credits.used} used, ${d.credits.left} left${d.credits.requested_at ? ', asked for more' : ''}` : 'not used yet'}. AI cost this month US$${d.cost.month_usd.toFixed(2)}.`,
+    `BaseLattice credits: ${d.credits ? `${d.credits.used} used, ${d.credits.left} left${d.credits.requested_at ? ', asked for more' : ''}` : 'not used yet'}. AI cost this month US$${d.cost.month_usd.toFixed(2)}.`,
     d.business_doc ? `Plan: ${cut(d.business_doc.plan?.one_line, 300)}` : '',
-    `What Rodo noted in onboarding: ${d.chat.notes.map(n => n.text).slice(0, 25).join(' | ') || 'nothing yet'}.`,
-    `Last things the owner said to Rodo: ${[...d.chat.onboarding, ...d.chat.rodo].filter(m => m.role === 'user').slice(-12).map(m => cut(m.content, 240)).join(' | ') || 'nothing yet'}.`,
+    `What BaseLattice noted in onboarding: ${d.chat.notes.map(n => n.text).slice(0, 25).join(' | ') || 'nothing yet'}.`,
+    `Last things the owner said to BaseLattice: ${[...d.chat.onboarding, ...d.chat.rodo].filter(m => m.role === 'user').slice(-12).map(m => cut(m.content, 240)).join(' | ') || 'nothing yet'}.`,
   ];
   return lines.filter(Boolean).join('\n').slice(0, 14000);
 }
@@ -180,7 +180,7 @@ function mockComment(d) {
   const open = d.wanted.requests.filter(r => !['live', 'declined'].includes(r.status));
   const todo = [
     ...open.slice(0, 3).map(r => `Answer the request “${r.title}”.`),
-    ...(d.credits?.requested_at ? ['They asked for more Rodo credits.'] : []),
+    ...(d.credits?.requested_at ? ['They asked for more BaseLattice credits.'] : []),
     ...(!d.workspace && d.status !== 'confirmed' ? ['Check the onboarding finishes and the plan is confirmed.'] : []),
   ];
   return {

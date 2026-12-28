@@ -187,7 +187,7 @@ test('rate limit on admin login', async () => {
   assert.equal(last.status, 429);
 });
 
-test('admin shows each customer: onboarding and Rodo cost, never lowered by Rodo calls', async () => {
+test('admin shows each customer: onboarding and BaseLattice cost, never lowered by BaseLattice calls', async () => {
   const store = await import('../server/store.js');
   const s = await store.createSession('customer-cost-token', 'CUST1');
   const limits = { monthlyUsd: 1000, dailyUsd: 1000, sessionUsd: 5 };
@@ -197,8 +197,8 @@ test('admin shows each customer: onboarding and Rodo cost, never lowered by Rodo
   // Rodo calls: name the session but reserve only against the day and month (as assistantCall does).
   for (let i = 0; i < 3; i++) await store.logCall(call(0.05, { purpose: 'assistant', invite_code: null }), await store.reserveSpend({ worst: 1, sessionId: null, limits }));
   const saved = await store.getSession(s.id);
-  assert.ok(Math.abs(saved.spent_usd - 0.2) < 1e-9, 'Rodo calls leave the onboarding budget alone');
-  assert.ok(Math.abs(saved.rodo_usd - 0.15) < 1e-9, 'Rodo cost is kept on the session');
+  assert.ok(Math.abs(saved.spent_usd - 0.2) < 1e-9, 'BaseLattice calls leave the onboarding budget alone');
+  assert.ok(Math.abs(saved.rodo_usd - 0.15) < 1e-9, 'BaseLattice cost is kept on the session');
 
   // Signed like a real admin login (the login itself is rate limited and other tests use it up).
   const { ADMIN_COOKIE } = await import('../server/http.js');
@@ -247,7 +247,7 @@ test('opening question uses the request; skipped questions are not counted as an
   const inv = await store.createInvite({ label: 'Cedar Fitouts', request_id: req.id, max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString() });
   await owner('/api/invite/redeem', { code: inv.code });
   let s = (await owner('/api/session/consent', { agree: true })).body;
-  assert.match(s.messages[0].content, /^Hi Layla, I'm Rodo\. /);
+  assert.match(s.messages[0].content, /^Hi Layla, I'm BaseLattice\. /);
   // The request said what kind of business it is, so Rodo builds on that instead of asking (mock AI: the customer question).
   assert.doesNotMatch(s.messages[0].content, /what do you do/);
   assert.match(s.messages[0].content, /Cedar Fitouts/);
@@ -290,7 +290,7 @@ test('"Something has changed": the first answer can start from what changed inst
   assert.equal(s.entry, 'story');
   s = (await owner('/api/session/answer', { text: 'A customer owes AED 60,000 and is 45 days late. I must decide by Friday.', route: 'change' })).body;
   assert.equal(s.entry, 'change');
-  assert.equal(s.messages[0].content, "Hi Ravi, I'm Rodo. What has changed, and when do you need to decide?", 'the question they answered is the one saved');
+  assert.equal(s.messages[0].content, "Hi Ravi, I'm BaseLattice. What has changed, and when do you need to decide?", 'the question they answered is the one saved');
   assert.equal(s.messages[1].role, 'user');
   assert.equal(s.messages.length, 3);
   s = (await owner('/api/session/answer', { text: 'Second answer.', route: 'change' })).body;

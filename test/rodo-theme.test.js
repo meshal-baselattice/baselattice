@@ -18,7 +18,7 @@ test.after(() => server.close());
 const get = async path => { const r = await fetch(base + path); return { status: r.status, headers: r.headers, bytes: Buffer.from(await r.arrayBuffer()) }; };
 const json = async path => JSON.parse((await get(path)).bytes);
 
-test('rodo theme: plain Rodo until Admin chooses; own pictures or stored recoloured ones', async () => {
+test('rodo theme: plain BaseLattice until Admin chooses; own pictures or stored recoloured ones', async () => {
   assert.deepEqual(await json('/api/pilot/rodo-theme'), { v: 0, character: 'classic', art: 'hd', color: null, live: '/app/assets/rodo-satchel-live.webp', portrait: '/app/assets/rodo-satchel.webp' });
 
   await store.setSetting('rodo_theme', { character: 'cupcake', color: null, v: 1, live: null, portrait: null });

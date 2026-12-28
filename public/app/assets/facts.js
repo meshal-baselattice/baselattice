@@ -9,7 +9,7 @@
 
   const KIND = { statement: 'Statement', estimate: 'Estimate', calculation: 'Calculation', assumption: 'Assumption', unknown: 'Unknown', commitment: 'Commitment' };
   const STATE = { candidate: 'Not checked yet', owner_reported: 'You said', source_reported: 'From a source', confirmed: 'Checked', disputed: 'Conflicting', superseded: 'Replaced', rejected: 'Not right' };
-  const SOURCE = { owner: 'You', message: 'A message', document: 'A document', record: 'A workspace record', interview: 'Your interview', rodo: 'Rodo', other: 'Other' };
+  const SOURCE = { owner: 'You', message: 'A message', document: 'A document', record: 'A workspace record', interview: 'Your interview', rodo: 'BaseLattice', other: 'Other' };
   // Record fields a fact can be about. Kept small: the ones decisions usually depend on.
   const LINKS = {
     invoice: { label: r => `Invoice: ${r.customer}${r.number ? ` #${r.number}` : ''}`, fields: { amount: 'Amount', due: 'Payment due by', status: 'Status', paid_on: 'Paid on' } },
@@ -47,7 +47,7 @@
     if (other) return `Disagrees with: “${esc(other.text)}”. Which is right?`;
     if (f.state === 'disputed') return 'Another fact was checked instead. Is this one still right?';
     if (stale(f)) return `Due for a check since ${esc(fmtDate(f.check_by))}. Is it still right?`;
-    if (f.state === 'candidate') return f.source_kind === 'interview' ? 'Rodo’s reading of your interview. Please check it.' : 'Not checked yet.';
+    if (f.state === 'candidate') return f.source_kind === 'interview' ? 'BaseLattice’s reading of your interview. Please check it.' : 'Not checked yet.';
     if (f.kind === 'unknown') return 'Not known yet. Do you know it now?';
     if (f.state === 'source_reported') return 'From a source. Check it before relying on it.';
     return '';
@@ -87,7 +87,7 @@
       <div class="fx-foot"><button type="button" class="ws-link" data-fx="details" data-id="${esc(f.id)}" aria-expanded="${open}">${open ? 'Hide details' : 'Details'}</button>${!review && ACTIVE(f) && ui.correcting !== f.id ? `<button type="button" class="ws-link" data-fx="correct" data-id="${esc(f.id)}">Correct it</button>` : ''}${undoable ? `<button type="button" class="ws-link" data-fx="undo" data-id="${esc(f.id)}">Undo last change</button>` : ''}</div>
       ${open ? `<div class="fx-details"><dl><div><dt>Check again by</dt><dd>${esc(fmtDate(f.check_by)) || '–'}</dd></div>${f.supersedes ? `<div><dt>Replaces</dt><dd>${esc(byId(f.supersedes)?.text || 'an older fact')}</dd></div>` : ''}${f.superseded_by ? `<div><dt>Replaced by</dt><dd>${esc(byId(f.superseded_by)?.text || 'a newer fact')}</dd></div>` : ''}${f.applied ? `<div><dt>Applied to</dt><dd>${esc(f.subject_title || f.applied.type)} on ${esc(fmtDate(f.applied.at))}</dd></div>` : ''}</dl>
         <ol class="fx-history">${history.map(h => `<li>${esc(fmtDate(h.at))} · ${esc({ added: 'Added', confirmed: 'Checked', kept: 'Kept from memory', corrected: 'Added as a correction', superseded: 'Replaced', deferred: `Moved to later (${fmtDate(h.until)})`, rejected: 'Marked not right', disputed: 'Marked conflicting', undo: 'Undone' }[h.action] || h.action)}${h.undone ? ' (undone)' : ''}</li>`).join('')}</ol>
-        <p class="ws-small fx-priv">${f.ai_private === true ? 'Private from AI: Rodo does not see this fact.' : 'Rodo can use this fact.'} <button type="button" class="ws-link" data-fx="ai-private" data-id="${esc(f.id)}">${f.ai_private === true ? 'Allow AI' : 'Keep private from Rodo'}</button></p>
+        <p class="ws-small fx-priv">${f.ai_private === true ? 'Private from AI: BaseLattice does not see this fact.' : 'BaseLattice can use this fact.'} <button type="button" class="ws-link" data-fx="ai-private" data-id="${esc(f.id)}">${f.ai_private === true ? 'Allow AI' : 'Keep private from BaseLattice'}</button></p>
         <button type="button" class="ws-btn ghost danger small" data-fx="delete" data-id="${esc(f.id)}">Delete this fact</button></div>` : ''}
     </article>`;
   }
@@ -116,7 +116,7 @@
     if (selected && box.includes(selected) && !shownBox.includes(selected)) shownBox.unshift(selected);
     const list = (ui.filter === 'history' ? old : on.filter(f => !box.includes(f))).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
     const counts = { confirmed: on.filter(f => f.state === 'confirmed').length, said: on.filter(f => ['owner_reported', 'source_reported'].includes(f.state)).length };
-    return `${requested && !selected ? '<p class="ws-err" role="alert">That fact was not found in this business. Your other facts remain available.</p>' : ''}<p class="ws-lede">What Rodo knows about your business, where each fact came from, and how sure it is. Rodo treats “you said” differently from “checked”, and asks again when a fact gets old.</p>
+    return `${requested && !selected ? '<p class="ws-err" role="alert">That fact was not found in this business. Your other facts remain available.</p>' : ''}<p class="ws-lede">What BaseLattice knows about your business, where each fact came from, and how sure it is. BaseLattice treats “you said” differently from “checked”, and asks again when a fact gets old.</p>
       <div class="ws-tiles three fx-tiles"><div class="ws-tile ${box.length ? 'warn' : ''}"><span>To confirm</span><strong>${box.length}</strong></div><div class="ws-tile"><span>Checked</span><strong>${counts.confirmed}</strong></div><div class="ws-tile"><span>You said or from a source</span><strong>${counts.said}</strong></div></div>
       ${ui.adding ? addForm() : '<div class="ws-tools"><span class="sp"></span><button type="button" class="ws-btn primary" data-fx="add">Add a fact</button></div>'}
       <section class="fx-sec" aria-labelledby="fx-box-h"><h3 id="fx-box-h">To confirm${box.length ? ` (${box.length})` : ''}</h3>
@@ -154,13 +154,13 @@
       const apply = !!main.querySelector(`[data-fx-apply="${CSS.escape(f.id)}"]`)?.checked;
       const out = await send(`${base}/confirm`, { how: act === 'confirm' ? 'checked' : 'memory', apply }, f);
       A.toast(out ? (apply ? 'Saved, and the record was updated.' : act === 'confirm' ? 'Marked as checked.' : 'Kept as what you said.') : ui.err);
-    } else if (act === 'later') { const out = await send(`${base}/defer`, { days: 7 }, f); A.toast(out ? 'Rodo will ask again in a week.' : ui.err); }
+    } else if (act === 'later') { const out = await send(`${base}/defer`, { days: 7 }, f); A.toast(out ? 'BaseLattice will ask again in a week.' : ui.err); }
     else if (act === 'reject') { const out = await send(`${base}/reject`, {}, f); A.toast(out ? 'Marked not right. You can undo this.' : ui.err); }
     else if (act === 'undo') { const out = await send(`${base}/undo`, {}, f); A.toast(out ? out.note || 'Undone.' : ui.err); }
     else if (act === 'ai-private') {
       const on = f.ai_private !== true;
       const out = await send('/api/ws/ai-private', { type: 'fact', id: f.id, private: on }, f);
-      A.toast(out ? (on ? 'Kept private from Rodo.' : 'AI can use this fact again.') : ui.err);
+      A.toast(out ? (on ? 'Kept private from BaseLattice.' : 'AI can use this fact again.') : ui.err);
     }
     else if (act === 'delete') {
       if (!confirm('Delete this fact for good? To keep its history, use “Not right” instead.')) return;

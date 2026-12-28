@@ -68,7 +68,7 @@
         <label data-when="month" ${s.every === 'month' ? '' : 'hidden'}>on the ${pick('mday', Array.from({ length: 28 }, (_, i) => [i + 1, ordinal(i + 1)]), s.every === 'month' ? s.day : 1)}</label>
         <label>at ${pick('hour', Array.from({ length: 24 }, (_, h) => [h, `${h}:00`]), s.hour)}</label>
       </div>
-      <p class="rp-note">Rodo posts it in your chat and notices${zone ? `, at that time where you are (${esc(zone.replace(/_/g, ' '))})` : ''}. No AI is used.</p>
+      <p class="rp-note">BaseLattice posts it in your chat and notices${zone ? `, at that time where you are (${esc(zone.replace(/_/g, ' '))})` : ''}. No AI is used.</p>
       <div class="rp-actions"><button class="ws-btn primary small" ${busy ? 'disabled' : ''}>${busy === `send:${x.id}` ? 'Saving…' : x.send ? 'Save' : 'Send it to me'}</button>${x.send ? `<button type="button" class="ws-link" data-rp="stop" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Stop sending</button>` : ''}<button type="button" class="ws-link" data-rp="send-cancel">Cancel</button></div>
     </form>`;
   }
@@ -91,7 +91,7 @@
         const others = [
           ok ? `<a class="ws-btn ghost small" href="/api/ws/reports/${encodeURIComponent(x.id)}/export?${exportQuery}" download>Export to Excel</a>` : '',
           owner && ok && sendOpen !== x.id ? `<button type="button" class="ws-btn ghost small" data-rp="send" data-id="${esc(x.id)}">${x.send ? 'Change when it’s sent' : 'Send it to me'}</button>` : '',
-          owner && res?.error && window.BLAssistant ? `<button type="button" class="ws-btn ghost small" data-rp="ask-change" data-id="${esc(x.id)}">Ask Rodo to change it</button>` : '',
+          owner && res?.error && window.BLAssistant ? `<button type="button" class="ws-btn ghost small" data-rp="ask-change" data-id="${esc(x.id)}">Ask BaseLattice to change it</button>` : '',
           owner ? `<button type="button" class="ws-link" data-rp="remove" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Remove</button>` : '',
         ].filter(Boolean);
         const first = ok && res.link ? `<a class="ws-btn ghost small" href="${esc(res.link)}">Open the records</a>` : '';
@@ -108,10 +108,10 @@
     if (!R && !loading && !err) setTimeout(load);
     if (!R) return err ? `<p class="rp-gate" role="alert">${esc(err)} <button type="button" class="ws-link" data-rp="reload">Try again</button></p>` : '<p class="ws-muted" role="status">Loading your reports…</p>';
     const owner = A.owner();
-    const ask = owner && window.BLAssistant ? '<button type="button" class="ws-btn ghost small" data-rp="ask" data-head-act>Ask Rodo for a report</button>' : '';
+    const ask = owner && window.BLAssistant ? '<button type="button" class="ws-btn ghost small" data-rp="ask" data-head-act>Ask BaseLattice for a report</button>' : '';
     return `<div class="rp">
       <div class="rp-top"><p class="ws-lede" data-head-sub>${owner ? 'Figures from your modules, worked out from your records each time you open them.' : 'Figures from the modules you work in.'}</p>${ask}</div>
-      ${R.reports.length ? R.reports.map(card).join('') : `<section class="rp-card rp-none"><p>${!owner ? 'No reports for your modules yet.' : R.lists?.length ? 'No reports yet. Your modules were made before modules came with reports.' : 'No reports yet. A module Rodo makes comes with the reports you will look at every week, and you can ask him for any other.'}</p>${owner && R.lists?.length && window.BLAssistant ? '<div class="rp-actions"><button type="button" class="ws-btn primary small" data-rp="ask-set">Ask Rodo for weekly reports</button></div>' : ''}</section>`}
+      ${R.reports.length ? R.reports.map(card).join('') : `<section class="rp-card rp-none"><p>${!owner ? 'No reports for your modules yet.' : R.lists?.length ? 'No reports yet. Your modules were made before modules came with reports.' : 'No reports yet. A module BaseLattice makes comes with the reports you will look at every week, and you can ask it for any other.'}</p>${owner && R.lists?.length && window.BLAssistant ? '<div class="rp-actions"><button type="button" class="ws-btn primary small" data-rp="ask-set">Ask BaseLattice for weekly reports</button></div>' : ''}</section>`}
     </div>`;
   }
 
@@ -133,7 +133,7 @@
     }));
     on('[data-rp=remove]', el => {
       const x = byId(el.dataset.id);
-      if (!x || !confirm(`Remove “${x.name}”? ${x.module ? 'You can ask Rodo for it again later.' : ''}`.trim())) return;
+      if (!x || !confirm(`Remove “${x.name}”? ${x.module ? 'You can ask BaseLattice for it again later.' : ''}`.trim())) return;
       act('remove', async () => { await A.call(`/api/ws/reports/${encodeURIComponent(x.id)}/delete`, {}); delete shown[x.id]; R = await A.call(`/api/ws/reports?${withZone('')}`); A.toast('Removed.'); });
     });
     main.querySelectorAll('[data-rp-form=send]').forEach(form => {
@@ -146,7 +146,7 @@
         act(`send:${id}`, async () => {
           R = await A.call(`/api/ws/reports/${encodeURIComponent(id)}/send?${withZone('')}`, { send });
           sendOpen = '';
-          A.toast(`Rodo will send it ${byId(id)?.send_words || 'as you chose'}.`);
+          A.toast(`BaseLattice will send it ${byId(id)?.send_words || 'as you chose'}.`);
         });
       });
     });

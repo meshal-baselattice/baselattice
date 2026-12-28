@@ -72,13 +72,13 @@
       ctx.clearRect(0, 0, w, h);
       let p;
       if (reduce) { p = 1; say('Ready to review'); }
-      else if (t < THINK) { p = 0; say('Rodo is thinking'); }
+      else if (t < THINK) { p = 0; say('BaseLattice is thinking'); }
       else if (t < MAKE) {
         p = (t - THINK) / (MAKE - THINK);
         say(p < 0.22 ? 'Storyboard · 3 scenes' : `Making scene ${Math.min(3, 1 + Math.floor((p - 0.22) / 0.26))} of 3 · ${Math.round(p * 100)}%`);
       } else if (t < HOLD) { p = 1; say('Ready to review'); }
-      else if (t < UNDO) { p = 1 - (t - HOLD) / (UNDO - HOLD); say('Rodo is thinking'); }
-      else { p = 0; say('Rodo is thinking'); }
+      else if (t < UNDO) { p = 1 - (t - HOLD) / (UNDO - HOLD); say('BaseLattice is thinking'); }
+      else { p = 0; say('BaseLattice is thinking'); }
       const front = p * 1.2 - 0.1;
       const orbit = t * 1.5;
       for (const c of st.grid) {

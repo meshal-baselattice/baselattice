@@ -25,7 +25,7 @@
     if (!R) return '<p class="sub">Loading…</p>';
     const today = R.now.slice(0, 10), live = R.sessions.filter(s => s.live), ob = R.onboarding;
     return `<div class="stats">
-        ${c.stat('Talking to Rodo now', `<span class="lv-now${live.length ? ' on' : ''}"></span>${c.int(live.length)}`, `active in the last ${R.liveMinutes} min`)}
+        ${c.stat('Talking to BaseLattice now', `<span class="lv-now${live.length ? ' on' : ''}"></span>${c.int(live.length)}`, `active in the last ${R.liveMinutes} min`)}
         ${c.stat('Started today', c.int(R.sessions.filter(s => String(s.created_at).startsWith(today)).length), 'new customers')}
         ${c.stat('Pilots created', c.int(R.sessions.filter(s => s.steps.at(-1).done).length), 'last 48 hours')}
         ${c.stat('Onboarding cost today', `${c.price(ob.usd)}`, `of ${c.usd(ob.cap)} daily cap${ob.reached ? ' · reached' : ''}`, c.meter(ob.usd, ob.cap))}
@@ -65,7 +65,7 @@
       n.innerHTML = `<p class="sub"><span class="lv-now on"></span>Updates every few seconds · status ${c.esc(s.status)} · ${c.int(s.answers)} answers · AI cost ${c.price(s.spentUsd)}${s.login?.email ? ` · gave email ${c.esc(s.login.email)}` : ''}${s.pilot ? ' · <b>pilot created</b>' : ''}</p>
         <div class="lv-watch">
           <div class="thread lv-thread">${s.messages.map((m, i) => `<div class="say ${m.role === 'user' ? 'me' : 'ai'}${i >= S.seen && S.seen ? ' new' : ''}">${c.esc(m.content)}</div>`).join('') || '<p class="sub">Waiting for the first message.</p>'}</div>
-          <aside class="lv-side"><p class="pil-sh">What Rodo noted · ${s.notes.length}</p>${s.notes.length ? `<ul>${s.notes.map(x => `<li>${c.esc(x.text)}</li>`).join('')}</ul>` : '<p class="sub">Nothing yet.</p>'}
+          <aside class="lv-side"><p class="pil-sh">What BaseLattice noted · ${s.notes.length}</p>${s.notes.length ? `<ul>${s.notes.map(x => `<li>${c.esc(x.text)}</li>`).join('')}</ul>` : '<p class="sub">Nothing yet.</p>'}
             <p class="pil-sh">Business map · ${filled.length} of ${s.sections.length}</p><ul class="adm-map">${s.sections.map(x => `<li><b>${c.esc(x.label)}</b> <span class="tag">${c.esc(x.status)}</span>${x.summary ? `<br><span class="sub">${c.esc(x.summary)}</span>` : ''}</li>`).join('')}</ul></aside>
         </div>`;
       S.seen = s.messages.length;
@@ -83,7 +83,7 @@
       const L = c.overview()?.limits || {}, cap = S.data?.onboarding?.cap ?? L.onboardingDailyUsd ?? 5;
       const stops = S.data?.onboarding?.stopsChats ?? !!Number(L.onboardingCapStopsChats);
       return `<h1 class="adm-h1">Live onboarding</h1>
-        <p class="sub">From the moment someone clicks Start until their pilot is created. Each dot is a step: started, chatting with Rodo, notes taken, plan made, details given, pilot created. Open one to watch the chat as it happens.</p>
+        <p class="sub">From the moment someone clicks Start until their pilot is created. Each dot is a step: started, chatting with BaseLattice, notes taken, plan made, details given, pilot created. Open one to watch the chat as it happens.</p>
         <div id="lv-body">${bodyHtml(c)}</div>
         <section class="adm-sec"><h2>Daily cap for onboarding chats</h2>
           <p class="sub">No one pays yet, so onboarding chat cost is capped per day. When today’s cost reaches the cap, new onboarding chats stop until tomorrow and people are asked for their details instead; they show up under Leads &amp; requests. ${stops ? 'Chats already going stop too.' : 'Chats already going can finish.'} (The stop itself is done by the onboarding app.)</p>

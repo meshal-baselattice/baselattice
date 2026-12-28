@@ -55,11 +55,11 @@ ${body}
 <tr><td class="pad" style="padding:28px 34px 0">
 <table class="hr" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${LINE}"><tr><td class="mu" style="padding-top:20px;font-size:12px;line-height:1.7;color:${MUTE}">
 <p style="margin:0 0 6px">Help: <a href="mailto:hello@baselattice.com" class="lnk" style="color:${MUTE}">hello@baselattice.com</a> · <a href="${esc(site)}/privacy" class="lnk" style="color:${MUTE}">Privacy notice</a> · <a href="${esc(site)}/terms" class="lnk" style="color:${MUTE}">Early-access terms</a></p>
-<p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">RODO BY BASELATTICE · <a href="${esc(site)}" class="lnk" style="color:${MUTE};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
+<p style="margin:0;font-family:${MONO};font-size:11px;letter-spacing:.04em">BASELATTICE · <a href="${esc(site)}" class="lnk" style="color:${MUTE};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>
 </td></tr></table></td></tr></table></td></tr></table></body></html>`;
 }
 
-const rodo = `<b class="rd" style="color:${ACCENT};font-weight:600">Rodo</b>`;
+const rodo = `<b class="rd" style="color:${ACCENT};font-weight:600">BaseLattice</b>`;
 const strong = t => `<b class="ink" style="color:${INK};font-weight:600">${esc(t)}</b>`;
 const signoff = `<p class="mu" style="margin:0;font-size:15px;line-height:1.6;color:${MUTE}">The BaseLattice team</p>`;
 const box = (inner, margin = '8px 0 24px') => `<table class="box" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:${margin};background:${SOFT};border:1px solid ${LINE};border-radius:12px"><tr><td style="padding:20px 22px">${inner}</td></tr></table>`;
@@ -77,7 +77,7 @@ function expiryLabel(value) {
     : null;
 }
 
-function codeBlock(code, link, expiry, button = 'Start with Rodo') {
+function codeBlock(code, link, expiry, button = 'Start with BaseLattice') {
   return box(`${label('Your invite code')}
 <p class="code ink" style="margin:0 0 18px;font-family:${MONO};font-size:30px;line-height:1.1;letter-spacing:.12em;font-weight:500;color:${INK}">${esc(code)}</p>
 ${btn(link, button, '0')}
@@ -115,46 +115,46 @@ export function renderInvite({ name, business, code, link, expiresAt, theme = 'r
   const hi = first ? `Hi ${first},` : 'Hi there,';
   const biz = business || 'your business';
   site ||= (() => { try { return new URL(link).origin; } catch { return SITE(); } })();
-  const how = 'Start by telling Rodo about your business: what you sell, who buys from you and how a normal order runs. Rodo will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
+  const how = 'Start by telling BaseLattice about your business: what you sell, who buys from you and how a normal order runs. BaseLattice will help you turn the conversation into a draft business plan for you to review. Rough figures and real examples are enough.';
   const saved = 'The answers you send are saved. Keep the private planning link shown in your conversation so you can return later.';
   const access = 'Your plan and workspace are free during early access. No payment details needed.';
 
   if (theme === 'call') {
-    const title = 'Welcome to Rodo.';
+    const title = 'Welcome to BaseLattice.';
     const preheader = 'Your personal invitation link, and how to get started in about 10 minutes.';
     const does = [
       ['Talk it through in your own words.', 'No forms or templates. Just explain what’s happening in your business.'],
-      ['Get a draft plan.', 'Rodo turns the conversation into priorities, risks, next actions and who does what.'],
-      ['Work through hard decisions.', 'Rodo lays out the options and you make the call.'],
+      ['Get a draft plan.', 'BaseLattice turns the conversation into priorities, risks, next actions and who does what.'],
+      ['Work through hard decisions.', 'BaseLattice lays out the options and you make the call.'],
       ['Stay in control.', 'Nothing in your plan is final until you approve it.'],
       ['Keep track as things change.', 'Everything stays in one place, so you and your team always know what’s next.'],
     ];
     const steps = [
       'Open your invitation link and confirm your code to begin.',
-      'Start a conversation with Rodo about the one thing on your mind right now, whether that’s a launch, a busy season, hiring, or a problem you keep putting off.',
-      'Review the draft plan Rodo prepares. Change anything you like, then approve it.',
+      'Start a conversation with BaseLattice about the one thing on your mind right now, whether that’s a launch, a busy season, hiring, or a problem you keep putting off.',
+      'Review the draft plan BaseLattice prepares. Change anything you like, then approve it.',
     ];
     const head = t => `<p class="ink" style="margin:26px 0 10px;font-size:16px;font-weight:600;color:${INK}">${esc(t)}</p>`;
     const text = `${hi}
 
-Thank you for the call, and for choosing to onboard to Rodo. It means a lot that the story of Mira’s dress made you think of your own business.
+Thank you for the call, and for choosing to onboard to BaseLattice. It means a lot that the story of Mira’s dress made you think of your own business.
 
 Here’s your personal invitation:
 Your code: ${code}
 Open your invitation: ${link}
 ${expiry} Keep your code private.${appText()}
 
-WHAT RODO WILL DO FOR YOU
-Rodo is your business assistant for planning, deciding and staying organised. Like Mira in the video, you can:
+WHAT BASELATTICE WILL DO FOR YOU
+BaseLattice is your business assistant for planning, deciding and staying organised. Like Mira in the video, you can:
 ${does.map(([b, t]) => `- ${b} ${t}`).join('\n')}
 
 GETTING STARTED (ABOUT 10 MINUTES)
 ${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}
 
 FREE DURING EARLY ACCESS
-Rodo is free while we’re in early access. As one of our first users, your feedback directly shapes what we build next. If something feels confusing or missing, just reply to this email. It comes straight to me.
+BaseLattice is free while we’re in early access. As one of our first users, your feedback directly shapes what we build next. If something feels confusing or missing, just reply to this email. It comes straight to me.
 
-A small note: Rodo uses AI and can make mistakes, so you always have the final say on every decision.
+A small note: BaseLattice uses AI and can make mistakes, so you always have the final say on every decision.
 
 We’re excited to work alongside you. Let’s build your business’s success together, one clear plan at a time.
 
@@ -167,31 +167,31 @@ baselattice.com${textFooter(site)}`;
 <p class="tx" style="${P}">Thank you for the call, and for choosing to onboard to ${rodo}. It means a lot that the story of Mira’s dress made you think of your own business.</p>
 <p class="tx" style="${P};margin-bottom:8px">Here’s your personal invitation:</p>
 ${codeBlock(code, link, expiry, 'Open your invitation')}
-${appHtml()}${head('What Rodo will do for you')}
+${appHtml()}${head('What BaseLattice will do for you')}
 <p class="tx" style="${P}">${rodo} is your business assistant for planning, deciding and staying organised. Like Mira in the video, you can:</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">${does.map(([b, t]) => `<tr><td valign="top" class="rd" style="width:18px;padding:0 0 10px;font-size:15px;line-height:1.7;color:${ACCENT}">&bull;</td><td class="tx" style="padding:0 0 10px;font-size:15px;line-height:1.7;color:${TEXT}">${strong(b)} ${esc(t)}</td></tr>`).join('')}</table>
 ${head('Getting started (about 10 minutes)')}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">${steps.map((t, i) => `<tr><td valign="top" class="rd" style="width:24px;padding:0 0 10px;font-size:15px;line-height:1.7;font-weight:600;color:${ACCENT}">${i + 1}.</td><td class="tx" style="padding:0 0 10px;font-size:15px;line-height:1.7;color:${TEXT}">${esc(t)}</td></tr>`).join('')}</table>
 ${head('Free during early access')}
 <p class="tx" style="${P}">${rodo} is free while we’re in early access. As one of our first users, your feedback directly shapes what we build next. If something feels confusing or missing, just reply to this email. It comes straight to me.</p>
-<p class="mu" style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:${MUTE}">A small note: Rodo uses AI and can make mistakes, so you always have the final say on every decision.</p>
+<p class="mu" style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:${MUTE}">A small note: BaseLattice uses AI and can make mistakes, so you always have the final say on every decision.</p>
 <p class="tx" style="${P}">We’re excited to work alongside you. Let’s build your business’s success together, one clear plan at a time.</p>
 <p class="tx" style="margin:0;font-size:15px;line-height:1.7;color:${TEXT}">Warm regards,<br>${strong('Meshal')}<br><span class="mu" style="color:${MUTE}">Founder, Baselattice</span><br><a href="${esc(site)}" class="lnk" style="color:${ACCENT};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>` });
-    return { subject: 'Welcome to Rodo, your invitation is inside', preheader, text, html };
+    return { subject: 'Welcome to BaseLattice, your invitation is inside', preheader, text, html };
   }
 
   if (theme === 'friends') {
-    const title = 'Help us shape Rodo.';
+    const title = 'Help us shape BaseLattice.';
     const preheader = 'Try it with a real business. We’d love your honest feedback.';
-    const tryIt = 'Tell Rodo about a real business: what it sells, who buys and how orders run. Rough figures and real examples are enough.';
+    const tryIt = 'Tell BaseLattice about a real business: what it sells, who buys and how orders run. Rough figures and real examples are enough.';
     const text = `${hi}
 
-Thanks for helping us try Rodo early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.
+Thanks for helping us try BaseLattice early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.
 
 ${tryIt}
 
 Your code: ${code}
-Try Rodo: ${link}
+Try BaseLattice: ${link}
 Your code is filled in. Confirm on the next page to begin.
 ${expiry} Keep your code private.${appText()}
 
@@ -199,31 +199,31 @@ ${access}
 
 ${saved}
 
-After you’ve tried it, email hello@baselattice.com with what felt useful or confusing. Your feedback will help us improve Rodo.
+After you’ve tried it, email hello@baselattice.com with what felt useful or confusing. Your feedback will help us improve BaseLattice.
 
 The BaseLattice team${textFooter(site)}`;
     const html = wrap({ site, title, preheader, body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">Thanks for helping us try ${rodo} early. We’re building an AI business companion to help owners think through decisions, draft a plan and organise their next steps.</p>
 <p class="tx" style="${P};margin-bottom:8px">${esc(tryIt)}</p>
-${codeBlock(code, link, expiry, 'Try Rodo')}
+${codeBlock(code, link, expiry, 'Try BaseLattice')}
 ${appHtml()}<p class="tx" style="${P}">${esc(access)}</p>
 <p class="tx" style="${P}">${esc(saved)}</p>
 <p class="tx" style="${P}">After you’ve tried it, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a> with what felt useful or confusing. Your feedback will help us improve ${rodo}.</p>
 ${signoff}` });
-    return { subject: 'An early invite to try Rodo', preheader, text, html };
+    return { subject: 'An early invite to try BaseLattice', preheader, text, html };
   }
 
   const title = 'Turn your ideas into a plan.';
   const preheader = 'Your early access is approved. Talk through your business and review a draft plan.';
   const text = `${hi}
 
-Your early-access request for ${biz} is approved. Meet Rodo, your AI business companion from BaseLattice.
+Your early-access request for ${biz} is approved. Meet BaseLattice, your AI business companion.
 
 ${how}
 
 Your code: ${code}
-Start with Rodo: ${link}
+Start with BaseLattice: ${link}
 Your code is filled in. Confirm on the next page to begin.
 ${expiry} Keep your code private.${appText()}
 
@@ -243,7 +243,7 @@ ${appHtml()}<p class="tx" style="${P}">${esc(access)}</p>
 <p class="tx" style="${P}">${esc(saved)}</p>
 <p class="tx" style="${P}">For help getting started, email <a href="mailto:hello@baselattice.com">hello@baselattice.com</a>.</p>
 ${signoff}` });
-  return { subject: 'Your Rodo invite is ready', preheader, text, html };
+  return { subject: 'Your BaseLattice invite is ready', preheader, text, html };
 }
 export const sendInvite = ({ to, ...rest }) => send({ to, ...renderInvite(rest) });
 
@@ -254,20 +254,20 @@ export function renderRequestReceived({ name, business, site = SITE() }) {
   const preheader = 'We’ll review your request and email an invitation if it’s approved.';
   const text = `${hi}
 
-Thanks for requesting early access to Rodo for ${biz}.
+Thanks for requesting early access to BaseLattice for ${biz}.
 
 We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.
 
-Rodo is your AI business companion. When you get started, Rodo will ask how your business runs day to day. Real examples and rough figures are enough.
+BaseLattice is your AI business companion. When you get started, BaseLattice will ask how your business runs day to day. Real examples and rough figures are enough.
 
 The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title: 'Your request is in.', preheader, body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">Thanks for requesting early access to ${rodo} for ${strong(biz)}.</p>
 <p class="tx" style="${P}">We’ll review your request. If approved, we’ll email your invitation code and a link to get started. There’s nothing else you need to do now.</p>
-<p class="tx" style="${P}">${rodo} is your AI business companion. When you get started, Rodo will ask how your business runs day to day. Real examples and rough figures are enough.</p>
+<p class="tx" style="${P}">${rodo} is your AI business companion. When you get started, BaseLattice will ask how your business runs day to day. Real examples and rough figures are enough.</p>
 ${signoff}` });
-  return { subject: 'We’ve received your Rodo access request', preheader, text, html };
+  return { subject: 'We’ve received your BaseLattice access request', preheader, text, html };
 }
 export const sendRequestReceived = ({ to, ...rest }) => send({ to, ...renderRequestReceived(rest) });
 
@@ -276,11 +276,11 @@ export function renderPilotAccess({ name, business, link, expiresAt, site = SITE
   const hi = firstName(name) ? `Hi ${firstName(name)},` : 'Hi there,';
   const until = expiryLabel(expiresAt);
   const expiry = until ? `This sign-in link works once and expires at ${until}.` : 'This sign-in link works once and expires shortly after it is sent.';
-  const title = 'Open your Rodo workspace.';
+  const title = 'Open your BaseLattice workspace.';
   const preheader = 'Your private sign-in link for your saved workspace. Use it once to sign in.';
   const text = `${hi}
 
-Here’s your sign-in link for ${business || 'your business'}. Open your saved workspace to review your priorities and continue with Rodo.
+Here’s your sign-in link for ${business || 'your business'}. Open your saved workspace to review your priorities and continue with BaseLattice.
 
 Open your workspace: ${link}
 
@@ -305,7 +305,7 @@ ${small(`${esc(expiry)} Keep it private: it gives access to your workspace.`, '1
 <p class="tx" style="${P}">For future visits, you can set a password in Settings.</p>
 <p class="tx" style="${P}">If you didn’t request this link, you can ignore this email.</p>
 ${signoff}` });
-  return { subject: 'Your Rodo workspace sign-in link', preheader, text, html };
+  return { subject: 'Your BaseLattice workspace sign-in link', preheader, text, html };
 }
 export const sendPilotAccess = ({ to, ...rest }) => send({ to, ...renderPilotAccess(rest) });
 
@@ -315,16 +315,16 @@ export function renderPlanReady({ name, business, link, site = SITE() }) {
   const title = 'Your plan is ready.';
   const text = `${hi}
 
-Rodo has written the plan for ${business || 'your business'}. Have a look, check what he understood, and confirm it to open your workspace.
+BaseLattice has written the plan for ${business || 'your business'}. Have a look, check what it understood, and confirm it to open your workspace.
 
 Review my plan: ${link}
 
 Sign in with the email and password you chose while the plan was being written.
 
 BaseLattice`;
-  const html = wrap({ site, title, eyebrow: 'Your plan', preheader: 'Rodo has written your plan. Sign in to review it.', body: `
+  const html = wrap({ site, title, eyebrow: 'Your plan', preheader: 'BaseLattice has written your plan. Sign in to review it.', body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
-<p class="tx" style="${P}">Rodo has written the plan for ${strong(business || 'your business')}. Have a look, check what he understood, and confirm it to open your workspace.</p>
+<p class="tx" style="${P}">BaseLattice has written the plan for ${strong(business || 'your business')}. Have a look, check what it understood, and confirm it to open your workspace.</p>
 ${btn(link, 'Review my plan', '8px 0 24px')}
 <p class="tx" style="${P};margin-bottom:0">Sign in with the email and password you chose while the plan was being written.</p>` });
   return { subject: 'Your BaseLattice plan is ready', text, html };
@@ -374,7 +374,7 @@ export function notifyAdminOfRequest(r, base = SITE()) {
 export function notifyAdminOfCredits(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const lines = [`Business: ${r.business || '-'}`, `Email: ${r.email || '-'}`, `Assistant messages used: ${r.used ?? '-'}`];
-  const what = r.out ? 'This client has used all the AI included for them, Rodo has stopped, and they asked us to contact them.' : 'A workspace owner requested more AI credits.', page = r.out ? 'clients' : 'pilots';
+  const what = r.out ? 'This client has used all the AI included for them, BaseLattice has stopped, and they asked us to contact them.' : 'A workspace owner requested more AI credits.', page = r.out ? 'clients' : 'pilots';
   const text = `${what}\n\n${lines.join('\n')}\n\n${r.out ? 'Add AI in the client’s sheet' : 'Add credits'}: ${base}/admin#${page}`;
   const html = wrap({ site: base, title: `AI credit request: ${r.business || 'a workspace'}`, eyebrow: 'Admin', preheader: 'Credit request', body: `
 <p class="tx" style="${P}">${esc(what)}</p>
@@ -398,7 +398,7 @@ export const sendOwnerNotice = ({ to, ...rest }) => send({ to, ...renderOwnerNot
 export function notifyAdminOfLimit(r, base = SITE()) {
   if (!m.adminTo) return Promise.resolve({ sent: false, reason: 'MAIL_ADMIN_TO is not set.' });
   const cap = { daily: 'the daily AI budget', monthly: 'the monthly AI budget', onboarding_day: 'today’s onboarding AI budget' }[r.code] || 'an AI budget';
-  const lines = [`Business: ${r.business || '-'}`, `Stopped by: ${cap}`, `Answers so far: ${r.answers ?? '-'}`, `Rodo can go on: ${r.when || '-'}`];
+  const lines = [`Business: ${r.business || '-'}`, `Stopped by: ${cap}`, `Answers so far: ${r.answers ?? '-'}`, `BaseLattice can go on: ${r.when || '-'}`];
   const text = `An interview already going was stopped by ${cap}. Raise the limit, or write to the customer.\n\n${lines.join('\n')}\n\nAI cost and limits: ${base}/admin#cost`;
   const html = wrap({ site: base, title: `Interview stopped: ${r.business || 'a customer'}`, eyebrow: 'Admin', preheader: `Stopped by ${cap}`, body: `
 <p class="tx" style="${P}">An interview already going was stopped by ${esc(cap)}. Raise the limit, or write to the customer.</p>
@@ -426,8 +426,8 @@ export function renderStudentInvite({ name, link, expiresAt, track, firstDay, si
   const title = first ? `Welcome on board, ${first}!` : 'Welcome on board!';
   const welcome = `Today is your first day in the BaseLattice student internship programme${firstDay ? ` (${firstDay})` : ''}. Your day starts at 10:00 am.`;
   const area = track ? ` You’ll start in ${track}.` : '';
-  const day = 'Each day you’ll do a short standup with Rodo, our AI teammate, work through your week’s tasks and send a short end-of-day note by 4:30 pm.';
-  const steps = ['Open the link on your phone or computer.', 'Check your dates (Monday to Friday) and hours (10:00 am to 5:00 pm), read the internship terms and choose a password.', 'Clock in, watch the onboarding videos, then start your first standup with Rodo.'];
+  const day = 'Each day you’ll do a short standup with BaseLattice, our AI teammate, work through your week’s tasks and send a short end-of-day note by 4:30 pm.';
+  const steps = ['Open the link on your phone or computer.', 'Check your dates (Monday to Friday) and hours (10:00 am to 5:00 pm), read the internship terms and choose a password.', 'Clock in, watch the onboarding videos, then start your first standup with BaseLattice.'];
   const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
   const text = `${hi}
 
@@ -447,7 +447,7 @@ The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title, eyebrow: 'Student internship programme', preheader: 'Today is your first day. Here’s how to get started.', body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">${esc(welcome)}${esc(area)}</p>
-<p class="tx" style="${P}">${esc(day).replace('Rodo', rodo)}</p>
+<p class="tx" style="${P}">${esc(day).replace('BaseLattice', rodo)}</p>
 <p class="tx" style="${P};margin-bottom:8px">${strong('To get started:')}</p>
 <ol class="tx" style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:${TEXT}">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
 ${btn(link, 'Open the students portal', '8px 0 18px')}
@@ -469,12 +469,12 @@ export function renderStudentCourseInvite({ name, email = '', link, expiresAt, c
   const kind = watch ? 'course' : 'free course';
   const title = first ? `Your ${kind} is ready, ${first}` : `Your ${kind} is ready`;
   const intro = `You are invited to a ${watch ? 'private' : 'free'} course from BaseLattice: ${course}. Here is your own link to the BaseLattice students portal, where the course is.`;
-  const about = watch ? `It is ${videos} videos. Watch them in any order, at your own pace, on your phone or computer. There are no tests.` : `It is ${videos} short videos, explained in Malayalam with every business term in English. After each video there is a short test: 5 questions and one written answer, which Rodo, our AI teammate, marks. 8 out of 10 passes and opens the next video.${assignments ? ` There are also ${assignments} assignments: real work for your job, such as making a report, which Rodo marks too.` : ''} Pass all ${videos} tests and you get a certificate.`;
+  const about = watch ? `It is ${videos} videos. Watch them in any order, at your own pace, on your phone or computer. There are no tests.` : `It is ${videos} short videos, explained in Malayalam with every business term in English. After each video there is a short test: 5 questions and one written answer, which BaseLattice, our AI teammate, marks. 8 out of 10 passes and opens the next video.${assignments ? ` There are also ${assignments} assignments: real work for your job, such as making a report, which BaseLattice marks too.` : ''} Pass all ${videos} tests and you get a certificate.`;
   const steps = [
     'Open the students portal with the link below, on your phone or computer.',
     email ? `Your username is your email address: ${email}` : 'Your username is your email address, the one this email came to.',
     'Check your name and choose a password. After that, sign in with your email and that password, any time.',
-    watch ? 'Press play on any video. Watch at your own pace, as often as you like.' : chatFirst ? 'Have a short chat with Rodo about your work: what goes well and what feels hard. Then press play on video 1, and watch at your own pace, as often as you like.'
+    watch ? 'Press play on any video. Watch at your own pace, as often as you like.' : chatFirst ? 'Have a short chat with BaseLattice about your work: what goes well and what feels hard. Then press play on video 1, and watch at your own pace, as often as you like.'
       : 'Press play on video 1. Watch at your own pace, as often as you like.',
   ];
   const linkNote = until ? `The link works once, until ${until}.` : 'The link works once.';
@@ -500,7 +500,7 @@ The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title, eyebrow: watch ? 'Private course' : 'Free course', preheader: 'Your link to the students portal: set your password and start.', body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
 <p class="tx" style="${P}">${esc(intro)}</p>
-<p class="tx" style="${P}">${esc(about).replace('Rodo', rodo)}</p>
+<p class="tx" style="${P}">${esc(about).replace('BaseLattice', rodo)}</p>
 <p class="tx" style="${P};margin-bottom:8px">${strong('To start:')}</p>
 <ol class="tx" style="margin:0 0 20px;padding-left:20px;font-size:15px;line-height:1.7;color:${TEXT}">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
 ${btn(link, 'Open the students portal', '8px 0 18px')}
@@ -633,7 +633,7 @@ ${note}
 Your internship letter: ${link}
 The students portal: ${portal}
 
-Each day: clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 4:30 pm and clock out.
+Each day: clock in, do a short standup with BaseLattice, take your lunch, send your end-of-day note by 4:30 pm and clock out.
 
 We’re glad to have you with us.
 
@@ -667,7 +667,7 @@ What you learned: ${learned || '—'}
 ${lateNote ? `\n${lateNote}\n` : ''}
 ${bye}
 
-Rodo and the BaseLattice team${textFooter(site)}`;
+The BaseLattice team${textFooter(site)}`;
   const html = wrap({ site, title, eyebrow: fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }) || 'End of day', preheader: 'Your end-of-day note is in. Thank you for today.', body: `
 <p class="tx" style="${P}">Your end-of-day note is in. Thank you for your work today.${worked ? ` ${esc(worked)}` : ''}</p>
 ${box(`${label('What you did')}<p class="tx" style="margin:0 0 16px;font-size:14px;line-height:1.65;color:${TEXT}">${esc(did || '—')}</p>${label('What you learned')}<p class="tx" style="margin:0;font-size:14px;line-height:1.65;color:${TEXT}">${esc(learned || '—')}</p>`)}

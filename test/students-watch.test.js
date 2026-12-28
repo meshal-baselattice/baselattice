@@ -38,7 +38,7 @@ test('students: Under the hood is a private course to watch: every video open, n
   assert.ok(H.length >= 5, 'every part made so far');
   assert.ok(H.every(v => v.private && v.captions === 'burned' && v.chapters.length > 10 && v.seconds > 600 && !QUIZZES[v.id]), 'private, captions in the picture, chapters, no test');
   assert.ok(COURSE_SRC.hood, 'the upload script knows where the files are');
-  assert.deepEqual([hasWorkday({ mode: 'course', track: 'hood' }), hasInterview({ mode: 'course', track: 'hood' })], [false, false], 'no Today at work, reminders or chat with Rodo');
+  assert.deepEqual([hasWorkday({ mode: 'course', track: 'hood' }), hasInterview({ mode: 'course', track: 'hood' })], [false, false], 'no Today at work, reminders or chat with BaseLattice');
   assert.deepEqual([hasWorkday({ mode: 'course', track: 'marketing' }), hasInterview({ mode: 'course', track: 'marketing' })], [true, true], 'the free course keeps them');
   const mail = renderStudentCourseInvite({ name: 'Lee Learner', email: 'lee@example.com', link: 'https://x/?invite=t', course: TRACKS.hood.name, videos: H.length, watch: true });
   assert.match(mail.subject, /^Lee, your course is ready: Under the hood$/);

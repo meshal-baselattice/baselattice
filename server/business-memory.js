@@ -26,7 +26,7 @@ const norm = x => String(x ?? '').normalize('NFKC').toLocaleLowerCase();
 // B132 (QC 25 Dec 2026): owner words, never keys. A module is called by its name and a module's record by its title;
 // kinds read "module", "request" (not "made_module", "change_request"); a saved change reads "Changed module" with
 // the module's name, not "Updated made module" with "made_module" (the stored title and label stay as they are).
-const KIND_WORDS = { made_module: 'module', made: 'record', change_request: 'request', requirement: 'request', notice: 'message from Rodo', member: 'person', entry: 'income or cost', fact: 'fact' };
+const KIND_WORDS = { made_module: 'module', made: 'record', change_request: 'request', requirement: 'request', notice: 'message from BaseLattice', member: 'person', entry: 'income or cost', fact: 'fact' };
 const STATE_WORDS = { ACTIVE: 'in use', RETIRED: 'replaced by a newer version', DISABLED: 'turned off', DRAFT: 'being made', PROPOSED: 'proposed' };
 const kindWord = type => KIND_WORDS[type] || String(type || 'record').replaceAll('_', ' ');
 const VERBS = { Added: 'Added', Updated: 'Changed', Removed: 'Removed' };
@@ -61,11 +61,11 @@ export function businessMemory({ events = [], records = [], messages = [], query
     href: recordHref(r.type, r.id), recordType: r.type, recordId: r.id, revision: r.revision || 0,
     ...(r.type === 'fact' && factDetails(r, today)),
   }));
-  const conversations = messages.filter(m => m.content && m.kind !== 'planning').map(m => ({ id: `chat-${m.key || m.sk}`, kind: m.role === 'user' ? 'conversation' : 'response', title: m.role === 'user' ? 'Your message to Rodo' : 'Rodo response', text: String(m.content).slice(0, 4000), capturedAt: m.created_at || null, occurredAt: null, source: 'rodo', truthStatus: m.role === 'user' ? 'owner_reported' : 'ai_generated', href: '#rodo' }));
+  const conversations = messages.filter(m => m.content && m.kind !== 'planning').map(m => ({ id: `chat-${m.key || m.sk}`, kind: m.role === 'user' ? 'conversation' : 'response', title: m.role === 'user' ? 'Your message to BaseLattice' : 'BaseLattice response', text: String(m.content).slice(0, 4000), capturedAt: m.created_at || null, occurredAt: null, source: 'rodo', truthStatus: m.role === 'user' ? 'owner_reported' : 'ai_generated', href: '#rodo' }));
   const words = norm(query).split(/\s+/).filter(Boolean);
   const all = [...notes, ...facts, ...conversations].filter(v => words.every(w => norm([v.title, v.text, v.kind, v.source].join(' ')).includes(w))).sort((a, b) => String(b.capturedAt || '').localeCompare(String(a.capturedAt || '')) || a.id.localeCompare(b.id));
   const items = all.slice(cursor, cursor + limit);
   const lastRecord = records.reduce((last, r) => String(r.updated_at || r.created_at || '') > last ? String(r.updated_at || r.created_at || '') : last, '');
   return { items, total: all.length, nextCursor: cursor + items.length < all.length ? String(cursor + items.length) : null,
-    coverage: { checkedOn: today, recordCount: records.filter(r => !r.deleting).length, savedEventCount: events.length, recentConversationCount: messages.length, lastRecordUpdate: lastRecord || null, connectedSources: [], basis: 'Saved notes, current workspace records and the latest 300 Rodo messages. Record update dates are not independent confirmation of business events. No bank, inbox or external system is connected by this view.' } };
+    coverage: { checkedOn: today, recordCount: records.filter(r => !r.deleting).length, savedEventCount: events.length, recentConversationCount: messages.length, lastRecordUpdate: lastRecord || null, connectedSources: [], basis: 'Saved notes, current workspace records and the latest 300 BaseLattice messages. Record update dates are not independent confirmation of business events. No bank, inbox or external system is connected by this view.' } };
 }

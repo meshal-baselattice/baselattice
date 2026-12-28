@@ -12,7 +12,7 @@ test('WhatsApp numbers: local numbers get the country of the workspace currency'
   assert.equal(waNumber('123', 'QAR'), null);
 });
 
-test('Rodo drafts take the phone from the saved record, never from the model', () => {
+test('BaseLattice drafts take the phone from the saved record, never from the model', () => {
   const records = [
     { type: 'customer', id: 'c1', name: 'Lulu Hypermarket Qatar', phone: '5555 1234', email: 'buyer@lulu.example' },
     { type: 'customer', id: 'c2', name: 'Virgin Megastore Doha', phone: null },

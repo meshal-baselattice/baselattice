@@ -62,7 +62,7 @@ export function runView(rec, records, profile) {
   const feature = (rec.decision?.features || []).find(f => f.capability === RUN_CAPABILITY);
   return {
     ...s, tz: zoneOf(rec, profile), granted: runGranted(records, rec), requested: !!(cr || feature?.requested), request: cr ? { status: cr.status || 'recorded', reply: cr.reply || '' } : null,
-    what: feature?.what || 'A daily Rodo run', job: runningJob(rec.run?.job) ? { status: 'running', started_at: rec.run.job.started_at } : null,
+    what: feature?.what || 'A daily BaseLattice run', job: runningJob(rec.run?.job) ? { status: 'running', started_at: rec.run.job.started_at } : null,
     spentToday: Math.round(spentOn(rec, local.today) * 100) / 100, ranToday: rec.run?.last_day === local.today,
     runs: (rec.run?.runs || []).slice(-10).reverse(),
   };
@@ -75,7 +75,7 @@ export function cleanSettings(rec, body, granted) {
   if (b.entity !== undefined) { if (!rec.spec.entities.some(e => e.key === b.entity)) fail(400, 'Choose one of this module’s lists.'); out.entity = b.entity; }
   if (b.count !== undefined) { const n = Number(b.count); if (!Number.isInteger(n) || n < 1 || n > 10) fail(400, 'Choose between 1 and 10 a day.'); out.count = n; }
   if (b.hour !== undefined) { const n = Number(b.hour); if (!Number.isInteger(n) || n < 0 || n > 23) fail(400, 'Choose an hour of the day.'); out.hour = n; }
-  if (b.brief !== undefined) { if (typeof b.brief !== 'string') fail(400, 'Write what Rodo should make.'); out.brief = b.brief.replace(/\r/g, '').trim().slice(0, 1500); }
+  if (b.brief !== undefined) { if (typeof b.brief !== 'string') fail(400, 'Write what BaseLattice should make.'); out.brief = b.brief.replace(/\r/g, '').trim().slice(0, 1500); }
   if (b.web !== undefined) out.web = b.web === true;
   if (b.daily_usd !== undefined) { const n = Number(b.daily_usd); if (!Number.isFinite(n) || n < 0.1 || n > 5) fail(400, 'Set a daily limit between US$0.10 and US$5.'); out.daily_usd = Math.round(n * 100) / 100; }
   if (b.tz !== undefined) { if (typeof b.tz !== 'string' || !validZone(b.tz)) fail(400, 'Choose a valid time zone.'); out.tz = b.tz; }
@@ -83,7 +83,7 @@ export function cleanSettings(rec, body, granted) {
     if (b.on === true && !granted) fail(409, 'The team switches this on first. Ask the team from this page.');
     out.on = b.on === true;
   }
-  if (out.on && !out.brief) fail(400, 'Tell Rodo what to make before you switch it on.');
+  if (out.on && !out.brief) fail(400, 'Tell BaseLattice what to make before you switch it on.');
   return out;
 }
 
@@ -106,7 +106,7 @@ export const runSchema = entity => ({ type: 'object', properties: {
   records: { type: 'array', items: recordSchema(entity) },
 }, required: ['found', 'records'], additionalProperties: false });
 
-const RUN_SYSTEM = `You are Rodo, the assistant inside a small business's workspace. Once a day you prepare new records for one list in one of its modules, so the owner starts the day with them ready. Follow the owner's brief closely. Write in the owner's language and terms.
+const RUN_SYSTEM = `You are BaseLattice, the assistant inside a small business's workspace. Once a day you prepare new records for one list in one of its modules, so the owner starts the day with them ready. Follow the owner's brief closely. Write in the owner's language and terms.
 Quality bar: every record is specific, ready to use and different from the others and from the recent ones listed. Learn from the recent records: repeat the angles that did well (look at any numbers such as views, likes or comments) and drop the ones that did not. Never copy a recent record.
 When the list is social media content (posts, reels, videos, hooks, captions, scripts): think like a senior short-form video strategist. The hook must stop the scroll in the first two seconds and promise a payoff; scripts are spoken lines with a clear beginning, turn and ending under 45 seconds unless the brief says otherwise; captions are short and end with one clear call to action; hashtags are a few specific ones, not generic spam. Use trends only when they genuinely fit the business and its audience; never use another company's name, logo or slogan as if it were the business's own, and never invent facts, numbers, quotes, customers or results.
 When the list holds people or businesses to reach (leads, prospects): write only real businesses that fit the brief, never invented ones. Write only contact details the business publishes itself (its own website, its business listing): never guess a number or an address, and never a private person's number. Phone numbers carry the country code (+971 ...). Put the page where you found the business in a link field when the list has one. A first message is a short, friendly draft in the owner's voice that says who they are and why they are writing to this business; the owner reads it and sends it. Leave out anyone already in the recent records.
@@ -207,7 +207,7 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   const done = async () => { entry.usd = Math.round(entry.usd * 10000) / 10000; await finish(pilotId, key, jobId, entry); return entry; };
   if (!entity) { entry.note = 'The list it adds to is not in this module any more. Choose another in the settings.'; return done(); }
   if (await gated(rec, records) || !runGranted(records, rec)) { entry.note = 'The module or its daily run is not switched on.'; return done(); }
-  if (!s.brief) { entry.note = 'Tell Rodo what to make in the settings first.'; return done(); }
+  if (!s.brief) { entry.note = 'Tell BaseLattice what to make in the settings first.'; return done(); }
   const existing = records.filter(r => r.type === 'made' && r.app === key && r.entity === entity.key && !r.sandbox && !r.deleting).length;
   const room = Math.min(s.count, RECORD_LIMIT - existing);
   if (room < 1) { entry.note = 'This list is full.'; return done(); }
@@ -218,7 +218,7 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   const chars = RUN_SYSTEM.length + context.length + JSON.stringify(schema).length + 2000;
   const left = s.daily_usd - spentOn(rec, local.today);
   let web = s.web && worstUsd(chars, true) <= left;
-  if (!web && worstUsd(chars, false) > left) { entry.note = `Today's limit of US$${s.daily_usd.toFixed(2)} is reached. Rodo tries again tomorrow.`; return done(); }
+  if (!web && worstUsd(chars, false) > left) { entry.note = `Today's limit of US$${s.daily_usd.toFixed(2)} is reached. BaseLattice tries again tomorrow.`; return done(); }
 
   const call = async useWeb => {
     const meter = {};
@@ -232,11 +232,11 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   let out = null;
   try { out = await call(web); }
   catch (err) {
-    if (err instanceof LimitError || !web || entry.usd + worstUsd(chars, false) > left) { entry.note = err instanceof LimitError ? 'The platform’s AI limit is reached for now. Rodo tries again later.' : clip(err?.message || 'Rodo could not finish this run.', 200); return done(); }
+    if (err instanceof LimitError || !web || entry.usd + worstUsd(chars, false) > left) { entry.note = err instanceof LimitError ? 'The platform’s AI limit is reached for now. BaseLattice tries again later.' : clip(err?.message || 'BaseLattice could not finish this run.', 200); return done(); }
     console.error('made run with web failed, retrying without', err?.message);
     web = false;
     try { out = await call(false); entry.note = 'The web search was not available, so this run used your brief and recent records only. '; }
-    catch (err2) { entry.note = clip(err2?.message || 'Rodo could not finish this run.', 200); return done(); }
+    catch (err2) { entry.note = clip(err2?.message || 'BaseLattice could not finish this run.', 200); return done(); }
   }
 
   const refs = new Map(records.filter(r => r.type === 'made' && !r.deleting && !r.locked).map(r => [r.id, `${r.app}.${r.entity}`]));
@@ -256,7 +256,7 @@ export async function runModule(pilotId, key, jobId, { by = 'owner' } = {}) {
   if (entry.made) {
     try {
       const { notifyOwner } = await import('./delivery.js');
-      await notifyOwner(pilotId, { title: `Rodo added ${entry.made} ${entry.made === 1 ? entity.name.toLowerCase() : entity.plural.toLowerCase()}`, text: `Rodo added ${entry.made} new ${entry.made === 1 ? entity.name.toLowerCase() : entity.plural.toLowerCase()} to ${rec.spec.name} for you to check.`, link: `#made?m=${key}&e=${entity.key}`, chat: false, email: false });
+      await notifyOwner(pilotId, { title: `BaseLattice added ${entry.made} ${entry.made === 1 ? entity.name.toLowerCase() : entity.plural.toLowerCase()}`, text: `BaseLattice added ${entry.made} new ${entry.made === 1 ? entity.name.toLowerCase() : entity.plural.toLowerCase()} to ${rec.spec.name} for you to check.`, link: `#made?m=${key}&e=${entity.key}`, chat: false, email: false });
     } catch (e) { console.error('made run notice failed', e?.message); }
   }
   return done();
@@ -312,16 +312,16 @@ export function installRunRoutes({ app, wrap, needPilot, limited, ownerOnly, vie
     if (!rec || !runNeeded(rec.spec)) fail(404, 'This module has no daily run.');
     if (!runGranted(records, rec)) fail(409, 'The team switches this on first. Ask the team from this page.');
     if (await gated(rec, records)) fail(409, 'Switch the module on and set up its data first.');
-    if (!settingsOf(rec).brief) fail(400, 'Tell Rodo what to make first.');
+    if (!settingsOf(rec).brief) fail(400, 'Tell BaseLattice what to make first.');
     const jobId = await claimRun(req.pilot.id, key, 'owner');
-    if (!jobId) fail(409, 'Rodo is already working on this module. It takes a minute or two.');
+    if (!jobId) fail(409, 'BaseLattice is already working on this module. It takes a minute or two.');
     if (config.workerFunction) {
       try {
         const { LambdaClient, InvokeCommand } = await import('@aws-sdk/client-lambda');
         await new LambdaClient({}).send(new InvokeCommand({ FunctionName: config.workerFunction, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ kind: 'made-run', sessionId: req.pilot.id, key, jobId })) }));
       } catch (err) {
         console.error('made run enqueue failed', err?.message);
-        await finish(req.pilot.id, key, jobId, { at: new Date().toISOString(), day: localNow('UTC').today, by: 'owner', ok: false, made: 0, usd: 0, searches: 0, note: 'Rodo could not start. Please try again.' });
+        await finish(req.pilot.id, key, jobId, { at: new Date().toISOString(), day: localNow('UTC').today, by: 'owner', ok: false, made: 0, usd: 0, searches: 0, note: 'BaseLattice could not start. Please try again.' });
       }
     } else await runModule(req.pilot.id, key, jobId, { by: 'owner' }); // local and tests: no worker
     res.json(await view(req.pilot.id));

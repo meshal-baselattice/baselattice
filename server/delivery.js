@@ -140,7 +140,7 @@ const SITE = () => config.publicUrl || 'https://baselattice.com';
 
 export const KIND_LABELS = {
   module: 'Modules', workflow: 'Workflows', rule: 'Business rules and exceptions', access: 'Team and permissions', document: 'Documents',
-  report: 'Reports', question: 'Questions you will ask Rodo', data_source: 'Data sources and how they come in', file: 'Files and data needed',
+  report: 'Reports', question: 'Questions you will ask BaseLattice', data_source: 'Data sources and how they come in', file: 'Files and data needed',
   integration: 'Connections to other systems', open_question: 'Still to clarify',
 };
 const KIND_ORDER = Object.keys(KIND_LABELS);
@@ -203,7 +203,7 @@ export function scopeHtml({ business, version, approvedAt, items, status }) {
 <p class="meta">Version ${version ? esc(version) : 'draft (not yet approved)'} · ${esc(day(approvedAt || now()))} · <span class="badge">${esc(status)}</span></p>
 ${sections || '<p>No agreed requirements yet.</p>'}
 ${later.length ? `<h2>Agreed exclusions and deferred points</h2><ul>${later.map(i => `<li><b>${esc(i.title)}</b>${i.details ? `<p>${esc(i.details)}</p>` : ''}</li>`).join('')}</ul>` : ''}
-<p class="meta" style="margin-top:32px">Prepared by Rodo with ${esc(business)} on BaseLattice. Only approved versions are used to prepare modules.</p>
+<p class="meta" style="margin-top:32px">Prepared with ${esc(business)} on BaseLattice. Only approved versions are used to prepare modules.</p>
 <script>if(location.hash==='#print')setTimeout(()=>print(),300)</script></body></html>`;
 }
 async function printScope(pilotId, business, v) {
@@ -681,9 +681,9 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
       out = await assistantCall({ pilotId: req.pilot.id, purpose: 'assistant_file', system: EXTRACT_SYSTEM, schema: EXTRACT_SCHEMA, messages: [{ role: 'user', content }],
         mock: () => ({ rows: [{ cells: entity.fields.map((f, i) => (i === 0 ? 'Sample from file' : '')) }], say: 'I read 1 row from the file.' }) });
     } catch (err) {
-      if (err instanceof LimitError) fail(503, usedUp(err) || 'Rodo has reached today’s limit. Try again tomorrow, or send the list as a spreadsheet.');
+      if (err instanceof LimitError) fail(503, usedUp(err) || 'BaseLattice has reached today’s limit. Try again tomorrow, or send the list as a spreadsheet.');
       console.error('data convert AI error', kind, err?.message);
-      fail(502, 'Rodo could not read that file just now. Please try again, or send a clearer photo.');
+      fail(502, 'BaseLattice could not read that file just now. Please try again, or send a clearer photo.');
     }
     const rows = (Array.isArray(out?.rows) ? out.rows : []).map(r => entity.fields.map((_, i) => String(r?.cells?.[i] ?? '').slice(0, 500))).filter(r => r.some(v => v.trim()));
     if (!rows.length) fail(400, clipNote(out?.say, 300) || `No ${entity.plural.toLowerCase()} were found in that file.`);
@@ -919,7 +919,7 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
     ownerOnly(req);
     const character = ['classic', 'christmas', 'squishy', 'cupcake'].includes(req.body?.character) ? req.body.character : null;
     const color = /^#[0-9a-f]{6}$/i.test(req.body?.color || '') ? req.body.color.toLowerCase() : null;
-    if (!character && req.body?.character !== null) fail(400, 'Choose a Rodo.');
+    if (!character && req.body?.character !== null) fail(400, 'Choose a BaseLattice.');
     await store.wsSaveProfile(req.pilot.id, { rodoLook: character ? { character, color } : null });
     res.json({ rodoLook: character ? { character, color } : null });
   }));
@@ -977,7 +977,7 @@ export function installDeliveryAdminRoutes({ app, wrap, pilotFor, needAdmin }) {
     // A missed need: Rodo asks the owner one targeted follow-up. A defect: the team fixes it without asking.
     if (qa?.cause === 'missed_need') {
       await store.wsCreate(pilot.id, { type: 'requirement', kind: 'open_question', title: clip(`Follow-up: ${cur.title}`, 200), details: clip(qa.note || 'The team needs one more detail on this requirement.', 1500), module: '', status: 'proposed', source: 'qa' }).catch(() => {});
-      await notifyOwner(pilot.id, { title: 'One more detail needed', text: `While checking your modules we found one thing to clarify about “${clip(cur.title, 80)}”: ${clip(qa.note, 200) || 'Rodo has a short question.'} Open Your system to answer it.`, link: '#interview' });
+      await notifyOwner(pilot.id, { title: 'One more detail needed', text: `While checking your modules we found one thing to clarify about “${clip(cur.title, 80)}”: ${clip(qa.note, 200) || 'BaseLattice has a short question.'} Open Your system to answer it.`, link: '#interview' });
     }
     res.json({ ok: true, qa });
   }));

@@ -135,7 +135,7 @@ test('a module comes with its reports: checked, saved once, figures per currency
   assert.deepEqual(shop.reports[1].measures.map(m => m.field), ['items.amount', 'items.qty'], 'a row column keeps its dotted key');
   const list = ok(await p('/api/ws/reports'));
   assert.deepEqual(list.reports.map(r => r.name), ['Sales by store', 'Sales by product', 'Who owes you', 'Stock value', 'Purchases by note'], 'each module\'s reports, in module order; one naming a field its list lacks is left out');
-  assert.ok(list.reports.every(r => r.made_by === 'rodo' && r.module), 'made by Rodo with the module');
+  assert.ok(list.reports.every(r => r.made_by === 'rodo' && r.module), 'made by BaseLattice with the module');
   assert.equal(list.reports[0].module_name, 'Shop');
   // Sales by store: AED and USD are never added together.
   const store1 = byName(list, 'Sales by store').result;
@@ -254,7 +254,7 @@ test('a teammate opens Reports: read only, their modules, and nothing their role
   assert.deepEqual(ok(await keeper('/api/ws/reports')).reports, [], 'Store is given no money, and every report here adds money up');
 });
 
-test('Rodo proposes a report card in chat, saved with its schedule when the owner taps Add', async () => {
+test('BaseLattice proposes a report card in chat, saved with its schedule when the owner taps Add', async () => {
   const { p, id } = await workspace();
   const r1 = ok(await p('/api/assistant', { text: 'Every Monday, give me last week\'s sales by store' }));
   const card = r1.messages.at(-1);

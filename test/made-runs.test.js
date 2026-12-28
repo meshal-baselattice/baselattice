@@ -49,7 +49,7 @@ async function pilotClient() {
   const conf = await owner('/api/session/confirm', {});
   const p = client();
   assert.equal((await p('/api/pilot/access/redeem', { token: new URL(conf.body.access.url).searchParams.get('token') })).status, 200);
-  assert.equal((await p('/api/ws/setup', { companyName: 'Rodo', teamSize: '2-5', currency: 'QAR', theme: 'dark', accent: 'green' })).status, 200);
+  assert.equal((await p('/api/ws/setup', { companyName: 'BaseLattice', teamSize: '2-5', currency: 'QAR', theme: 'dark', accent: 'green' })).status, 200);
   return { p, id: s.id };
 }
 const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
@@ -89,7 +89,7 @@ test('the run is paid, so it is held for the team and the owner cannot switch it
   assert.equal(ok(await p('/api/ws/made')).modules.find(x => x.key === 'content').run.requested, true);
 });
 
-test('once the team accepts, the owner sets it and Rodo adds checked drafts: no numbers, status starts at Draft', async () => {
+test('once the team accepts, the owner sets it and BaseLattice adds checked drafts: no numbers, status starts at Draft', async () => {
   const { p, id } = await pilotClient();
   await liveContent(id);
   ok(await p('/api/ws/made/m/content/request', { capability: 'ai_recurring' }));
@@ -112,13 +112,13 @@ test('once the team accepts, the owner sets it and Rodo adds checked drafts: no 
   for (const d of list) {
     assert.equal(d.made_by, 'rodo');
     assert.equal(d.values.status, 'Draft', 'a person reviews every record');
-    assert.equal(d.values.views, undefined, 'Rodo never writes numbers');
+    assert.equal(d.values.views, undefined, 'BaseLattice never writes numbers');
     assert.ok(d.values.hook && /^\d{4}-\d{2}-\d{2}$/.test(d.values.date));
   }
   const run = after.modules.find(x => x.key === 'content').run;
   assert.equal(run.job, null);
   assert.equal(run.runs[0].made, 3); assert.equal(run.runs[0].by, 'owner'); assert.equal(run.runs[0].ok, true);
-  const notice = (await store.wsList(id)).find(x => x.type === 'notice' && /Rodo added 3 drafts/.test(x.title));
+  const notice = (await store.wsList(id)).find(x => x.type === 'notice' && /BaseLattice added 3 drafts/.test(x.title));
   assert.ok(notice, 'the owner is told');
   assert.equal(notice.link, '#made?m=content&e=draft');
 
@@ -176,7 +176,7 @@ test('a module that is off or whose data is not set up does not run', async () =
   assert.equal((await drafts(id)).length, 0);
 });
 
-test('what Rodo returns is cleaned before the usual checks: choices by name, bad links dropped, status forced', () => {
+test('what BaseLattice returns is cleaned before the usual checks: choices by name, bad links dropped, status forced', () => {
   const e = content().entities[0];
   const v = runs.valuesFrom(e, { platform: 'youtube', hook: '  A hook  ', link: 'javascript:alert(1)', status: 'Posted', views: 999, caption: '', date: 'tomorrow' }, '2026-12-17');
   assert.deepEqual(v, { platform: 'YouTube', hook: 'A hook', status: 'Draft', date: '2026-12-17' });

@@ -407,7 +407,7 @@ export async function nextTask(s) {
   if (open.length) fail(409, `Finish today’s tasks first. Still open: ${open.map(t => `“${t.title}”`).slice(0, 3).join(', ')}${open.length > 3 ? ` and ${open.length - 3} more` : ''}.`);
   const had = new Set(tasks.map(t => t.plan_key).filter(Boolean));
   const next = (NEXT_TASKS[s.track] || []).find(t => !had.has(t.key));
-  if (!next) fail(404, 'Rodo has no more tasks in the list. Say what you would like to work on in your end-of-day note, and the team will add more.');
+  if (!next) fail(404, 'BaseLattice has no more tasks in the list. Say what you would like to work on in your end-of-day note, and the team will add more.');
   return putTask(s.id, { title: next.title, detail: next.detail, day: pday, source: 'rodo', plan_key: next.key });
 }
 
@@ -586,12 +586,13 @@ const checkSchema = {
   additionalProperties: false,
 };
 function checkSystem(s, v, tries) {
-  return `You are Rodo, the AI teammate at BaseLattice. ${s.name || 'A student'} has just watched an onboarding video and is telling you what they understood from it. Check their understanding against what the video says.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. ${s.name || 'A student'} has just watched an onboarding video and is telling you what they understood from it. Check their understanding against what the video says.
 
 Video: ${v.title}
 In one line: ${v.summary}
 What the video says, by chapter:
 ${VIDEO_SCRIPTS[v.id] || v.summary}
+(The video may say "Rodo": that is the earlier name of BaseLattice's own AI, now simply called BaseLattice. Always say BaseLattice.)
 
 How to answer (plain, warm, short: two to five sentences, no headings, no lists unless correcting several points):
 - If they got it right, say so clearly ("You're right…") and name the specific point they got right. verdict "correct", done true.
@@ -612,7 +613,7 @@ export async function checkTurn(s, vid, message) {
   const watched = strip(await kv.get(`ST#${s.id}`, `VIDEO#${v.id}`, { consistent: true }));
   if (!watched?.done_at) fail(400, 'Watch the video to the end first.');
   const cur = strip(await kv.get(`ST#${s.id}`, `VCHECK#${v.id}`, { consistent: true })) || { video: v.id, messages: [{ role: 'assistant', content: checkOpener(s, v), at: nowIso() }], started_at: nowIso() };
-  if (cur.done_at) fail(409, 'You already talked this video through with Rodo.');
+  if (cur.done_at) fail(409, 'You already talked this video through with BaseLattice.');
   message = text(message, MSG_CHARS);
   if (!message) fail(400, 'Write what you understood first.');
   const messages = [...cur.messages, { role: 'user', content: message, at: nowIso() }];
@@ -626,7 +627,7 @@ export async function checkTurn(s, vid, message) {
     });
   } catch (e) {
     console.error('student video check', e.message);
-    out = { message: `Thanks. Rodo can't reply in detail right now, so here is the main point: ${v.summary} You can go on to the next video.`, done: true, verdict: null };
+    out = { message: `Thanks. BaseLattice can't reply in detail right now, so here is the main point: ${v.summary} You can go on to the next video.`, done: true, verdict: null };
   }
   const done = !!out.done || tries >= CHECK_TRIES;
   const row = { ...cur, messages: [...messages, { role: 'assistant', content: text(out.message, 1500) || 'Thanks.', at: nowIso() }], tries, ...(out.verdict && { verdict: out.verdict }), ...(done && { done_at: nowIso() }) };
@@ -658,11 +659,11 @@ const chatSchema = mode => ({
 });
 export function chatSystem(mode, s, ctx) {
   const t = TRACKS[s.track], m = MODES[mode];
-  return `You are Rodo, the AI teammate at BaseLattice. You run a short ${m.label} with ${s.name || 'a student'}, a student in the BaseLattice students programme.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. You run a short ${m.label} with ${s.name || 'a student'}, a student in the BaseLattice students programme.
 Their area: ${t.name}. What the area is for: ${t.purpose}
 This week's goal: ${t.outcome}
 
-${mode === 'standup' ? 'In the standup, help them pick today’s most important task first and say what “done” looks like for it. If they say they will finish early, tell them to press “Next task from Rodo” on the Today page when every task is ticked.\n' : ''}How to talk: warm, plain and short (one to three sentences). Ask one question at a time. If an answer is vague, ask once for something specific (which task, which page, what exactly). Never lecture. If they mention a blocker, acknowledge it and say the team will see it in their note.
+${mode === 'standup' ? 'In the standup, help them pick today’s most important task first and say what “done” looks like for it. If they say they will finish early, tell them to press “Next task from BaseLattice” on the Today page when every task is ticked.\n' : ''}How to talk: warm, plain and short (one to three sentences). Ask one question at a time. If an answer is vague, ask once for something specific (which task, which page, what exactly). Never lecture. If they mention a blocker, acknowledge it and say the team will see it in their note.
 ${mode === 'standup' && ctx.first ? `This is their first day, so there is no yesterday: never ask what they did yesterday. You opened by asking what they want to get out of this first week.
 Cover these, in order: what they want from this week; today; blockers.
 When you have all of them, set done to true, thank them in one sentence, and fill summary with short first-person notes in their words: "yesterday" starts with "First day. This week I want to" and gives their goal for the week; an empty blocker becomes "None". Until then done is false and every summary field is an empty string.` : `Cover these, in order: ${Object.values(m.fields).join('; ')}.
@@ -700,7 +701,7 @@ export async function chatTurn(s, mode, message) {
   const chat = day[mode] || openChat(mode, s);
   if (chat.submitted_at) fail(409, `Today’s ${MODES[mode].label} is already sent.`);
   if (chat.messages.filter(x => x.role === 'user').length >= CHAT_TURNS) fail(409, 'This chat is long enough. Fill in the note below and send it.', { manual: true });
-  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s Rodo messages. Fill in the note below and send it.', { manual: true });
+  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s BaseLattice messages. Fill in the note below and send it.', { manual: true });
   const messages = [...chat.messages, { role: 'user', content: message, at: nowIso() }];
   const tasks = await listTasks(s.id), pday = programmeDay(s.join_date, date);
   const lastEod = (await listDays(s.id, 6)).find(d => d.date < date && d.eod?.submitted_at);
@@ -716,7 +717,7 @@ export async function chatTurn(s, mode, message) {
     });
   } catch (e) {
     console.error('student chat', e.message);
-    fail(503, e instanceof LimitError ? 'Rodo is not available right now. Fill in the note below and send it.' : 'Rodo could not answer just now. Try again, or fill in the note below and send it.', { manual: true });
+    fail(503, e instanceof LimitError ? 'BaseLattice is not available right now. Fill in the note below and send it.' : 'BaseLattice could not answer just now. Try again, or fill in the note below and send it.', { manual: true });
   }
   const reply = { role: 'assistant', content: text(out.message, 1200) || 'Thanks.', at: nowIso() };
   const next = { ...chat, messages: [...messages, reply], ...(out.done && { status: 'ready', summary: Object.fromEntries(Object.keys(MODES[mode].fields).map(k => [k, text(out.summary?.[k], 1500)])) }) };
@@ -751,7 +752,7 @@ export async function listAsks(id) {
 const askSchema = { type: 'object', properties: { message: { type: 'string' } }, required: ['message'], additionalProperties: false };
 function askSystem(s, ctx) {
   const t = TRACKS[s.track];
-  return `You are Rodo, the AI teammate at BaseLattice. ${s.name || 'A student'} is an intern in the BaseLattice students programme, and is asking you a question of their own: about their work, BaseLattice, or something they are learning.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. ${s.name || 'A student'} is an intern in the BaseLattice students programme, and is asking you a question of their own: about their work, BaseLattice, or something they are learning.
 Their area: ${t.name}. What the area is for: ${t.purpose}
 This week's goal: ${t.outcome}
 Their day: ${DAY.start} to ${DAY.end} their time, lunch at ${DAY.lunchAt}, end-of-day note by ${DAY.eodDue}, Monday to Friday.
@@ -775,7 +776,7 @@ export async function askTurn(s, chatId, message) {
   message = text(message, MSG_CHARS);
   if (!message) fail(400, 'Write your question first.');
   const st = askState(s);
-  if (!st.open) fail(402, `You have used your Rodo budget for this internship ($${st.budget_usd.toFixed(2)}). If you need more, ask Meshal.`, { budget: st });
+  if (!st.open) fail(402, `You have used your BaseLattice budget for this internship ($${st.budget_usd.toFixed(2)}). If you need more, ask Meshal.`, { budget: st });
   const cid = chatId ? String(chatId) : '';
   let chat = /^[a-z0-9]{8,40}$/.test(cid) ? strip(await kv.get(`ST#${s.id}`, `ASK#${cid}`, { consistent: true })) : null;
   if (cid && !chat) fail(404, 'This chat is not here any more. Start a new question.');
@@ -784,7 +785,7 @@ export async function askTurn(s, chatId, message) {
     chat = { id: newId(), title: text(message.split('\n')[0], 80), messages: [], started_at: nowIso() };
   }
   if (chat.messages.filter(m => m.role === 'user').length >= ASK.turns) fail(409, 'This chat is long. Start a new question.');
-  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s Rodo messages. Ask again tomorrow.');
+  if (!(await store.rateLimit(`student-ai:${s.id}`, AI_PER_DAY, 864e5))) fail(429, 'You have reached today’s BaseLattice messages. Ask again tomorrow.');
   const messages = [...chat.messages, { role: 'user', content: message, at: nowIso() }];
   const date = localDate(new Date(), tzOf(s)), pday = programmeDay(s.join_date, date), tasks = await listTasks(s.id);
   const ctx = { day: pday, tasks: tasks.filter(t => t.day === pday || (t.day < pday && !t.done_at)).map(t => `- ${t.title}${t.done_at ? ' (done)' : ''}`).join('\n') };
@@ -798,7 +799,7 @@ export async function askTurn(s, chatId, message) {
     });
   } catch (e) {
     console.error('student ask', e.message);
-    fail(503, e instanceof LimitError ? 'Rodo is not available right now. Try again later.' : 'Rodo could not answer just now. Try again.');
+    fail(503, e instanceof LimitError ? 'BaseLattice is not available right now. Try again later.' : 'BaseLattice could not answer just now. Try again.');
   } finally {
     // The real cost of the answer counts against the student's budget.
     if (meter.usd > 0) await kv.update('STUDENT', s.id, { add: { ask_spent_usd: meter.usd } }).catch(e => console.error('ask spend', e.message));
@@ -1291,9 +1292,9 @@ export function installStudentRoutes({ app }) {
     if (!v) fail(404, 'Unknown video.');
     // A course to watch: every video open, in any order.
     if (!isWatch(req.student)) {
-      if (interviewPending(req.student)) fail(400, 'First, the chat with Rodo on the Course page. Video 1 opens after it.');
+      if (interviewPending(req.student)) fail(400, 'First, the chat with BaseLattice on the Course page. Video 1 opens after it.');
       const gates = await videoGates(req.student), watched = isCourse(req.student) ? await videoProgress(req.student.id) : {};
-      if (videoLocked(i, gates, list, watched)) fail(400, isCourse(req.student) ? lockedWhy(i, gates, list, watched) : `First tell Rodo what you understood from “${list[i - 1].title}”.`);
+      if (videoLocked(i, gates, list, watched)) fail(400, isCourse(req.student) ? lockedWhy(i, gates, list, watched) : `First tell BaseLattice what you understood from “${list[i - 1].title}”.`);
     }
     const cur = strip(await kv.get(`ST#${req.student.id}`, `VIDEO#${v.id}`, { consistent: true })) || {};
     const row = watchStep(v, cur, req.body || {});

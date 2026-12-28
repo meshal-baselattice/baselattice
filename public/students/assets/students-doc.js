@@ -44,7 +44,7 @@
       <h1 class="doc-title">Internship letter</h1>
       <p class="doc-issuer">From ${esc(d.signer.name)}, ${esc(d.signer.title)}. ${esc(d.issuer_status || '')}</p>
       <p>Dear ${esc(first)},</p>
-      <p>I am glad to offer you a place in the <b>BaseLattice student internship programme</b> as a <b>${esc(o.role)}</b>. BaseLattice builds Rodo, an AI business assistant for small businesses. You will learn by working with Rodo and with me every day. This is an internship for learning, not a job.</p>
+      <p>I am glad to offer you a place in the <b>BaseLattice student internship programme</b> as a <b>${esc(o.role)}</b>. BaseLattice builds an AI business assistant for small businesses. You will learn by working with BaseLattice and with me every day. This is an internship for learning, not a job.</p>
       <table class="doc-terms">
         <tr><th>Role</th><td>${esc(o.role)}</td></tr>
         <tr><th>Area</th><td>${esc(o.track)}</td></tr>
@@ -57,7 +57,7 @@
       </table>
       <p class="doc-small">The stipend is paid only for the hours you clock in the students portal. The estimate is not a fixed amount.</p>
       <h2>Your day</h2>
-      <p>Clock in, do a short standup with Rodo, take your lunch, send your end-of-day note by 4:30 pm (your local time) and clock out. Your week's tasks and the onboarding videos are in the portal.</p>
+      <p>Clock in, do a short standup with BaseLattice, take your lunch, send your end-of-day note by 4:30 pm (your local time) and clock out. Your week's tasks and the onboarding videos are in the portal.</p>
       ${d.skills.length ? `<h2>What you will learn</h2><ul>${d.skills.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       ${(d.terms || []).length ? `<h2>The internship terms</h2>${d.accepted ? '' : '<p class="doc-small">These terms were added on 20 December 2026 and are not yet accepted. Read and accept them in the students portal.</p>'}<ol class="doc-terms-list">${d.terms.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
       <p>I am glad to have you with us, ${esc(first)}, and look forward to working together.</p>
@@ -128,7 +128,7 @@
       ${r.highlights.length ? `<h2>What ${esc(d.name.split(' ')[0])} contributed</h2><ul>${r.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
       ${r.skills.length ? `<h2>Skills built with AI</h2><div class="doc-chips">${r.skills.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
       <p class="doc-thanks">${esc(r.thanks)}</p>
-      <p class="doc-small">Written by Rodo, the AI teammate at BaseLattice, from ${esc(d.name.split(' ')[0])}'s daily standups, end-of-day notes, tasks and work log, and checked by ${esc(d.signer.name)}.</p>
+      <p class="doc-small">Written by BaseLattice, our AI teammate, from ${esc(d.name.split(' ')[0])}'s daily standups, end-of-day notes, tasks and work log, and checked by ${esc(d.signer.name)}.</p>
       <footer class="doc-foot">${sign(d)}</footer>
       ${d.issuer_status ? `<p class="doc-small" style="margin-top:14px">${esc(d.issuer_status)} This report is given by ${esc(d.signer.name)}, its founder, personally.</p>` : ''}
       <p class="doc-site">${esc(d.company)} · ${esc(d.site)}</p>

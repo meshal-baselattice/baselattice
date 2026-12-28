@@ -38,7 +38,7 @@ function client(initial = {}) {
 }
 
 async function fixture() {
-  const business = `Rodo Test ${++sequence}`;
+  const business = `BaseLattice Test ${++sequence}`;
   const invite = await store.createInvite({ label: business, max_sessions: 1, budget_usd: null, expires_at: new Date(Date.now() + 864e5).toISOString(), email: `rodo${sequence}@example.com`, name: 'Owner' });
   const token = store.randomToken(), session = await store.createSession(token, invite.code);
   await store.addFramework(session.id, 1, JSON.stringify({ ...SAMPLE_PLAN, business_name: business }));

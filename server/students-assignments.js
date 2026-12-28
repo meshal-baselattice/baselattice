@@ -101,7 +101,7 @@ const MARK_SCHEMA = {
 const dataText = d => (d ? [d.caption, d.head.join(' | '), ...d.rows.map(r => r.join(' | ')), ...(d.notes || [])].join('\n') : '');
 function markSystem(A) {
   const n = A.criteria.length, real = !A.data;
-  return `You are Rodo, the AI teammate at BaseLattice. You mark an assignment in a free course on paid marketing for online shops. The learner is a beginner who works as a performance marketer, and may write in English, Malayalam or a mix of both.
+  return `You are BaseLattice, the AI teammate of the BaseLattice team. You mark an assignment in a free course on paid marketing for online shops. The learner is a beginner who works as a performance marketer, and may write in English, Malayalam or a mix of both.
 
 The assignment: ${A.title}
 ${A.brief}
@@ -162,8 +162,8 @@ export async function sendWork(s, aid, b = {}) {
   if (!(await isOpen(s, A))) fail(400, 'Pass the test on the video before it first. This assignment opens after that.');
   const cur = await getWorkRow(s.id, A.id);
   if (cur.done_at) fail(409, 'You finished this assignment already.');
-  if (cur.attempts.at(-1)?.status === 'pending') fail(409, 'Rodo has not marked your last version yet. Press “Mark it again” first.');
-  if (triesToday(cur) >= W.triesPerDay) fail(429, `You have sent this assignment ${W.triesPerDay} times today. Read Rodo’s notes, watch the video again if you need to, and send it again tomorrow.`);
+  if (cur.attempts.at(-1)?.status === 'pending') fail(409, 'BaseLattice has not marked your last version yet. Press “Mark it again” first.');
+  if (triesToday(cur) >= W.triesPerDay) fail(429, `You have sent this assignment ${W.triesPerDay} times today. Read BaseLattice’s notes, watch the video again if you need to, and send it again tomorrow.`);
   const work = text(b.text, 8000);
   if (words(work) < A.min_words) fail(400, `Write a little more first: at least ${A.min_words} words. The assignment asks for each part.`);
   const attempt = { n: cur.attempts.length + 1, at: nowIso(), text: work, status: 'pending', marks: null };
@@ -176,7 +176,7 @@ export async function remarkWork(s, aid) {
   const row = await getWorkRow(s.id, A.id), last = row.attempts.at(-1);
   if (last?.status !== 'pending') fail(409, 'There is nothing waiting to be marked.');
   const out = await markAttempt(s, A, row, last.n);
-  if (out.attempts.at(-1).status === 'pending') fail(503, 'Rodo still cannot mark it. Try again in a few minutes; or the team will mark it for you.');
+  if (out.attempts.at(-1).status === 'pending') fail(503, 'BaseLattice still cannot mark it. Try again in a few minutes; or the team will mark it for you.');
   return workView(A, out, !(await isOpen(s, A)));
 }
 

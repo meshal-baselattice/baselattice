@@ -96,7 +96,7 @@ test('welcome is free, messages use credits, run-out asks admin, admin tops up',
   assert.equal((await admin(`/api/admin/pilots/${id}/credits`, { add: 5000 })).status, 400);
 });
 
-test('test-mode Rodo suggests a record of a ready-made list, so its Switch on note can be checked', async () => {
+test('test-mode BaseLattice suggests a record of a ready-made list, so its Switch on note can be checked', async () => {
   const { p } = await pilotClient();
   assert.equal((await p('/api/ws/setup', { companyName: 'Assist Co', teamSize: '2-5', currency: 'AED', theme: 'dark', accent: 'green' })).status, 200);
   const card = (await p('/api/assistant', { text: 'add a product: Vanilla cake' })).body.messages.at(-1);

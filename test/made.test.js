@@ -121,7 +121,7 @@ test('the smoke test catches a document that mentions fields that do not exist',
   assert.ok(!TRANSITIONS.RETIRED.length, 'retired is final');
 });
 
-test('Rodo designs the modules; the policy switches on the simple ones and holds the rest', async () => {
+test('BaseLattice designs the modules; the policy switches on the simple ones and holds the rest', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
   assert.equal((await p('/api/ws/made/design', {})).status, 409, 'requirements first');
@@ -243,7 +243,7 @@ test('a module that needs review creates a request for the team, and nothing swi
   assert.equal((await other.p('/api/ws/made/r', { app: 'content_planner', entity: 'post', values: { title: 'x', channel: 'Instagram', publish_on: '2027-01-01' } })).status, 404);
 });
 
-test('one module at a time: the owner’s request alone is enough to design, and Rodo fills a form without saving it', async () => {
+test('one module at a time: the owner’s request alone is enough to design, and BaseLattice fills a form without saving it', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
   const v = ok(await p('/api/ws/made'));
@@ -287,7 +287,7 @@ async function xlsx(rows) {
   return Buffer.concat([...locals, cd, end]).toString('base64');
 }
 
-test('any file goes into a list: Excel without AI, a photo read by Rodo, and Rodo answers a list with Import', async () => {
+test('any file goes into a list: Excel without AI, a photo read by BaseLattice, and BaseLattice answers a list with Import', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
   const d = ok(await p('/api/ws/made/design', { change: 'clients with their KYC check' }));
@@ -387,7 +387,7 @@ test('the design runs as a job: the page can follow it, a second click joins it,
   assert.equal(v.job.status, 'done');
 });
 
-test('asking for a feature that is not set up: Rodo asks, then notes it once for the team', async () => {
+test('asking for a feature that is not set up: BaseLattice asks, then notes it once for the team', async () => {
   const { p, id } = await pilotClient();
   ok(await setup(p));
   const base = { key: 'products', label: 'Products', conv: 'abc12345' };
@@ -464,7 +464,7 @@ test('a record’s number is given by the server, and photos are saved apart and
   assert.equal(r.status, 401, 'a photo is only for the workspace');
 });
 
-test('a document field keeps any file up to 3 MB, in parts, and Rodo says what changed', async () => {
+test('a document field keeps any file up to 3 MB, in parts, and BaseLattice says what changed', async () => {
   const { recordValues, modulesText } = await import('../server/made.js');
   const doc = { fields: [{ key: 'cert', label: 'Certificate', type: 'file', required: false }] };
   assert.deepEqual(recordValues(doc, { cert: { id: 'doc-0123456789abcdef', name: 'India.pdf', size: 1200, type: 'application/pdf', extra: 1 } }), { cert: { id: 'doc-0123456789abcdef', name: 'India.pdf', size: 1200, type: 'application/pdf' } });
@@ -500,7 +500,7 @@ test('a document field keeps any file up to 3 MB, in parts, and Rodo says what c
   const products = made.modules.find(m => m.key === 'sales').spec.entities.find(e => e.key === 'product');
   assert.equal(products.fields.find(f => f.key === 'certificate')?.type, 'file');
   const said = (await store.assistantMessages(id)).map(m => m.content).join('\n');
-  assert.match(said, /Products: new field “Certificate”/, 'Rodo says what changed');
+  assert.match(said, /Products: new field “Certificate”/, 'BaseLattice says what changed');
   const knows = modulesText(await store.wsProfile(id), await store.wsList(id));
   assert.match(knows, /Certificate: file/, 'and knows it when asked later');
   assert.match(knows, /Last module change asked for: "Change Products: add a PDF certificate to sell in India".*done/);
@@ -604,7 +604,7 @@ test('a price comes from the chosen product and the total is worked out by the s
   assert.equal(got[2].formula, undefined, 'unknown fields are refused');
 });
 
-test('period, due, document and tiles come from Rodo as JSON text, and from older designs as objects (24 Dec 2026)', async () => {
+test('period, due, document and tiles come from BaseLattice as JSON text, and from older designs as objects (24 Dec 2026)', async () => {
   const { designSpec } = await import('../server/made.js');
   const f = (key, label, type, extra = {}) => ({ key, label, type, required: false, list: true, options: [], ref: '', help: '', ...extra });
   const ent = extra => ({ key: 'sub', base: 'record', role: 'main', name: 'Subscription', plural: 'Subscriptions', intro: '', empty: '', add: '', title: 'name',
@@ -785,7 +785,7 @@ test('reaching leads (SPEC 5c): contact buttons are checked, and a lead that buy
   assert.ok(finder, JSON.stringify(v.modules.map(x => x.key)));
   assert.deepEqual(finder.spec.entities[0].contact.map(c => c.kind), ['whatsapp', 'call', 'email']);
   assert.equal(finder.spec.entities[0].copy_to.to, 'customer_finder.customer');
-  assert.ok(v.cannot.some(c => /calling by himself/.test(c.need)), 'sending and calling by himself are not built');
+  assert.ok(v.cannot.some(c => /calling by itself/.test(c.need)), 'sending and calling by itself are not built');
   ok(await p('/api/ws/data/setup/customer_finder', { mode: 'fresh' }));
   const add = async values => ok(await p('/api/ws/made/r', { app: 'customer_finder', entity: 'lead', values }));
   const found = await add({ name: 'Musk Corner Boutique', stage: 'Found', phone: '+971 50 123 4567', message: 'Hello from Amroud' });
@@ -874,7 +874,7 @@ test('the same items on every record: a new one starts with them all, and a row 
   assert.equal(rec.values.total, 354);
 });
 
-test('a card the owner just agreed in chat is what Rodo builds: its details, not only its title', async () => {
+test('a card the owner just agreed in chat is what BaseLattice builds: its details, not only its title', async () => {
   const { justAgreed } = await import('../server/made.js');
   const t = new Date('2026-12-22T10:00:00Z').getTime(), at = m => new Date(t - m * 60e3).toISOString();
   const agreed = [
@@ -921,7 +921,7 @@ test('case 02: a changed module keeps every field and column that holds saved va
   assert.deepEqual(f.find(x => x.key === 'items').columns.map(c => c.key), ['item', 'category'], 'a column with saved values is kept');
 });
 
-test('case 02: teammate Rodo is never given what people earn', async () => {
+test('case 02: teammate BaseLattice is never given what people earn', async () => {
   const { withoutPay } = await import('../server/team-rodo.js');
   const fields = [{ key: 'person', label: 'Person', type: 'text' }, { key: 'rate', label: 'Day rate', type: 'money' }, { key: 'pay', label: 'Pay', type: 'money' }, { key: 'hours', label: 'Hours', type: 'number' }, { key: 'paid', label: 'Paid', type: 'yesno' }];
   assert.deepEqual(withoutPay({ person: 'Raju', rate: 120, pay: 1240, hours: 9, paid: true }, fields), { person: 'Raju', hours: 9, paid: true });

@@ -139,7 +139,7 @@ test('bills work the same way', async () => {
   assert.equal(out.record.status, 'paid');
 });
 
-test('alerts, Rodo and today’s question use the amount left, not the original total', () => {
+test('alerts, BaseLattice and today’s question use the amount left, not the original total', () => {
   const t = day(0);
   const inv = { type: 'invoice', id: 'i1', customer: 'Rio', number: '212', amount: 18500, due: day(-5), status: 'sent', payments: [{ id: 'p', kind: 'payment', amount: 5000, date: day(-2) }] };
   assert.equal(paidSoFar(inv), 5000); assert.equal(balance(inv), 13500);

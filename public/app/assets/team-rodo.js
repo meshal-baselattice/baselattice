@@ -27,11 +27,11 @@
     st.el.innerHTML = `<div class="tr-bar"><div class="tr-chats"><button type="button" class="tr-chats-btn" data-tr="menu" aria-haspopup="menu" aria-expanded="${st.menu}"><span>${esc(cur?.title || 'New chat')}</span>${CHEV}</button>
         ${st.menu ? `<div class="tr-menu" role="menu"><button type="button" role="menuitem" data-tr="new">+ New chat</button>${chats.length ? `<p>Chats</p>${chats.map(c => `<button type="button" role="menuitem" data-tr="open" data-c="${esc(c.id)}"${c.id === st.chat ? ' aria-current="true"' : ''}>${esc(c.title || 'Chat')}</button>`).join('')}` : ''}</div>` : ''}</div></div>
       <div class="tr-thread" aria-live="polite">${msgs.length ? msgs.map(m => m.role === 'user' ? `<div class="tr-me"><p>${esc(m.content)}</p></div>` : `<div class="tr-rodo">${avatar(28)}<div><p>${esc(m.content)}</p>${m.records?.length ? recordsHtml(m) : ''}</div></div>`).join('')
-        : `<div class="tr-hello">${avatar(56)}<h2>Hi ${esc(d.name || '')}, I’m Rodo.</h2><p>Ask me about your lists, or tell me what to add.</p>
+        : `<div class="tr-hello">${avatar(56)}<h2>Hi ${esc(d.name || '')}, I’m BaseLattice.</h2><p>Ask me about your lists, or tell me what to add.</p>
           <div class="tr-chips"><button type="button" class="tr-chip" data-tr="ask" data-t="What’s in my lists?">What’s in my lists?</button><button type="button" class="tr-chip" data-tr="ask" data-t="What are my tasks today?">My tasks today</button><button type="button" class="tr-chip" data-hp-open="other">Ask ${esc(d.owner || 'the owner')}</button></div></div>`}
         ${st.busy ? `<div class="tr-rodo">${avatar(28)}<div><p class="tr-typing"><i></i><i></i><i></i></p></div></div>` : ''}
         ${st.err ? `<p class="tr-err" role="alert">${esc(st.err)} <button type="button" class="tr-link" data-hp-open="other">Ask ${esc(d.owner || 'the owner')}</button></p>` : ''}</div>
-      <form class="tr-compose" data-tr-form><label class="vh" for="tr-text">Message Rodo</label><textarea id="tr-text" rows="1" maxlength="2000" placeholder="Ask Rodo, or say what to add…">${esc(st.draft)}</textarea><button type="submit" class="tr-send" aria-label="Send" ${st.busy ? 'disabled' : ''}>${SEND}</button></form>`;
+      <form class="tr-compose" data-tr-form><label class="vh" for="tr-text">Message BaseLattice</label><textarea id="tr-text" rows="1" maxlength="2000" placeholder="Ask BaseLattice, or say what to add…">${esc(st.draft)}</textarea><button type="submit" class="tr-send" aria-label="Send" ${st.busy ? 'disabled' : ''}>${SEND}</button></form>`;
     const th = st.el.querySelector('.tr-thread'); th.scrollTop = th.scrollHeight;
   }
   async function send(text) {
@@ -81,7 +81,7 @@
     mount(el, { call, refresh }) {
       if (!el) return;
       st.el = el; st.call = call; st.refresh = refresh; st.menu = false; st.err = '';
-      el.innerHTML = '<p class="tr-loading">Opening Rodo…</p>';
+      el.innerHTML = '<p class="tr-loading">Opening BaseLattice…</p>';
       load(st.chat || undefined).catch(e => { el.innerHTML = `<p class="tr-err" role="alert">${esc(e.message)}</p>`; });
     },
   };

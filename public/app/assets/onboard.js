@@ -461,7 +461,7 @@ const SEND_ICON = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" a
 /* Business notes: what Rodo has understood, grouped, and marked by where each point comes from. */
 const NOTE_GROUPS = [['understanding', 'Business understanding'], ['advantage', 'Why customers choose you'], ['decision', 'Commercial decisions'], ['figure', 'Figures'], ['risk', 'Potential risks'], ['operations', 'How the work gets done'], ['opportunity', 'Opportunities']];
 // Confirmed facts, estimates and unknowns are kept apart, so nothing looks more certain than it is.
-const NOTE_KIND = { fact: 'You said', estimate: 'Your estimate', calculation: 'Calculated', interpretation: 'Rodo’s read', assumption: 'To confirm', unknown: 'Not confirmed' };
+const NOTE_KIND = { fact: 'You said', estimate: 'Your estimate', calculation: 'Calculated', interpretation: 'BaseLattice’s read', assumption: 'To confirm', unknown: 'Not confirmed' };
 let noteEditing = null;      // note id being corrected
 let freshTurn = -1;          // notes from this turn are new
 let freshSeen = true;        // the owner has seen the newest notes
@@ -478,7 +478,7 @@ const ENTRY = {
    the owner's request said so), his opening question is his own, not the usual "what do you do": show that. */
 function entry() {
   if (entryMode !== 'story') return ENTRY[entryMode];
-  const asked = (S.messages[0]?.content || '').match(/^Hi[^.]*?, I(?:’|')m Rodo\.\s*([\s\S]+)$/)?.[1]?.trim() || '';
+  const asked = (S.messages[0]?.content || '').match(/^Hi[^.]*?, I(?:’|')m (?:Rodo|BaseLattice)\.\s*([\s\S]+)$/)?.[1]?.trim() || '';
   return asked && !/what do you do, and who is it for\?/i.test(asked) ? { ...ENTRY.story, q: asked, sub: 'A sentence or two is plenty.', own: true } : ENTRY.story;
 }
 const LOCK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2" stroke="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor"/></svg>';
@@ -500,7 +500,7 @@ function notesHtml() {
       ? `<form data-note-save="${esc(n.id)}"><label class="vh" for="ned">Correct this note</label><textarea id="ned" maxlength="240">${esc(n.text)}</textarea><p class="msg err" data-note-error role="alert" hidden></p><div class="row"><button class="btn sm" type="submit">Save</button><button class="btn sm ghost" type="button" data-note-cancel>Cancel</button><button class="btn sm ghost" type="button" data-note-remove="${esc(n.id)}">Remove</button></div></form>`
       : `<span class="tag">${NOTE_KIND[n.kind] || ''}${n.edited ? ' · corrected by you' : ''}</span><p>${esc(n.text)}</p><div class="note-acts">${S.messages[n.source]?.role === 'user' ? `<button type="button" data-src="${n.source}">See where</button>` : ''}<button type="button" data-note-edit="${esc(n.id)}" ${sending ? 'disabled' : ''}>Correct</button></div>`}</li>`).join('')}</ul></section>`;
   }).join('');
-  const insight = S.insight ? `<section class="ng"><h3>Early read</h3><ul><li class="note k-interpretation"><span class="tag">Rodo’s read</span><p>${esc(S.insight)}</p></li></ul></section>` : '';
+  const insight = S.insight ? `<section class="ng"><h3>Early read</h3><ul><li class="note k-interpretation"><span class="tag">BaseLattice’s read</span><p>${esc(S.insight)}</p></li></ul></section>` : '';
   return insight || groups ? insight + groups : `<p class="notes-empty">Notes appear here as ${Voice.NAME} learns about your business. You can correct anything.</p>`;
 }
 
@@ -542,7 +542,7 @@ function renderInterview() {
     const play = canPlay && i === lastAi ? `<button class="say-play" type="button" data-play="${i}" aria-label="Listen to ${Voice.NAME}">${PLAY_ICON}</button>` : '';
     const extra = i === lastAi && (chips || play) ? `<span class="say-chips${chips ? '' : ' only-play'}">${chips}${play}</span>` : '';
     // The opening "Hi, I'm Rodo." arrives as its own short message, like a new chat.
-    const hi = i === 0 && m.content.match(/^(Hi[^.!?]{0,60}?I[’']m Rodo[.!])\s+([\s\S]+)$/);
+    const hi = i === 0 && m.content.match(/^(Hi[^.!?]{0,60}?I[’']m (?:Rodo|BaseLattice)[.!])\s+([\s\S]+)$/);
     if (hi) return `<div class="say ai${pop} tail"><p>${who}${esc(hi[1])}</p></div><div class="say ai${pop}" id="m-${i}"><p>${esc(hi[2])}${extra}</p></div>`;
     return `<div class="say ai${pop}${tail}" id="m-${i}"><p>${who}${esc(m.content)}${extra}</p></div>`;
   }).join('');
@@ -558,7 +558,7 @@ function renderInterview() {
   // to Rodo as a revision (the server makes a first plan only once).
   const redo = !!S.framework;
   const early = S.canGenerate && !finished && !redo ? (`<div class="iv-ready is-early">
-        <p class="iv-ready-t"><b>Keep going.</b> The more ${Voice.NAME} knows about your business, the more he can set up for you.${openList ? ` He’d like to hear more about ${esc(openList)}.` : ''}</p>
+        <p class="iv-ready-t"><b>Keep going.</b> The more ${Voice.NAME} knows about your business, the more it can set up for you.${openList ? ` It would like to hear more about ${esc(openList)}.` : ''}</p>
         <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
@@ -577,7 +577,7 @@ function renderInterview() {
       <h1 class="iv-q${entry().own ? ' iv-q-own' : ''}">${esc(entry().q)}</h1>
       <p class="iv-sub">${esc(entry().sub)}</p>
     </div>`;
-  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : 'Message Rodo';
+  const placeholder = S.turnsLeft === 0 ? 'Your questions are complete' : 'Message BaseLattice';
   // Quick replies sit above the message box, like suggestion chips. Hidden once the plan is ready.
   // Progress: how much of the business picture Rodo has, so the conversation has a visible end.
   const answered = S.messages.filter(m => m.role === 'user').length;
@@ -1815,7 +1815,7 @@ document.addEventListener('keydown', e => {
 
 function reviseDialog(prefill = '') {
   openDialog(`<h2 id="dlg-h">Make your changes clear</h2>
-    <p class="sub">Describe what is wrong or missing. Rodo will prepare a new draft. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
+    <p class="sub">Describe what is wrong or missing. BaseLattice will prepare a new draft. ${S.revisionsLeft} revision${S.revisionsLeft === 1 ? '' : 's'} left.</p>
     <label for="fb">Your changes</label><textarea id="fb" maxlength="2000" placeholder="For example: the final payment is due on handover, not 7 days after.">${esc(prefill)}</textarea>
     <div id="dlg-err" class="msg err" role="alert" hidden></div>
     <div class="row"><button class="btn" id="fb-go" type="button">Update my plan</button><button class="btn ghost" type="button" data-close>Cancel</button></div>`);
@@ -1845,8 +1845,8 @@ function deleteDialog() {
 async function fileText(f, room) {
   const name = f.name.slice(0, 80);
   // Photos and PDFs are read in the workspace (assistant.js), not in this chat. Old .xls and Word files are read in neither.
-  if (/^image\//.test(f.type) || /\.(png|jpe?g|heic|heif|webp|gif)$/i.test(name)) throw new Error('Rodo can’t read photos in this chat. Tell him in words what the photo shows. You can send him photos in your workspace once it opens.');
-  if (/\.pdf$/i.test(name)) throw new Error('Rodo can’t read PDFs in this chat. Tell him what it says. You can send him PDFs in your workspace once it opens.');
+  if (/^image\//.test(f.type) || /\.(png|jpe?g|heic|heif|webp|gif)$/i.test(name)) throw new Error('BaseLattice can’t read photos in this chat. Tell it in words what the photo shows. You can send it photos in your workspace once it opens.');
+  if (/\.pdf$/i.test(name)) throw new Error('BaseLattice can’t read PDFs in this chat. Tell it what it says. You can send it PDFs in your workspace once it opens.');
   if (/\.xls$/i.test(name)) throw new Error('Older .xls files cannot be read. Save it as .xlsx or CSV and add that.');
   if (/\.docx?$/i.test(name)) throw new Error('Word files cannot be read. Copy the part that matters into your message.');
   if (f.size > 15e6) throw new Error('That file is too large. Copy the part that matters into the message instead.');
@@ -1864,8 +1864,8 @@ async function fileText(f, room) {
   const head = n => `${name} (${rows.toLocaleString('en-GB')} ${rows === 1 ? 'row' : 'rows'}${n < rows ? `, the first ${n} here` : ''}):`;
   let n = 0, size = head(0).length + 1 + lines[0].length;
   while (n + 1 < lines.length && size + 1 + lines[n + 1].length <= room - 12) size += 1 + lines[++n].length;
-  if (size > room) throw new Error('That sheet is too wide for one answer. Tell Rodo its column names instead.');
-  return { text: [head(n), ...lines.slice(0, n + 1)].join('\n'), note: n < rows ? `Rodo reads the first ${n} of ${rows.toLocaleString('en-GB')} rows here, enough to learn what you keep. You can import the whole file once your workspace opens.` : '' };
+  if (size > room) throw new Error('That sheet is too wide for one answer. Tell BaseLattice its column names instead.');
+  return { text: [head(n), ...lines.slice(0, n + 1)].join('\n'), note: n < rows ? `BaseLattice reads the first ${n} of ${rows.toLocaleString('en-GB')} rows here, enough to learn what you keep. You can import the whole file once your workspace opens.` : '' };
 }
 
 $('save-exit').addEventListener('click', () => {

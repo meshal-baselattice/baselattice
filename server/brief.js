@@ -55,7 +55,7 @@ export function questions(records = [], today) {
   }
   for (const f of active.filter(r => r.type === 'fact' && needsReview(r, today))) {
     out.push({ id: `fact:${f.id}:${f.revision || 0}`, kind: 'fact', type: 'fact', rid: f.id, weight: (f.conflicts || []).length ? 45 : isStale(f, today) ? 35 : 30,
-      text: `Is this still right? “${label(f)}”`, why: (f.conflicts || []).length ? 'Two facts disagree.' : isStale(f, today) ? `It was due for a check on ${f.check_by}.` : 'Rodo has not confirmed it with you yet.',
+      text: `Is this still right? “${label(f)}”`, why: (f.conflicts || []).length ? 'Two facts disagree.' : isStale(f, today) ? `It was due for a check on ${f.check_by}.` : 'BaseLattice has not confirmed it with you yet.',
       answers: ['right', 'changed', 'dont_know'] });
   }
   for (const q of out) {

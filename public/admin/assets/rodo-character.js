@@ -92,7 +92,7 @@
       this.id = `rodo-${++uid}`;
       this.state = 'idle';
       const root = document.createElement('div');
-      root.className = 'rodo-char rodo-round-live'; root.setAttribute('role', 'img'); root.setAttribute('aria-label', 'Rodo');
+      root.className = 'rodo-char rodo-round-live'; root.setAttribute('role', 'img'); root.setAttribute('aria-label', 'BaseLattice');
       root.style.cssText = 'position:relative;aspect-ratio:4/5;display:block';
       const canvas = document.createElement('canvas');
       canvas.setAttribute('aria-hidden', 'true');
@@ -124,7 +124,7 @@
 
   // Kept for older callers; there are no characters or colours to choose any more.
   Rodo.COLORS = {};
-  Rodo.tintURL = () => Promise.reject(new Error('Rodo has no picture to recolour.'));
+  Rodo.tintURL = () => Promise.reject(new Error('BaseLattice has no picture to recolour.'));
   Rodo.tintSpec = () => ({});
   Rodo.ARTS = ['round'];
   window.Rodo = Rodo;

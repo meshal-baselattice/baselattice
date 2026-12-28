@@ -85,7 +85,7 @@ test('a card for a record the list already has is not offered: by code, by name,
   assert.equal(assistant.knownText([1, 2, 3].map(i => ({ why: 'exists', plural: 'Products', title: `SKU ${i}` }))), '3 of these are already in Products, so I didn’t add them again: SKU 1, SKU 2, SKU 3.');
 });
 
-test('in the chat Rodo saves only what is new and says what was already there; a teammate’s Rodo the same', async () => {
+test('in the chat BaseLattice saves only what is new and says what was already there; a teammate’s BaseLattice the same', async () => {
   const { p, id, ks } = await workspace();
   const reply = ok(await p('/api/assistant', { text: 'add Aviator, Omega and Kenneth Scott watch to products' }));
   const last = (reply.messages || (await p('/api/assistant')).body.messages).at(-1);
@@ -123,7 +123,7 @@ test('a lookup by several codes finds the records with any of them (B38); nothin
   assert.match(assistant.nothingMade([{ op: 'add', type: 'nope' }]), /^I couldn’t turn that into a change I can make, so nothing has changed\./);
 });
 
-test('a long list is read by name in one go, so Rodo counts by every name (B100)', async () => {
+test('a long list is read by name in one go, so BaseLattice counts by every name (B100)', async () => {
   const { id, ks } = await workspace();
   const records = await store.wsList(id);
   const like = records.find(r => r.id === ks.id);
@@ -144,7 +144,7 @@ test('a long list is read by name in one go, so Rodo counts by every name (B100)
   assert.equal(some.total, 150, 'a search still narrows it');
 });
 
-test('a report on a list that is not on is answered with the lists that are, so Rodo can ask again (B114)', async () => {
+test('a report on a list that is not on is answered with the lists that are, so BaseLattice can ask again (B114)', async () => {
   const { id } = await workspace();
   const tools = createRodoTools({ pilot: { id }, records: await store.wsList(id) });
   await assert.rejects(tools.execute('run_module_report', { source: 'returns.return', measure: 'count' }), err => {

@@ -61,7 +61,7 @@
     // Until connecting it yourself opens (Meta's keys saved), Connect sets it up for the owner: no number to type and no
     // one to ask. Rodo tells them in the chat when it is ready.
     return c.status === 'requested'
-      ? '<p class="cn-note">Setting it up. Rodo tells you in the chat when it’s ready. You can set up the flow meanwhile.</p>'
+      ? '<p class="cn-note">Setting it up. BaseLattice tells you in the chat when it’s ready. You can set up the flow meanwhile.</p>'
       : `<button type="button" class="ws-btn primary" data-cn="open" data-k="${esc(c.kind)}">Connect ${esc(c.name)}</button>`;
   }
 
@@ -85,7 +85,7 @@
         'Keep your phone close: you approve the connection inside the app.',
         'Tap <b>Connect WhatsApp</b>. In Meta’s window, sign in with Facebook (or make a free business account there), choose your business, then <b>Connect your existing WhatsApp Business app</b>. <b>Enter your WhatsApp Business number there</b> and approve it on your phone.'])}
         <button type="button" class="ws-btn primary" data-cn="open" data-k="whatsapp">Connect WhatsApp</button>
-        <p class="cn-note">You keep using WhatsApp Business on your phone as before. Rodo reads and replies beside you.</p>` : fallback(c)}</div>`;
+        <p class="cn-note">You keep using WhatsApp Business on your phone as before. BaseLattice reads and replies beside you.</p>` : fallback(c)}</div>`;
     return `<div class="cn-guide">${ask}${next}</div>`;
   }
 
@@ -166,16 +166,16 @@
     const later = label => `<button type="button" class="ws-btn ghost" data-dlg="later">${label}</button>`;
     const setup = `<button type="button" class="ws-btn primary" data-dlg="setup">Set up ${name}</button>`;
     if (D.step === 'ready') return `${x}${pair}<h2 id="cn-dlg-h">${name} is ready for use</h2>
-      <p class="cn-dlg-sub">${c?.practice ? 'A practice connection on this computer: nothing reaches Meta. Try a customer message under Messages.' : `Rodo reads your ${name} messages now. Set up how Rodo replies to your customers.`}</p>
+      <p class="cn-dlg-sub">${c?.practice ? 'A practice connection on this computer: nothing reaches Meta. Try a customer message under Messages.' : `BaseLattice reads your ${name} messages now. Set up how BaseLattice replies to your customers.`}</p>
       <div class="cn-dlg-acts">${later('Maybe later')}${setup}</div>`;
     if (D.step === 'sent') return `${x}${pair}<h2 id="cn-dlg-h">Setting up ${name}</h2>
-      <p class="cn-dlg-sub">Rodo tells you in the chat when it’s ready.${c ? ' Meanwhile you can set up how Rodo replies.' : ''}</p>
+      <p class="cn-dlg-sub">BaseLattice tells you in the chat when it’s ready.${c ? ' Meanwhile you can set up how BaseLattice replies.' : ''}</p>
       <div class="cn-dlg-acts">${c ? `${later('Maybe later')}${setup}` : later('Done')}</div>`;
     const mods = c && V.modules.length ? `<ul class="cn-dlg-mods" aria-label="Modules that get ${name} messages">${V.modules.map(md => `<li><label class="cn-sw"><span>${esc(md.name)}</span><input type="checkbox" role="switch" data-dlg="mod:${esc(md.key)}" value="${esc(md.key)}" ${D.mods.has(md.key) ? 'checked' : ''}><i aria-hidden="true"></i></label></li>`).join('')}</ul>` : '';
     const hint = k === 'whatsapp' ? 'You choose your number in Meta’s window, not here. It must be on the free WhatsApp Business app. <a href="#connectors?c=whatsapp" data-dlg="guide">Using normal WhatsApp?</a>'
       : k === 'instagram' ? 'Needs an Instagram Business or Creator account. <a href="#connectors?c=instagram" data-dlg="guide">How to switch</a>' : '';
     return `${x}${logo(k, 'big')}<h2 id="cn-dlg-h">Connect ${name}</h2>
-      <p class="cn-dlg-sub">${c ? (V.modules.length ? 'Rodo reads each customer message and puts it in the right module.' : 'Rodo reads each customer message and keeps it for you.') : esc(m.about)}</p>
+      <p class="cn-dlg-sub">${c ? (V.modules.length ? 'BaseLattice reads each customer message and puts it in the right module.' : 'BaseLattice reads each customer message and keeps it for you.') : esc(m.about)}</p>
       ${mods}${hint ? `<p class="cn-dlg-hint">${hint}</p>` : ''}${D.err ? `<p class="cn-dlg-err" role="alert">${esc(D.err)}</p>` : ''}
       <div class="cn-dlg-acts"><button type="button" class="ws-btn primary" data-dlg="go"${D.busy ? ' aria-disabled="true"' : ''}>${D.busy ? 'Connecting…' : `Connect ${name}`}</button></div>`;
   }
@@ -255,7 +255,7 @@
       else if (self) { await saveLinks(k, on); location.href = (await A.call('/api/ws/connectors/instagram/start')).url; return; }
       else { await saveLinks(k, on); V = await A.call(`/api/ws/connectors/${k}/connect`, {}); }
       if (D?.kind === k) { Object.assign(D, { step, busy: false }); paint('head'); }
-      else if (step === 'sent') A.toast('Setting it up. Rodo tells you in the chat when it’s ready.');
+      else if (step === 'sent') A.toast('Setting it up. BaseLattice tells you in the chat when it’s ready.');
     } catch (e) {
       if (D?.kind === k) { Object.assign(D, { busy: false, err: e.quiet ? '' : e.message }); paint('go'); }
       else if (!e.quiet) A.toast(e.message);
@@ -280,7 +280,7 @@
     const rows = mine.map(m => `<li class="cn-msg">
       <div class="cn-msg-top"><b>${esc(m.name || m.from)}</b>${m.practice ? ' <span class="cn-chip">Practice</span>' : ''}<span class="cn-msg-when">${esc(when(m.at))}</span></div>
       <p class="cn-bubble in">${esc(m.text)}</p>
-      ${m.status !== 'done' ? '<p class="cn-note">Rodo is reading it…</p>' : `<div class="cn-msg-rodo">${m.module ? `<span class="cn-chip good">${esc(m.module.name)}</span>` : ''}${m.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>`}
+      ${m.status !== 'done' ? '<p class="cn-note">BaseLattice is reading it…</p>' : `<div class="cn-msg-rodo">${m.module ? `<span class="cn-chip good">${esc(m.module.name)}</span>` : ''}${m.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>`}
       ${m.replies.map((r, i) => r.sent ? `<p class="cn-bubble out">${esc(r.text)}<small>Sent</small></p>` : `<div class="cn-draft"><label class="cn-label" for="cn-d-${esc(m.key)}-${i}">Reply drafted for you${r.error ? `: ${esc(r.error)}` : ''}</label>
         <textarea id="cn-d-${esc(m.key)}-${i}" class="cn-box" rows="2" maxlength="1000" data-cn="draft-text" data-k="${esc(m.key)}" data-i="${i}">${esc(M.edits[`${m.key}:${i}`] ?? r.text)}</textarea>
         <div class="cn-actions"><button type="button" class="ws-btn primary small" data-cn="draft-send" data-k="${esc(m.key)}" data-i="${i}" ${busy ? 'disabled' : ''}>${busy === `send:${m.key}:${i}` ? 'Sending…' : 'Send'}</button><button type="button" class="ws-link" data-cn="draft-drop" data-k="${esc(m.key)}" data-i="${i}">Discard</button></div></div>`).join('')}
@@ -288,7 +288,7 @@
     return `<section class="cn-panel"><div class="cn-flow-head"><h3>Messages</h3><button type="button" class="ws-link" data-cn="msgs-reload">${M.loading ? 'Loading…' : 'Refresh'}</button></div>
       ${practice}
       ${M.err ? `<p class="cn-note" role="alert">${esc(M.err)}</p>` : ''}
-      ${M.list && !mine.length ? `<p class="cn-note">${c.status === 'connected' ? 'No messages yet. When a customer writes, it shows here with what Rodo did.' : `Messages show here once ${esc(c.name)} is connected.`}</p>` : ''}
+      ${M.list && !mine.length ? `<p class="cn-note">${c.status === 'connected' ? 'No messages yet. When a customer writes, it shows here with what BaseLattice did.' : `Messages show here once ${esc(c.name)} is connected.`}</p>` : ''}
       <ul class="cn-msgs">${rows}</ul></section>`;
   }
 
@@ -297,7 +297,7 @@
     const t = M.tried;
     return `<div class="cn-try"><label for="cn-try" class="cn-label">Try a message</label>
       <div class="cn-try-row"><input id="cn-try" type="text" data-cn="try" maxlength="500" value="${esc(M.tryText)}" placeholder="What a customer might write"><button type="button" class="ws-btn" data-cn="try-go" ${busy ? 'disabled' : ''}>${busy === 'try' ? 'Checking…' : 'Try'}</button></div>
-      ${t ? `<div class="cn-msg-rodo">${t.lines.length ? t.lines.map(l => `<p>${esc(l)}</p>`).join('') : '<p>Rodo would only keep the message.</p>'}${t.replies.map(r => `<p class="cn-bubble out">${esc(r.text)}</p>`).join('')}<p class="cn-note">Only a try: nothing was saved or sent.</p></div>` : ''}</div>`;
+      ${t ? `<div class="cn-msg-rodo">${t.lines.length ? t.lines.map(l => `<p>${esc(l)}</p>`).join('') : '<p>BaseLattice would only keep the message.</p>'}${t.replies.map(r => `<p class="cn-bubble out">${esc(r.text)}</p>`).join('')}<p class="cn-note">Only a try: nothing was saved or sent.</p></div>` : ''}</div>`;
   }
 
   // One row, like an app in ChatGPT's list: the logo, the name and one line; at the end a plain + that opens the
@@ -314,12 +314,12 @@
   function list() {
     const waiting = V.connectors.filter(c => c.status === 'requested').length + V.more.filter(m => m.asked).length;
     return `<div class="cn cn-home">
-      <p class="ws-lede" data-head-sub>Where your customers reach you. Connect one and Rodo puts each message in the right module.</p>
+      <p class="ws-lede" data-head-sub>Where your customers reach you. Connect one and BaseLattice puts each message in the right module.</p>
       <ul class="cn-list">${V.connectors.map(c => row(c.kind, c.name, c.modules.length ? `Linked to ${c.modules.map(modName).join(', ')}` : c.about, c.status, `#connectors?c=${c.kind}`)).join('')}</ul>
       <section class="cn-more" aria-labelledby="cn-more-h"><h2 id="cn-more-h">More connectors</h2>
         <ul class="cn-list">${V.more.map(m => row(m.kind, m.name, m.about, m.asked ? 'requested' : 'off', '')).join('')}</ul></section>
-      ${waiting ? `<p class="cn-note">Rodo tells you in the chat when ${waiting === 1 ? 'it’s' : 'they’re'} ready.</p>` : ''}
-      <p class="cn-note">Something else? <button type="button" class="ws-link" data-cn="ask">Ask Rodo</button></p>
+      ${waiting ? `<p class="cn-note">BaseLattice tells you in the chat when ${waiting === 1 ? 'it’s' : 'they’re'} ready.</p>` : ''}
+      <p class="cn-note">Something else? <button type="button" class="ws-link" data-cn="ask">Ask BaseLattice</button></p>
     </div>`;
   }
 
@@ -337,8 +337,8 @@
 
   function linkStep(c) {
     const on = new Set(draft.modules || c.modules);
-    if (!V.modules.length) return '<section class="cn-panel"><p class="cn-note">No Rodo modules yet. Ask Rodo for one, then link it here.</p></section>';
-    return `<section class="cn-panel"><h3>Which modules get ${esc(c.name)} messages?</h3><p class="cn-about">Rodo reads each message and sends it to the module it belongs to.</p>
+    if (!V.modules.length) return '<section class="cn-panel"><p class="cn-note">No modules yet. Ask BaseLattice for one, then link it here.</p></section>';
+    return `<section class="cn-panel"><h3>Which modules get ${esc(c.name)} messages?</h3><p class="cn-about">BaseLattice reads each message and sends it to the module it belongs to.</p>
       <div class="cn-rows">${V.modules.map(m => `<label class="cn-row"><input type="checkbox" data-cn="mod" value="${esc(m.key)}" ${on.has(m.key) ? 'checked' : ''}><span class="cn-row-text"><b>${esc(m.name)}</b>${m.purpose ? `<span>${esc(m.purpose)}</span>` : ''}</span>${c.modules.includes(m.key) ? '<span class="cn-chip good">Linked</span>' : ''}</label>`).join('')}</div>
       <div class="cn-actions"><button type="button" class="ws-btn primary" data-cn="save-mods" ${busy ? 'disabled' : ''}>${busy === 'mods' ? 'Saving…' : 'Save'}</button>${c.modules.length ? `<a class="ws-btn ghost" href="#connectors?c=${esc(c.kind)}&s=flow">Next: automation flow ›</a>` : ''}</div></section>`;
   }
@@ -368,10 +368,10 @@
       ${c.modules.length > 1 ? `<div class="cn-pills" role="tablist" aria-label="Module">${c.modules.map(k => `<a role="tab" href="#connectors?c=${esc(c.kind)}&s=flow&m=${esc(k)}" class="cn-pill${k === key ? ' on' : ''}" aria-selected="${k === key}">${esc(modName(k))}</a>`).join('')}</div>` : ''}
       <div class="cn-flow-head"><h3>${esc(c.name)} → ${esc(mod.name)}</h3><label class="cn-switch"><input type="checkbox" data-cn="fl-on" ${f.on ? 'checked' : ''}><span>Flow on</span></label></div>
       <p class="cn-label">When</p><div class="cn-box">${logo(c.kind, 'small')}<b>A ${esc(c.name)} message comes</b></div>
-      <p class="cn-label"><label for="cn-check">Rodo checks</label></p><textarea id="cn-check" class="cn-box" data-cn="fl-check" rows="2" maxlength="300">${esc(f.check)}</textarea>
+      <p class="cn-label"><label for="cn-check">BaseLattice checks</label></p><textarea id="cn-check" class="cn-box" data-cn="fl-check" rows="2" maxlength="300">${esc(f.check)}</textarea>
       <p class="cn-label">Then</p>
       <ol class="cn-flow">${f.steps.map((s, i) => stepRow(mod, f.steps, s, i)).join('')}</ol>
-      <div class="cn-actions">${f.steps.length < 8 ? '<button type="button" class="ws-btn ghost" data-cn="st-add">+ Add a step</button>' : ''}<button type="button" class="ws-btn primary" data-cn="save-flow" data-m="${esc(key)}" ${busy ? 'disabled' : ''}>${busy === 'flow' ? 'Saving…' : 'Save flow'}</button><button type="button" class="ws-link" data-cn="ask-flow" data-m="${esc(key)}">Tell Rodo what to change</button></div>
+      <div class="cn-actions">${f.steps.length < 8 ? '<button type="button" class="ws-btn ghost" data-cn="st-add">+ Add a step</button>' : ''}<button type="button" class="ws-btn primary" data-cn="save-flow" data-m="${esc(key)}" ${busy ? 'disabled' : ''}>${busy === 'flow' ? 'Saving…' : 'Save flow'}</button><button type="button" class="ws-link" data-cn="ask-flow" data-m="${esc(key)}">Tell BaseLattice what to change</button></div>
       ${tryBox(c)}
     </section>`;
   }
@@ -382,13 +382,13 @@
     const k = draft.replyKind, x = r[k];
     return `<section class="cn-panel">
       <div class="cn-pills" role="tablist" aria-label="Kind of reply">${V.replyKinds.map(t => `<button type="button" role="tab" class="cn-pill${t.key === k ? ' on' : ''}" aria-selected="${t.key === k}" data-cn="rp-kind" data-k="${esc(t.key)}">${esc(t.label)}</button>`).join('')}</div>
-      <fieldset class="cn-modes"><legend>How Rodo replies</legend>${MODES.map(([v, l]) => `<label class="${x.mode === v ? 'on' : ''}"><input type="radio" name="cn-mode" data-cn="rp-mode" value="${v}" ${x.mode === v ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</fieldset>
+      <fieldset class="cn-modes"><legend>How BaseLattice replies</legend>${MODES.map(([v, l]) => `<label class="${x.mode === v ? 'on' : ''}"><input type="radio" name="cn-mode" data-cn="rp-mode" value="${v}" ${x.mode === v ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</fieldset>
       ${k === 'after_hours' ? `<div class="cn-hours"><label>Open from <input type="time" data-cn="rp-from" value="${esc(x.from || '09:00')}"></label><label>to <input type="time" data-cn="rp-to" value="${esc(x.to || '21:00')}"></label></div>` : ''}
       <p class="cn-label"><label for="cn-text">Message</label></p>
       <textarea id="cn-text" class="cn-box" data-cn="rp-text" rows="3" maxlength="600">${esc(x.text)}</textarea>
       <div class="cn-chips"><span>Add:</span>${FIELDS.map(([f, l]) => `<button type="button" class="cn-add" data-cn="rp-field" data-f="${f}">${esc(l)}</button>`).join('')}</div>
       <div class="cn-preview"><span class="cn-label">The customer sees</span><p class="cn-bubble" id="cn-bubble">${fill(x.text)}</p></div>
-      <p class="cn-note">Rodo uses your own prices only, never promises what is out of stock, and stops when a customer says stop.</p>
+      <p class="cn-note">BaseLattice uses your own prices only, never promises what is out of stock, and stops when a customer says stop.</p>
       <div class="cn-actions"><button type="button" class="ws-btn primary" data-cn="save-replies" ${busy ? 'disabled' : ''}>${busy === 'replies' ? 'Saving…' : 'Save replies'}</button></div>
     </section>`;
   }
@@ -397,7 +397,7 @@
     if (draft.kind !== c.kind) { resetDraft(c.kind); M.tried = null; M.tryText = ''; }
     if (q().get('connected') === '1') { setTimeout(() => openDlg(c.kind, 'ready')); history.replaceState(null, '', `#connectors?c=${c.kind}`); }
     const step = STEPS.some(([k]) => k === q().get('s')) ? q().get('s') : c.modules.length ? 'flow' : 'link';
-    if (!['connected', 'requested'].includes(c.status)) return `<div class="cn">${header(c)}<p class="cn-note">After connecting, you choose what Rodo does with each message and how he replies.</p></div>`;
+    if (!['connected', 'requested'].includes(c.status)) return `<div class="cn">${header(c)}<p class="cn-note">After connecting, you choose what BaseLattice does with each message and how it replies.</p></div>`;
     return `<div class="cn">${header(c)}${stepsNav(c, step)}${step === 'link' ? linkStep(c) : step === 'flow' ? flowStep(c) : step === 'messages' ? messagesStep(c) : replyStep(c)}
       ${c.status !== 'connected' ? `<p class="cn-note">Nothing is sent yet: the flow and the replies start once ${esc(c.name)} is connected.</p>` : ''}</div>`;
   }
@@ -429,7 +429,7 @@
     click('[data-cn=g-ig-done]', () => { G.instagram.type = 'business'; A.draw(); });
     on('[data-cn=g-ig-allowed]', 'change', el => { G.instagram.allowed = el.checked; A.draw(); });
     click('[data-cn=ig-connect]', () => act('ig', async () => { const r = await A.call('/api/ws/connectors/instagram/start'); location.href = r.url; }));
-    click('[data-cn=disconnect]', () => { if (confirm(`Disconnect ${c.name}? Rodo stops reading and replying until you connect it again.`)) act('disconnect', async () => { V = await A.call(`/api/ws/connectors/${c.kind}/disconnect`, {}); A.toast('Disconnected.'); }); });
+    click('[data-cn=disconnect]', () => { if (confirm(`Disconnect ${c.name}? BaseLattice stops reading and replying until you connect it again.`)) act('disconnect', async () => { V = await A.call(`/api/ws/connectors/${c.kind}/disconnect`, {}); A.toast('Disconnected.'); }); });
     click('[data-cn=change]', () => { if (confirm(`Use another ${c.kind === 'whatsapp' ? 'number' : 'account'}? ${c.account || c.name} is disconnected first. Your modules, flow and replies stay.`)) act('disconnect', async () => { V = await A.call(`/api/ws/connectors/${c.kind}/disconnect`, {}); if (c.kind === 'whatsapp') { G.whatsapp.app = 'business'; openDlg('whatsapp'); } }); });
     // Messages
     click('[data-cn=msgs-reload]', () => loadMessages());

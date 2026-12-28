@@ -158,24 +158,24 @@ test('the daily stand-up: one a day per person, the owner sees everyone’s, a t
   assert.deepEqual(all.map(r => r.memberId || 'owner').sort(), [w.aisha.id, w.omar.id, 'owner'].sort());
 });
 
-test('a note reaches the owner’s Rodo, and the teammate sees only its status', async () => {
+test('a note reaches the owner’s BaseLattice, and the teammate sees only its status', async () => {
   const w = await workspace();
   const { mate } = await joined(w);
   assert.equal((await mate('/api/pilot/member/notes', { text: '' })).status, 400);
   assert.equal((await mate('/api/pilot/member/notes', { text: 'Van is late', taskId: w.theirs.id })).status, 404, 'notes can only point at your own tasks');
   const sent = await mate('/api/pilot/member/notes', { text: 'Roses are done, the cake is boxed.', taskId: w.mine.id, now: '2027-01-05T10:00' });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
-  assert.equal(sent.body.note.status, 'read', 'Rodo read it (mock AI)');
+  assert.equal(sent.body.note.status, 'read', 'BaseLattice read it (mock AI)');
 
   const thread = (await w.owner('/api/assistant')).body.messages;
   const line = thread.find(m => m.role === 'user' && m.teamNote);
   assert.equal(line.content, 'Note from Aisha Khan (Baker) about “Pipe the roses”: Roses are done, the cake is boxed.');
   const answer = thread.find(m => m.role === 'assistant' && m.teamNote);
-  assert.ok(answer, 'Rodo answers the owner');
+  assert.ok(answer, 'BaseLattice answers the owner');
 
   const home = (await mate('/api/pilot/member')).body;
   assert.equal(home.notes[0].status, 'read');
-  assert.ok(!('reply' in home.notes[0]) && !JSON.stringify(home).includes(answer.content.slice(0, 40)), 'Rodo’s reply is for the owner only');
+  assert.ok(!('reply' in home.notes[0]) && !JSON.stringify(home).includes(answer.content.slice(0, 40)), 'BaseLattice’s reply is for the owner only');
   assert.equal((await w.owner('/api/pilot/team')).body.notes[0].name, 'Aisha Khan');
   const exported = (await w.owner('/api/ws/export')).body.team;
   assert.equal(exported.notes[0].text, 'Roses are done, the cake is boxed.', 'the owner’s download includes teammates’ notes');
@@ -188,7 +188,7 @@ test('a note reaches the owner’s Rodo, and the teammate sees only its status',
   }
 });
 
-test('a note still reaches the owner when Rodo has no credits left', async () => {
+test('a note still reaches the owner when BaseLattice has no credits left', async () => {
   const w = await workspace();
   const { mate } = await joined(w);
   await w.owner('/api/assistant');

@@ -2,9 +2,9 @@
    greets the owner on click; only the explicit Ask Rodo action opens the conversation. */
 (() => {
   const ROLES = [
-    { id: 'analyst', name: 'Rodo', label: 'Business Analyst', short: 'Analyst', description: 'Understand the numbers and risks.' },
-    { id: 'researcher', name: 'Rodo', label: 'Strategic Researcher', short: 'Researcher', description: 'Compare options and prepare Plan B.' },
-    { id: 'assistant', name: 'Rodo', label: 'Executive Assistant', short: 'Assistant', description: 'Keep the next steps moving.' },
+    { id: 'analyst', name: 'BaseLattice', label: 'Business Analyst', short: 'Analyst', description: 'Understand the numbers and risks.' },
+    { id: 'researcher', name: 'BaseLattice', label: 'Strategic Researcher', short: 'Researcher', description: 'Compare options and prepare Plan B.' },
+    { id: 'assistant', name: 'BaseLattice', label: 'Executive Assistant', short: 'Assistant', description: 'Keep the next steps moving.' },
   ];
   const STATES = [['idle', 'At rest'], ['wave', 'Hello'], ['thinking', 'Thinking'], ['listening', 'Listening'], ['speaking', 'Talking']];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -12,29 +12,29 @@
   const bindings = new WeakMap();
   let count = 0;
   const avatar = (id, size, state = 'idle', gentle = false) => window.Voice?.avatar(size, state, id, { gentle })
-    || '<span class="rodo-team-fallback" aria-hidden="true">R</span>';
+    || '<span class="rodo-team-fallback" aria-hidden="true">B</span>';
 
   function html({ compact = false, floating = false, selected = 'assistant', showStates = false, open = false } = {}) {
     const current = role(selected), titleId = `rodo-team-title-${++count}`;
-    if (floating) return `<aside class="rodo-team rodo-corner" data-rodo-team data-rodo-corner data-selected-role="${current.id}" aria-label="Your Rodo team">
-      <div class="rodo-corner-group" role="group" aria-label="Meet your Rodo team">${ROLES.map(item => `
-        <button class="rodo-corner-character" type="button" data-rodo-role="${item.id}" aria-label="Ask Rodo — ${esc(item.label)}" aria-pressed="${item.id === current.id}">
+    if (floating) return `<aside class="rodo-team rodo-corner" data-rodo-team data-rodo-corner data-selected-role="${current.id}" aria-label="Your BaseLattice team">
+      <div class="rodo-corner-group" role="group" aria-label="Meet your BaseLattice team">${ROLES.map(item => `
+        <button class="rodo-corner-character" type="button" data-rodo-role="${item.id}" aria-label="Ask BaseLattice — ${esc(item.label)}" aria-pressed="${item.id === current.id}">
           <span class="rodo-corner-art" data-rodo-visual>${avatar(item.id, 64, 'idle', true)}</span>
           <span class="rodo-corner-label">${esc(item.short)}</span>
         </button>`).join('')}</div>
       </aside>`;
-    const cards = `<div class="rodo-team-grid" role="group" aria-label="Explore Rodo’s roles">${ROLES.map(item => `
+    const cards = `<div class="rodo-team-grid" role="group" aria-label="Explore BaseLattice’s roles">${ROLES.map(item => `
       <button class="rodo-team-card" type="button" data-rodo-role="${item.id}" aria-pressed="${item.id === current.id}">
         <span class="rodo-team-art" data-rodo-visual>${avatar(item.id, 120, 'idle', true)}</span>
-        <span class="rodo-team-copy"><span class="rodo-team-name">Rodo <span aria-hidden="true">—</span> ${esc(item.label)}</span><span class="rodo-team-description">${esc(item.description)}</span></span>
+        <span class="rodo-team-copy"><span class="rodo-team-name">BaseLattice <span aria-hidden="true">—</span> ${esc(item.label)}</span><span class="rodo-team-description">${esc(item.description)}</span></span>
       </button>`).join('')}</div>`;
     const content = `<div class="rodo-team-content">${cards}
       <p class="rodo-team-status" data-rodo-team-status role="status" aria-live="polite">${esc(current.label)}: ${esc(current.description)}</p>
       ${showStates ? `<div class="rodo-team-expressions" role="group" aria-label="Preview the selected character’s expressions"><span>Character preview</span>${STATES.map(([state, label]) => `<button type="button" data-rodo-state="${state}" aria-pressed="${state === 'idle'}">${label}</button>`).join('')}</div>` : ''}</div>`;
     if (compact) return `<details class="rodo-team rodo-team-compact" data-rodo-team data-selected-role="${current.id}"${open ? ' open' : ''}>
-      <summary><span class="rodo-team-thumbs" aria-hidden="true">${ROLES.map(item => avatar(item.id, 28)).join('')}</span><span id="${titleId}">Meet your Rodo team</span><span class="rodo-team-toggle" aria-hidden="true">+</span></summary>${content}</details>`;
+      <summary><span class="rodo-team-thumbs" aria-hidden="true">${ROLES.map(item => avatar(item.id, 28)).join('')}</span><span id="${titleId}">Meet your BaseLattice team</span><span class="rodo-team-toggle" aria-hidden="true">+</span></summary>${content}</details>`;
     return `<section class="rodo-team" data-rodo-team data-selected-role="${current.id}" aria-labelledby="${titleId}">
-      <header class="rodo-team-heading"><h2 id="${titleId}">Meet your Rodo team</h2><p>Three roles. One clear next step.</p></header>${content}</section>`;
+      <header class="rodo-team-heading"><h2 id="${titleId}">Meet your BaseLattice team</h2><p>Three roles. One clear next step.</p></header>${content}</section>`;
   }
 
   function roots(container) {

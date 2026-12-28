@@ -35,12 +35,12 @@ async function owner(label) {
 
 test('opening is a friendly, easy question about the business, asked once', () => {
   const text = firstQuestion({ name: 'Maya Example', business: 'Synthetic Studio' });
-  assert.match(text, /^Hi Maya, I'm Rodo\./);
+  assert.match(text, /^Hi Maya, I'm BaseLattice\./);
   assert.match(text, /Synthetic Studio: what do you do, and who is it for\?/);
   assert.match(text, /A sentence or two is plenty\./);
   assert.equal((text.match(/\?/g) || []).length, 1);
   assert.ok(text.split(/\s+/).length <= 30, 'short enough to read at a glance');
-  assert.match(firstQuestion({}), /^Hi, I'm Rodo\. Tell me a bit about your business:/);
+  assert.match(firstQuestion({}), /^Hi, I'm BaseLattice\. Tell me a bit about your business:/);
 });
 
 test('generation state exposes the saved request time without invented work phases', async () => {
@@ -122,7 +122,7 @@ test('phone numbers and emails typed in the setup chat are hidden before they ar
   assert.match(state.messages.find(m => m.role === 'user').content, /\[phone hidden\]/);
 });
 
-test('the workspace can be made after one answer when Rodo is ready, and never from answers that said nothing', async () => {
+test('the workspace can be made after one answer when BaseLattice is ready, and never from answers that said nothing', async () => {
   const asked = await owner('build-when-asked');
   await asked.call('/api/session/consent', { agree: true });
   await asked.call('/api/session/answer', { text: 'I sell perfume. Build me orders, stock and customers.' });
@@ -137,7 +137,7 @@ test('the workspace can be made after one answer when Rodo is ready, and never f
   assert.equal((await noise.call('/api/session/generate', {})).status, 409);
 });
 
-test('Rodo says what BaseLattice does not do, in setup and in the workspace, as the website does', async () => {
+test('BaseLattice says what BaseLattice does not do, in setup and in the workspace, as the website does', async () => {
   const { INTERVIEW_SYSTEM, NOT_DONE, FRAMEWORK_SCHEMA } = await import('../server/prompts.js');
   assert.match(NOT_DONE, /card payments, run payroll, file tax returns/);
   assert.ok(INTERVIEW_SYSTEM.includes(NOT_DONE));
@@ -149,7 +149,7 @@ test('the business name typed on the ready page names the workspace; a name nobo
   await call('/api/session/consent', { agree: true });
   await call('/api/session/answer', { text: 'I sell perfume. Build me orders and stock.' });
   await store.updateSession(session.id, { ready: true, invite_code: null, business_name: 'Your perfume shop' });
-  assert.equal((await call('/api/session')).body.nameGiven, false, 'made up by Rodo');
+  assert.equal((await call('/api/session')).body.nameGiven, false, 'made up by BaseLattice');
   await store.updateSession(session.id, { business_name: 'Perfume' });
   assert.equal((await call('/api/session')).body.nameGiven, true, 'the owner said it');
   assert.equal((await call('/api/session/generate', {})).status, 200);
