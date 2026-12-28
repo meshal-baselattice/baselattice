@@ -810,7 +810,10 @@
     const one = f => input(f, vals?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null });
     if (all.length <= 8) return `<div class="mf-fields">${all.map(one).join('')}</div>`;
     const filled = f => { const v = vals?.[f.key]; return v != null && v !== '' && !(Array.isArray(v) && !v.length) && v !== false; };
-    const keep = new Set(all.filter(f => f.required || filled(f) || f.type === 'lines' || f.formula || f.rollup || f.key === e.title || fixed.has(f.key)).map(f => f.key));
+    // What a worked-out figure or date is made from stays in view, so it can be worked out (case 02 row 102: a warranty
+    // end from the claim type folded away). Names only: the server checks the formulas.
+    const used = new Set(e.fields.flatMap(f => (f.formula ? String(f.formula).match(/[a-z][a-z0-9_]*/g) || [] : [])));
+    const keep = new Set(all.filter(f => f.required || filled(f) || f.type === 'lines' || f.formula || f.rollup || used.has(f.key) || f.key === e.title || fixed.has(f.key)).map(f => f.key));
     for (const f of all) { if (keep.size >= 6) break; keep.add(f.key); }
     const later = all.filter(f => !keep.has(f.key));
     if (later.length < 2) return `<div class="mf-fields">${all.map(one).join('')}</div>`;

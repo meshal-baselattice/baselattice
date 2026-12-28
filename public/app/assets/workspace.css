@@ -1018,6 +1018,14 @@ html:has(.ws-app[data-route="rodo"]) { scroll-padding-block-start: 90px; scroll-
 #staff-access .ws-req-list li { flex-wrap: wrap; }
 #staff-access select { min-height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 4px 8px; font: inherit; }
 .ws-staff-link { margin-top: 8px; }
+/* Case 02 row 95: what the chosen access uses, and the interview's roles still without a person. */
+.ws .ws-staff-uses { display: block; margin-top: 4px; color: var(--mute); }
+.ws .ws-staff-uses:empty { display: none; }
+.ws .ws-roles-open { margin-top: 16px; }
+.ws .ws-roles-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ws .ws-roles-list button { display: inline-flex; align-items: baseline; gap: 8px; padding: 8px 14px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.ws .ws-roles-list button:hover { background: var(--soft, #f6f6f6); }
+.ws .ws-roles-list small { color: var(--mute); font-size: var(--t-xs, 12px); }
 .ws-staff-blind { display: block; margin-top: 4px; color: var(--warn, #9a6700); }
 .ws-staff-link input { flex: 1; min-width: 220px; min-height: 36px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 4px 8px; font-size: var(--t-sm); }
 

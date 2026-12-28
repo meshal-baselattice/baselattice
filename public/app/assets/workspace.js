@@ -1030,12 +1030,15 @@
   PAGES.team = () => {
     const q = ui.listQ.member || '';
     const list = all('member').filter(m => matchQ(m, q)), contact = list.some(m => m.email || m.phone);
+    // Case 02 row 95: roles from the interview with no person yet sit apart, not as "? Add a name" rows among people.
+    const people = list.filter(m => !roleOnly(m)), unfilled = list.filter(roleOnly);
     if (!all('member').length) return lede('Give each next step a clear owner. Add people and roles here. Adding a person does not give them a sign-in; you can invite them once they are added.') + empty('No one added yet.', 'member');
     return lede(`${coreOnly() ? 'Rodo set up these roles from your interview.' : 'Your plan’s roles are ready.'} Add names and assign responsibilities. To give someone their own sign-in, use Staff sign-in below.`) + `<div class="ws-tools">${listSearch('member', 'Search people and roles')}<button type="button" class="ws-btn primary ws-add-btn" data-new="member" data-head-act="wide">${icon('M12 5v14M5 12h14', 20)}<span>Add person</span></button></div>
-      <div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th>${contact ? '<th class="hide-s">Contact</th>' : ''}</tr></thead><tbody>${list.map(m => {
+      ${people.length ? `<div class="ws-table-wrap"><table class="ws-table ws-click"><thead><tr><th>Name</th><th>Role</th><th>Open tasks</th>${contact ? '<th class="hide-s">Contact</th>' : ''}</tr></thead><tbody>${people.map(m => {
         const open = all('task').filter(t => t.status !== 'done' && (t.assigneeId ? t.assigneeId === m.id : t.assignee && [m.name, m.role].map(v => (v || '').toLowerCase()).includes(t.assignee.toLowerCase())));
         return `<tr data-edit="${m.id}" tabindex="0"><td><span class="ws-who-cell">${roleOnly(m) ? '<span class="who none" aria-hidden="true">?</span><span class="ws-muted">Add a name</span>' : `<span class="who">${esc(initials(m.name))}</span><span>${esc(m.name)}</span>`}</span></td><td>${esc(m.role || '')}</td><td>${open.length}${open.some(isOverdueTask) ? ' ' + chip('Late', 'bad') : ''}</td>${contact ? `<td class="hide-s">${esc(m.email || m.phone || '')}</td>` : ''}</tr>`;
-      }).join('')}</tbody></table></div>` + staffAccessCard();
+      }).join('')}</tbody></table></div>` : `<p class="ws-muted">${q ? 'No one matches your search.' : 'No one added with a name yet.'}</p>`}
+      ${unfilled.length ? `<section class="ws-card ws-roles-open"><h3>Roles still to fill</h3><p class="ws-small">From your interview. Add the person who does each one, or remove a role you don’t need.</p><ul class="ws-roles-list">${unfilled.map(m => `<li><button type="button" data-edit="${m.id}"><span>${esc(m.role)}</span><small>Add a name</small></button></li>`).join('')}</ul></section>` : ''}` + staffAccessCard();
   };
   /* Owner: give a person a sign-in with a role. Loaded on demand from /api/pilot/team. */
   let teamAccess = null;
@@ -1047,18 +1050,26 @@
     const labels = teamAccess.roleLabels || {}, only = Object.keys(roles).length === 1 ? Object.keys(roles)[0] : null;
     // A first pick from the person's role, said beside it so it is never a silent guess (B85). A manager sees every
     // figure without settings or team: the Accounts access.
-    const guess = m => { if (only) return only; const r = String(m.role || '').toLowerCase(); return /store|stock|warehouse|ware|driver|deliver/.test(r) ? 'store' : /account|financ|book|cash|manager|director|head|partner|admin/.test(r) ? 'accounts' : 'sales'; };
+    // Case 02 row 95 (and the 24 Dec decision on B85): never guessed from the job title. A site engineer is not
+    // "Sales"; the owner picks, and the line under the choice says what that access uses.
+    const guess = () => only || '';
     // Hanan (24 Dec 2026): a role that uses no module yet sees only Tasks; said beside each person who has it.
     const blind = r => coreOnly() && !!r && /^Tasks only/.test(roles[r]?.summary || '');
-    const opts = sel => Object.entries(roles).map(([k, r]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+    const opts = sel => (sel ? '' : '<option value="" selected disabled>Choose their access</option>') + Object.entries(roles).map(([k, r]) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+    const uses = k => (k && roles[k] ? `<small class="ws-staff-uses" data-staff-uses>${esc(roles[k].label)} uses: ${esc(roles[k].summary)}</small>` : '<small class="ws-staff-uses" data-staff-uses></small>');
     return `<section class="ws-card" id="staff-access"><div class="ws-card-head"><h3>Staff sign-in</h3>${chip(`${teamAccess.members.filter(m => m.staffRole && m.access === 'joined').length} signed up`)}</div>
       <p class="ws-small">Give someone their own sign-in to this workspace.${only ? '' : ' They see only what their access allows.'}</p>${only ? '' : `<ul class="ws-role-sum">${Object.values(roles).map(r => `<li><b>${esc(r.label)}</b> ${esc(r.summary)}</li>`).join('')}</ul>`}
-      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label || labels[a.staffRole] || '')} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label || labels[a.staffRole] || "")} · waiting for them to join` : `${m.role ? `${esc(m.role)} · ` : ''}No sign-in yet${only || a.staffRole ? '' : m.role ? `. The access below was picked from “${esc(m.role)}”: change it before you invite if it isn’t right.` : '. Pick their access before you invite them.'}`}</small>${(joined || a.access === 'invited') && blind(a.staffRole) ? `<small class="ws-staff-blind">Sees no module yet: none is given to ${esc(roles[a.staffRole]?.label || '')}. <a href="#modules">Choose in Modules</a></small>` : ''}<div class="ws-staff-link" hidden></div></div>
-        <div class="ws-row"><select aria-label="Role for ${esc(m.name)}" data-staff-role>${opts(a.staffRole || guess(m))}</select>${joined ? `<button type="button" class="ws-btn small" data-staff-act="role">Save role</button><button type="button" class="ws-btn small ghost" data-staff-act="invite">New sign-in link</button><button type="button" class="ws-btn small ghost" data-staff-act="remove">Remove access</button>` : `<button type="button" class="ws-btn small primary" data-staff-act="invite">${a.access === 'invited' ? 'New invitation' : 'Invite'}</button>${a.access === 'invited' ? '<button type="button" class="ws-btn small ghost" data-staff-act="remove">Cancel</button>' : ''}`}</div></li>`; }).join('')}</ul>` : '<p class="ws-small">Add a person with their name first.</p>'}</section>`;
+      ${people.length ? `<ul class="ws-req-list">${people.map(m => { const a = byId.get(m.id) || {}; const joined = a.access === 'joined' && a.staffRole; return `<li data-staff="${esc(m.id)}"${joined ? ' data-joined' : ''}><div><strong>${esc(m.name)}</strong><small>${joined ? `${esc(roles[a.staffRole]?.label || labels[a.staffRole] || '')} · ${esc(a.staffEmail || '')}${a.lastSeenAt ? ` · last active ${esc(fmtStamp(a.lastSeenAt))}` : ''}` : a.access === 'invited' && a.staffRole ? `Invited as ${esc(roles[a.staffRole]?.label || labels[a.staffRole] || "")} · waiting for them to join` : `${m.role ? `${esc(m.role)} · ` : ''}No sign-in yet${only || a.staffRole ? '' : '. Choose their access before you invite them.'}`}</small>${(joined || a.access === 'invited') && blind(a.staffRole) ? `<small class="ws-staff-blind">Sees no module yet: none is given to ${esc(roles[a.staffRole]?.label || '')}. <a href="#modules">Choose in Modules</a></small>` : ''}<div class="ws-staff-link" hidden></div></div>
+        ${only ? '' : uses(a.staffRole || guess())}<div class="ws-row"><select aria-label="Access for ${esc(m.name)}" data-staff-role>${opts(a.staffRole || guess())}</select>${joined ? `<button type="button" class="ws-btn small" data-staff-act="role">Save role</button><button type="button" class="ws-btn small ghost" data-staff-act="invite">New sign-in link</button><button type="button" class="ws-btn small ghost" data-staff-act="remove">Remove access</button>` : `<button type="button" class="ws-btn small primary" data-staff-act="invite">${a.access === 'invited' ? 'New invitation' : 'Invite'}</button>${a.access === 'invited' ? '<button type="button" class="ws-btn small ghost" data-staff-act="remove">Cancel</button>' : ''}`}</div></li>`; }).join('')}</ul>` : '<p class="ws-small">Add a person with their name first.</p>'}</section>`;
   }
-  after.team = main => main.querySelectorAll('[data-staff-act]').forEach(b => b.addEventListener('click', async () => {
+  after.team = main => { main.querySelectorAll('[data-staff-role]').forEach(sel => sel.addEventListener('change', () => {
+    const line = sel.closest('[data-staff]')?.querySelector('[data-staff-uses]'), r = teamAccess?.roles?.[sel.value];
+    if (line) line.textContent = r ? `${r.label} uses: ${r.summary}` : '';
+  }));
+  main.querySelectorAll('[data-staff-act]').forEach(b => b.addEventListener('click', async () => {
     const li = b.closest('[data-staff]'), id = li.dataset.staff, role = li.querySelector('[data-staff-role]').value, name = li.querySelector('strong').textContent;
     const act = b.dataset.staffAct;
+    if (!role && act !== 'remove') { ctx.toast(`Choose ${name}’s access first.`); li.querySelector('[data-staff-role]').focus(); return; }
     if (act === 'remove' && !confirm(`Remove ${name}’s access? They are signed out straight away. Their records and notes stay.`)) return;
     if (act === 'invite' && 'joined' in li.dataset && !confirm(`Make a new sign-in link for ${name}? Their current sign-in ends, and they choose a new password with the link.`)) return;
     b.disabled = true;
@@ -1075,7 +1086,7 @@
       }
       teamAccess = await call('/api/pilot/team'); draw();
     } catch (x) { if (!x.quiet) ctx.toast(x.message); b.disabled = false; }
-  }));
+  })); };
 
   function aging(list) {
     const b = [['Not due yet', 0], ['1–30 days late', 0], ['31–60 days late', 0], ['Over 60 days late', 0], ['Unknown due date', 0]];
