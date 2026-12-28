@@ -24,7 +24,7 @@ import { journeyOf, journeyText, notifyChangeRequest } from './journey.js';
 import { movesStock, modulesText as madeModulesText, madeAddText, madeProposal, madeFromProposal, changeFromProposal, afterMadeAdd, startFreshIfNeeded, onceMoved, stockAnswer, twinIn } from './made.js';
 import { saveClaimsOut } from './save-claims.js';
 import { langOf, addedWords, changedWords } from './said.js';
-import { shortWords, whichWords } from './refusals.js';
+import { refusal, shortWords, whichWords } from './refusals.js';
 import { NOT_DONE } from './prompts.js';
 /* Which ready-made lists are switched on. Records save either way; an off list is only hidden from the menu,
    and the owner can switch it on with one tap under Rodo's suggestions. */
@@ -878,7 +878,7 @@ async function retireReplacedOrders(id, chat, messages) {
    nobody adds one by one) and says what went where: "Added 12 to Costs." Other kinds of suggestion
    (modules, changes, ready-made records) still wait for the owner. */
 const listOf = (records, list) => { const [app, ent] = String(list || '').split('.'); return records.find(r => r.type === 'made_module' && r.key === app && !r.deleting)?.spec?.entities?.find(e => e.key === ent) || { name: 'record', plural: 'the list', fields: [] }; };
-async function autoAddMade(pilotId, messages, seed) {
+export async function autoAddMade(pilotId, messages, seed) {
   const out = [], lang = langOf(messages.filter(m => m.role === 'user').at(-1)?.content);
   // Rows read from a file that move stock wait for the owner's Add: a sheet can be misread, and stock would be wrong at
   // once (28 Dec 2026: one short carton was taken off twice). Everything else is still saved straight away.
@@ -892,9 +892,14 @@ async function autoAddMade(pilotId, messages, seed) {
     const todo = (m.actions || []).some(a => a.type === 'made' && a.state === 'new');
     if (m.role !== 'assistant' || !todo) { out.push(m); continue; }
     const per = {}, rows = {}, notes = [], known = [], asks = [], changes = []; let failed = 0, why = '';
-    const actions = [];
-    for (const [i, a] of m.actions.entries()) {
-      if (a.type !== 'made' || a.state !== 'new') { actions.push(a); continue; }
+    // New records first, then the changes that go with them: a wardrobe is not marked Held when its deposit was refused
+    // (28 Dec 2026). A change to a record that something unsaved points at waits below, untouched.
+    const done = [], fresh = new Set(), unsaved = [];
+    const order = [...m.actions.entries()].sort(([, a], [, b]) => (a.op === 'update') - (b.op === 'update'));
+    for (const [i, a] of order) {
+      const actions = { push: x => { done[i] = x; if (x.type === 'made' && x.state === 'new') unsaved.push(x); if (x.auto && x.op !== 'update') fresh.add(x.result.id); } };
+      if (a.type !== 'made' || a.state !== 'new') { done[i] = a; continue; }
+      if (a.op === 'update' && unsaved.some(x => x.op !== 'update' && JSON.stringify(x.values || {}).includes(`"${a.id}"`))) { done[i] = a; if (a.title) notes.push(refusal(lang, 'left', a.title)); continue; }
       try {
         if (a.op === 'update') {
           const { ask, current, entity, record, note } = await onceMoved(async () => {
@@ -915,7 +920,7 @@ async function autoAddMade(pilotId, messages, seed) {
         const { entity, twin, twinTitle, ask, record, notes: more = [] } = await onceMoved(async () => {
           const before = await store.wsGet(pilotId, 'made', rid);
           if (before) return { entity: listOf(await store.wsList(pilotId), a.list), record: before };
-          const p = await madeFromProposal(pilotId, a, `${seed}:${i}`, { lang });
+          const p = await madeFromProposal(pilotId, a, `${seed}:${i}`, { lang, fresh });
           return p.ask || p.twin ? p : { ...p, record: await store.wsCreate(pilotId, { type: 'made', id: rid, ...p.data }, { guard: p.guard, also: p.also }) };
         });
         // Not enough stock, or the same order again: nothing is saved until the owner says so (28 Dec 2026: an order for
@@ -933,9 +938,12 @@ async function autoAddMade(pilotId, messages, seed) {
       } catch (e) { failed++; why ||= e.message; actions.push(a); }
     }
     const said = Object.entries(per).map(([l, n]) => addedWords(lang, n, l, rows[l])).join(' ');
-    const summary = [said, ...changes, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why.replace(/\.$/, '')})` : ''}; ${failed === 1 ? 'it is' : 'they are'} below.` : '', ...asks.map(x => askWords(x, lang))].filter(Boolean).join(' ');
+    const all = [said, ...changes, ...notes, knownText(known), failed ? `${failed} couldn’t be saved${why ? ` (${why.replace(/\.$/, '')})` : ''}; ${failed === 1 ? 'it is' : 'they are'} below.` : '', ...asks.map(x => askWords(x, lang))].filter(Boolean).join(' ');
+    // "Nothing was saved" is only said when it is so; beside something that was saved it is "This one was not saved".
+    const summary = said || changes.length ? all.split(refusal(lang, 'nothing_saved')).join(refusal(lang, 'this_not')).split(refusal('en', 'nothing_saved')).join(refusal(lang, 'this_not')) : all;
+    const actions = done.filter(Boolean);
     // Rodo wrote his message before anything was saved, so what it says about saving goes; the lines above are what happened.
-    out.push({ ...m, actions, content: [summary, saveClaimsOut(m.content)].filter(Boolean).join('\n\n'), ...(said && { added: per }), ...(asks.length && { choices: askChoices(asks) }) });
+    out.push({ ...m, actions, content: [summary, saveClaimsOut(m.content, { unsaved: unsaved.length > 0 })].filter(Boolean).join('\n\n'), ...(said && { added: per }), ...(asks.length && { choices: askChoices(asks) }) });
   }
   return out;
 }
