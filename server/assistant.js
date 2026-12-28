@@ -10,8 +10,8 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { xlsxToCsv } from './sheets.js';
 import { TYPES, validate, refsOf, resolveAssignee, MAX_PER_TYPE, MODULE_TYPES } from './workspace.js';
-import { assistantCall, aiEnabled, LimitError, aiErrorMetadata } from './ai.js';
-import { limitWords } from './errors.js';
+import { assistantCall, aiEnabled, aiAllowance, LimitError, aiErrorMetadata } from './ai.js';
+import { limitWords, AI_USED_UP } from './errors.js';
 import { notifyAdminOfCredits } from './mail.js';
 import { createRodoTools } from './rodo-tools.js';
 import { reportProposal, reportFromSuggestion, validZone } from './reports.js';
@@ -412,7 +412,9 @@ async function ensureCredits(id) {
 }
 const nextReset = () => { const d = new Date(Date.now()); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10); };
 const OUT_OF_CREDITS = () => `You’ve used this month’s Rodo allowance. Your modules and records keep working as normal. It resets on ${new Date(`${nextReset()}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}, or request a top-up.`;
-const creditView = c => ({ left: Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS, monthly: config.assistantCredits, resetsOn: nextReset() });
+/* ai: how much of all the AI included for this client is used (ai.js: aiAllowance). When it is used up no message can be
+   sent, so left is 0 whatever the monthly credits say; the web page and the iPhone app both close the chat on that. */
+const creditView = (c, ai = null) => ({ ...(ai && { ai: { pct: ai.pct, out: ai.out } }), left: ai?.out ? 0 : Math.max(0, c?.left ?? 0), granted: c?.granted ?? 0, used: c?.used ?? 0, requestedAt: c?.requested_at || null, fileCost: FILE_CREDITS, monthly: config.assistantCredits, resetsOn: nextReset() });
 
 /* A spreadsheet's text, cut at a row's end so Rodo never reads half a row; and its data rows (the first is the headings). */
 function fitRows(text) {
@@ -1042,7 +1044,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
       }
     }
     const active = await store.activeAssistantJob(req.pilot.id);
-    res.json({ credits: creditView(credits), messages: messages.map(messageView), chat, chats, enabled: await aiEnabled(), ...(active && { activeJob: { id: active.id, status: active.status } }) });
+    res.json({ credits: creditView(credits, await aiAllowance(req.pilot.id)), messages: messages.map(messageView), chat, chats, enabled: await aiEnabled(), ...(active && { activeJob: { id: active.id, status: active.status } }) });
   }));
   // Go back to an earlier chat: new messages carry on there.
   app.post('/api/assistant/chats/open', needPilot, wrap(async (req, res) => {
@@ -1060,6 +1062,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     const page = pageOf(req.body?.page);
     if (await limited(req, `assist:${req.pilot.id}`, 20, 600e3)) fail(429, 'That is a lot of messages in a few minutes. Please wait a moment.');
     await ensureCredits(req.pilot.id);
+    if ((await aiAllowance(req.pilot.id))?.out) fail(402, AI_USED_UP);
     const operationId = req.body?.operationId;
     if (operationId !== undefined && (typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(operationId))) fail(400, 'Reload this message before sending it.');
     let job;
@@ -1088,10 +1091,10 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     }
     if (job.status === 'queued') await runAssistantJob(req.pilot.id, job.id);
     const current = await store.getAssistantJob(req.pilot.id, job.id);
-    if (current?.status === 'failed') fail(current.error?.startsWith('Rodo has reached') || current.error?.startsWith('Rodo has used') || current.error?.startsWith('Rodo is paused') ? 503 : 502, current.error || 'Rodo couldn’t finish this request. Your credit was returned.');
+    if (current?.status === 'failed') fail(current.error?.startsWith('Rodo has reached') || current.error?.startsWith('Rodo has used') || current.error === AI_USED_UP || current.error?.startsWith('Rodo is paused') ? 503 : 502, current.error || 'Rodo couldn’t finish this request. Your credit was returned.');
     if (['queued','running'].includes(current?.status)) return res.status(202).json({job:{id:job.id,status:current.status},chat});
     const [credits,messages,chats] = await Promise.all([store.assistantCredits(req.pilot.id),store.chatMessages(req.pilot.id, chat),chatsView(req.pilot.id)]);
-    return res.json({job:{id:job.id,status:current.status},credits:creditView(credits),messages:messages.map(messageView),chat,chats});
+    return res.json({job:{id:job.id,status:current.status},credits:creditView(credits, await aiAllowance(req.pilot.id)),messages:messages.map(messageView),chat,chats});
   }));
 
   app.get('/api/assistant/jobs/:jobId', needPilot, wrap(async (req, res) => {
@@ -1105,7 +1108,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     // B70: the reply's own chat and the chat list, so the page stays in the chat it is in.
     const chat = job.request?.chat ?? await store.currentAssistantChat(req.pilot.id);
     const [credits, messages, chats] = await Promise.all([store.assistantCredits(req.pilot.id), store.chatMessages(req.pilot.id, chat), chatsView(req.pilot.id)]);
-    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, ...(job.error && { error: job.error }), credits: creditView(credits), messages: messages.map(messageView), chat, chats });
+    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, ...(job.error && { error: job.error }), credits: creditView(credits, await aiAllowance(req.pilot.id)), messages: messages.map(messageView), chat, chats });
   }));
   app.get('/api/assistant/requests/:operationId', needPilot, wrap(async (req, res) => {
     if (!/^[a-zA-Z0-9_-]{8,100}$/.test(req.params.operationId)) fail(400, 'Choose a valid message request.');
@@ -1113,7 +1116,7 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     if (!job) fail(404, 'This message request has not been found in the saved conversation. Its draft can be retried with the same request identifier.');
     const chat = job.request?.chat ?? await store.currentAssistantChat(req.pilot.id);
     const [credits, messages, chats] = await Promise.all([store.assistantCredits(req.pilot.id), store.chatMessages(req.pilot.id, chat), chatsView(req.pilot.id)]);
-    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, credits: creditView(credits), messages: messages.map(messageView), enabled: await aiEnabled(), chat, chats });
+    res.json({ job: { id: job.id, status: job.status, ...(job.error && { error: job.error }) }, credits: creditView(credits, await aiAllowance(req.pilot.id)), messages: messages.map(messageView), enabled: await aiEnabled(), chat, chats });
   }));
 
   app.get('/api/assistant/attention', needPilot, wrap(async (req, res) => {
@@ -1130,13 +1133,13 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
     if (alert.fingerprint !== body.fingerprint) fail(409, 'The records behind this alert changed. Refresh and review the latest next step.');
     if (body.action === 'prepare') {
       const previous = await store.preparedAttentionMessage(req.pilot.id, alert);
-      if (previous) return res.json({ message: messageView(previous), credits: creditView(await store.assistantCredits(req.pilot.id)) });
+      if (previous) return res.json({ message: messageView(previous), credits: creditView(await store.assistantCredits(req.pilot.id), await aiAllowance(req.pilot.id)) });
       if (!alert.proposal) fail(409, 'Open the linked record to take the next step.');
       const actions = cleanActions([alert.proposal], data.records, data.profile);
       if (!actions.length) fail(409, 'The suggested step needs updating. Open the linked record to review it.');
       const stored = await store.prepareAttentionMessage(req.pilot.id, alert, { role: 'assistant', content: `${alert.next_step} Review the task below, then choose Add to save it.`, actions, attention: { id: alert.id, fingerprint: alert.fingerprint },
         sources: alert.sources.map(source => ({ ...source, title: source.label })) });
-      return res.json({ message: messageView(stored), credits: creditView(await store.assistantCredits(req.pilot.id)) });
+      return res.json({ message: messageView(stored), credits: creditView(await store.assistantCredits(req.pilot.id), await aiAllowance(req.pilot.id)) });
     }
     // Assign an alert to a teammate (ROD-062): it stays open, shows who has it, and they are emailed if they have an address.
     if (body.action === 'assign') {
@@ -1232,16 +1235,16 @@ export function installAssistantRoutes({ app, wrap, needPilot, limited }) {
   // Clear chat: start fresh. Saved records are untouched; earlier messages stay stored but hidden.
   app.post('/api/assistant/clear', needPilot, wrap(async (req, res) => {
     await store.clearAssistantChat(req.pilot.id);
-    res.json({ messages: [], credits: await store.assistantCredits(req.pilot.id) });
+    res.json({ messages: [], credits: creditView(await store.assistantCredits(req.pilot.id), await aiAllowance(req.pilot.id)) });
   }));
 
   app.post('/api/assistant/credits/request', needPilot, wrap(async (req, res) => {
     const c = await ensureCredits(req.pilot.id);
     if (!c.requested_at) {
       await store.requestAssistantCredits(req.pilot.id);
-      await notifyAdminOfCredits({ business: req.pilot.businessName, email: req.pilot.ownerEmail, used: c.used }).catch(e => console.error('credit notify failed', e.name));
+      await notifyAdminOfCredits({ business: req.pilot.businessName, email: req.pilot.ownerEmail, used: c.used, out: (await aiAllowance(req.pilot.id))?.out === true }).catch(e => console.error('credit notify failed', e.name));
     }
-    res.json({ credits: creditView(await store.assistantCredits(req.pilot.id)) });
+    res.json({ credits: creditView(await store.assistantCredits(req.pilot.id), await aiAllowance(req.pilot.id)) });
   }));
 
   app.get('/api/assistant/alerts', needPilot, wrap(async (req, res) => {

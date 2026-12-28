@@ -18,6 +18,7 @@ import * as store from './store.js';
 import { PilotError } from './pilot.js';
 import { validate, MODULES } from './workspace.js';
 import { assistantCall, LimitError } from './ai.js';
+import { usedUp } from './errors.js';
 import { readFile } from './assistant.js';
 import { journeyOf } from './journey.js';
 import { registryForPrompt, adviceForPrompt } from './capabilities.js';
@@ -289,6 +290,7 @@ async function current(req) {
 const save = (pilotId, iv) => store.wsSaveProfile(pilotId, { interview: { ...iv, updatedAt: new Date().toISOString() } });
 const aiFail = err => {
   if (err instanceof PilotError) throw err;
+  if (usedUp(err)) fail(402, usedUp(err));
   if (err instanceof LimitError) fail(503, err.code === 'paused' ? 'Rodo is paused just now. Your answers are saved; come back a little later.' : 'Rodo has reached today’s limit. Your answers are saved; carry on tomorrow.');
   console.error('requirements interview AI error', err?.message);
   fail(502, 'Rodo could not answer just now. Your answer is saved. Please try again.');

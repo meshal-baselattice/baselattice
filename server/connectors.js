@@ -15,6 +15,7 @@ import express from 'express';
 import { config } from './config.js';
 import { baseUrl } from './http.js';
 import { assistantCall, LimitError } from './ai.js';
+import { usedUp } from './errors.js';
 import * as meta from './meta.js';
 
 const fail = (status, message) => { throw new PilotError(status, message); };
@@ -255,7 +256,7 @@ export async function handleMessage(pilotId, msg, { dry = false } = {}) {
       check = await assistantCall({ pilotId, purpose: 'assistant', system: CHECK_SYSTEM, schema: CHECK_SCHEMA, mock: () => mockCheck(msg, flows),
         messages: [{ role: 'user', content: JSON.stringify({ business, channel: KINDS[msg.kind].name, customer: msg.name || '', message: msg.text, modules: brief }) }] });
     } catch (e) {
-      say(e instanceof LimitError ? 'Rodo’s daily limit is reached, so this message waits for you.' : 'Rodo could not read this message just now. It waits for you.');
+      say(usedUp(e) ? 'All the AI in your workspace is used, so this message waits for you.' : e instanceof LimitError ? 'Rodo’s daily limit is reached, so this message waits for you.' : 'Rodo could not read this message just now. It waits for you.');
       return out;
     }
   }

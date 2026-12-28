@@ -2,9 +2,14 @@ export class LimitError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
+/* The client's whole AI allowance is used up (ai.js: aiAllowance). It does not come back tomorrow, so no "try again". */
+export const AI_USED_UP = 'You’ve used all the AI included in your workspace, so Rodo has stopped. Contact us at hello@baselattice.com to keep using him. Your lists and records keep working.';
+export const usedUp = err => (err?.code === 'client_total' ? AI_USED_UP : '');
+
 /* Owner-facing wording for errors: never expose budget details. */
 export function ownerError(err) {
   if (err instanceof LimitError) {
+    if (err.code === 'client_total') return [402, AI_USED_UP];
     if (err.code === 'busy') return [429, err.message];
     if (err.code === 'onboarding') return [429, 'You’ve reached the AI limit for this plan. Your answers are saved. Contact hello@baselattice.com for help.'];
     // 'paused': the admin turned AI off. Otherwise a daily or monthly AI budget is used up (not "paused").
@@ -30,6 +35,7 @@ export const reopensAt = (localNow, at = Date.now()) => { const d = new Date(at)
    and that nothing else stops. Budget figures are never shown. credits: what the request took, now returned. */
 export function limitWords(err, localNow, { credits = 1, again = 'answer again' } = {}) {
   const rest = `${credits > 1 ? 'Your credits were returned, and e' : credits ? 'Your credit was returned, and e' : 'E'}verything that needs no AI keeps working.`;
+  if (usedUp(err)) return AI_USED_UP;
   if (err?.code === 'paused') return `Rodo is paused just now. ${rest}`;
   if (err?.code === 'busy') return 'Rodo is busy just now. Please try again in a minute.';
   if (err?.code === 'monthly') return `Rodo has reached this month’s AI limit. ${rest} Write to hello@baselattice.com and we’ll help.`;

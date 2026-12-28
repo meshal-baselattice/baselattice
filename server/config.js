@@ -89,6 +89,9 @@ export const config = {
     // Each workspace's Rodo, per day (UTC), so one busy workspace can't use up everyone's daily budget.
     // The site-wide daily limit above stays as the backstop.
     workspaceDailyUsd: num('BUDGET_WORKSPACE_DAILY_USD', 2),
+    // All the AI one client may use, from their interview on, in US dollars; then Rodo stops for them until the team adds more.
+    // 0 = no limit. Clients from before the opening (access.js: since) are not held to it.
+    clientTotalUsd: num('BUDGET_CLIENT_TOTAL_USD', 10),
     maxInterviewTurns: num('MAX_INTERVIEW_TURNS', 30),
     maxFrameworkVersions: num('MAX_FRAMEWORK_VERSIONS', 3),
     maxAnswerChars: num('MAX_ANSWER_CHARS', 3000),

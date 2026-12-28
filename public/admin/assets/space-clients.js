@@ -67,6 +67,10 @@
       </div>
       ${w ? '<p class="sub cl-view-note">View as owner signs you in as them in a new tab. They get no email. What you add or change there is real, and messages to Rodo use their credits.</p>' : ''}
 
+      ${d.allowance ? `<section class="cl-box"><div class="cl-box-top"><h3>AI included</h3>${d.allowance.out ? '<span class="tag">Used up: Rodo has stopped</span>' : ''}</div>
+        <p><b>$${d.allowance.used.toFixed(2)}</b> of $${d.allowance.total.toFixed(2)} used${d.credits?.requested_at ? ' · <span class="price">asked you to contact them</span>' : ''}</p>
+        <div class="ac-bar"><i style="width:${d.allowance.pct}%"></i></div>
+        <button class="btn sm ghost" type="button" id="cl-more-ai">Add $10</button></section>` : ''}
       <section class="cl-box cl-comment ${v ? v[1] : ''}"><div class="cl-box-top"><h3>AI comment</h3>${v ? `<span class="tag">${v[0]}</span>` : ''}</div>
         ${cm ? `<p><b>${c.esc(cm.headline)}</b></p><p><span class="sub">Looking for:</span> ${c.esc(cm.looking_for)}</p><p><span class="sub">Why:</span> ${c.esc(cm.why)}</p>
           ${cm.todo.length ? `<p class="sub">For you to take care of</p><ul>${cm.todo.map(t => `<li>${c.esc(t)}</li>`).join('')}</ul>` : '<p class="sub">Nothing for you to do.</p>'}
@@ -128,6 +132,7 @@
     const reopen = async () => { c.closeDialog(); await openClient(c, id, trigger); };
     box.querySelectorAll('[data-cl-copy]').forEach(b => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.clCopy); c.notice('Link copied.'); } catch { prompt('Copy this address', b.dataset.clCopy); } }));
     document.getElementById('cl-comment').addEventListener('click', e => c.action(`cl-comment-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/comment`, {}); S.list = null; await reopen(); }, 'Comment written.', 'Rodo is reading this client…'));
+    document.getElementById('cl-more-ai')?.addEventListener('click', e => c.action(`cl-ai-${id}`, e.target, async () => { await c.api(`/api/admin/clients/${encodeURIComponent(id)}/allowance`, { add_usd: 10 }); S.list = null; await reopen(); }, 'Added $10 of AI.', 'Adding…'));
     document.getElementById('cl-view')?.addEventListener('click', e => {
       const tab = window.open('about:blank', '_blank'); // open now, so the browser does not block it as a pop-up
       c.action(`cl-view-${id}`, e.target, async () => {
@@ -199,10 +204,11 @@
         <form id="ac-form" class="ac-form">
           <div class="field"><label for="ac-max">Clients before early access</label><input id="ac-max" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${a.max}" required></div>
           <div class="field"><label for="ac-day">New clients per day (0 = any)</label><input id="ac-day" type="number" inputmode="numeric" min="0" max="1000" step="1" value="${a.per_day}" required></div>
+          <div class="field"><label for="ac-total">AI per client in total (US$, 0 = no limit)</label><input id="ac-total" type="number" inputmode="decimal" min="0" max="1000" step="0.5" value="${Number(u.client_total_usd)}" required></div>
           <div class="field"><label for="ac-usd">AI per client per day (US$)</label><input id="ac-usd" type="number" inputmode="decimal" min="0" max="1000" step="0.5" value="${Number(u.client_daily_usd)}" required></div>
           <button class="btn sm" type="submit">Save</button>
         </form>
-        <p class="sub">A client who reaches the daily amount is told when Rodo can answer again. Their lists and records keep working.</p>
+        <p class="sub">A client who uses all of their total sees “Contact us” and Rodo stops for them until you add more in their sheet. A client who reaches the daily amount is told when Rodo can answer again. Their lists and records keep working.</p>
         <p class="sub">AI today: ${usd(u.today_usd)} of ${usd(u.daily_usd)} for everyone, ${usd(u.onboarding_today_usd)} of ${usd(u.onboarding_daily_usd)} for onboarding. This month: ${usd(u.month_usd)} of ${usd(u.monthly_usd)}. When a limit is reached, new visitors see the high traffic page. Change these on <a href="#cost">AI cost</a>.</p>
         <p class="sub">Counted from ${c.esc(c.when(a.since))} UTC. Businesses marked as test, in the client’s sheet, take no place.</p>
       </details></section>`;
@@ -215,7 +221,7 @@
     }));
     document.getElementById('ac-form')?.addEventListener('submit', e => {
       e.preventDefault();
-      save(e.target, { max: Number(document.getElementById('ac-max').value), per_day: Number(document.getElementById('ac-day').value), client_daily_usd: Number(document.getElementById('ac-usd').value) }, 'Saved.');
+      save(e.target, { max: Number(document.getElementById('ac-max').value), per_day: Number(document.getElementById('ac-day').value), client_total_usd: Number(document.getElementById('ac-total').value), client_daily_usd: Number(document.getElementById('ac-usd').value) }, 'Saved.');
     });
   }
 

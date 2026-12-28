@@ -354,6 +354,7 @@
     }
   }
   function paint() {
+    window.BLWorkspace?.usage?.(st.credits);
     sideChats();
     if (docked()) render(dockEl, dockView());
     const p = panel();
@@ -412,7 +413,7 @@
   const snoozed = a => { if (a.managed) return a.state && a.state !== 'open'; try { return Number(localStorage.getItem(laterKey(a))) > Date.now(); } catch { return false; } };
   // Dates in alert text read as "30 Nov", not "2026-11-30".
   const nice = t => String(t || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(+y, +mo - 1, +d)));
-  const creditLine = () => (st.credits ? `${st.credits.left} of ${st.credits.granted} AI credits left` : '');
+  const creditLine = () => (st.credits?.ai?.out ? 'AI used up' : st.credits ? `${st.credits.left} of ${st.credits.granted} AI credits left` : '');
 
   /* The attached file, inside the message box as a tile (as ChatGPT shows it, 22 Dec 2026). */
   const rowsOf = (text, rows, cols, width) => String(text || '').split(/\r?\n/).filter(l => l.trim()).slice(0, rows)
@@ -443,6 +444,8 @@
   }
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
+    // All the AI included for this client is used (28 Dec 2026): the chat closes and the way on is to contact us.
+    if (c?.ai?.out) return `<div class="ws-ai-out ws-ai-done"><p><b>You’ve used all the AI in your workspace.</b> ${c.requestedAt ? 'We have your message and will email you. Your lists and records keep working.' : 'Contact us to keep using Rodo. Your lists and records keep working.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Contact us</button>'}<p class="ws-small">Or write to <a href="mailto:hello@baselattice.com">hello@baselattice.com</a></p></div>`;
     if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
@@ -552,7 +555,7 @@
     // Two quiet suggestions, as in ChatGPT (28 Dec 2026): a new owner starts with a file or a module, later it is the
     // day's priorities or a report. A file can always be added with + in the message box.
     const used = (st.chats || []).length > 0 || hasHistory || Number(st.attention?.counts?.rows) > 0;
-    const rows = !setupStage && coreOnly() ? (used ? [['quick', CHIPS[0][0], CHIPS[0][1], CHIPS[0][2]], ['suggest', ...SUGGEST[1]]] : [['setup-quick', 'file', 'Send a file you use today', FILE_ICON], ['suggest', ...SUGGEST[0]]]) : [
+    const rows = st.credits?.ai?.out ? [] : !setupStage && coreOnly() ? (used ? [['quick', CHIPS[0][0], CHIPS[0][1], CHIPS[0][2]], ['suggest', ...SUGGEST[1]]] : [['setup-quick', 'file', 'Send a file you use today', FILE_ICON], ['suggest', ...SUGGEST[0]]]) : [
       ...(chips ? chips.map(([k, l, d]) => ['setup-quick', k, l, d]) : []),
       ...(chips && setupStage === 'pilot' ? [] : chipsFor()).map(([k, l, d]) => ['quick', k, l, d]),
     ];
@@ -561,7 +564,7 @@
       <h2 class="vh" id="ws-ai-title" tabindex="-1">Chat with ${NAME}</h2>
       <div class="rd-hello"><p class="rd-greet">${esc(first ? `Good to see you, ${first}.` : 'Good to see you.')}</p>${sub.length ? `<div class="rd-greet-sub">${sub.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>
       <div class="ws-ai-foot">${composer(true)}</div>
-      <ul class="rd-suggest" aria-label="Things to start with">${rows.map(([a, k, l, d]) => `<li><button type="button" class="rd-sg" data-ai="${a}" ${a === 'suggest' ? `data-text="${esc(k)}"` : `data-k="${esc(k)}"`} ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${esc(l)}</span></button></li>`).join('')}</ul>
+      ${rows.length ? `<ul class="rd-suggest" aria-label="Things to start with">${rows.map(([a, k, l, d]) => `<li><button type="button" class="rd-sg" data-ai="${a}" ${a === 'suggest' ? `data-text="${esc(k)}"` : `data-k="${esc(k)}"`} ${st.messages === null ? 'disabled' : ''}>${svg(d)}<span>${esc(l)}</span></button></li>`).join('')}</ul>` : ''}
       ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}
     </div>`;
   }
@@ -1151,7 +1154,7 @@
     else if (k === 'more') {
       if (pending()) return;
       st.requestingCredits = true; t.disabled = true; paint();
-      try { const r = await api.call('/api/assistant/credits/request', {}); st.credits = r.credits; api.toast('Request received. You can keep using your workspace.'); window.blLog?.('assistant_credits_requested'); } catch (err) { if (!err.quiet) api.toast(err.message); }
+      try { const r = await api.call('/api/assistant/credits/request', {}); st.credits = r.credits; api.toast(r.credits?.ai?.out ? 'Thank you. We’ll email you.' : 'Request received. You can keep using your workspace.'); window.blLog?.('assistant_credits_requested'); } catch (err) { if (!err.quiet) api.toast(err.message); }
       finally { st.requestingCredits = false; paint(); }
     }
   }
