@@ -15,10 +15,15 @@ const tidyDate = f => {
   const { formula, ...rest } = f;
   return { ...rest, start: formula };
 };
+/* A list never says that orders come in by themselves: until WhatsApp is connected nothing does (28 Dec 2026). */
+const BY_ITSELF = /\b(whats ?app|instagram|facebook|online shop|website)\b[^.!?]*\b(automatic\w*|by (?:itself|themselves)|arrives?|appears?|comes? in|(?:is|are) (?:added|saved|captured))\b|\b(automatic\w*|by (?:itself|themselves))\b[^.!?]*\b(whats ?app|instagram|facebook)\b/i;
+const honest = s => (typeof s === 'string' && BY_ITSELF.test(s) ? s.split(/(?<=[.!?])\s+/).filter(x => !BY_ITSELF.test(x)).join(' ') : s);
+const tidyWords = e => (honest(e.intro) === e.intro && honest(e.empty) === e.empty ? e : { ...e, intro: honest(e.intro), empty: honest(e.empty) });
 export function tidySpec(spec) {
   if (!Array.isArray(spec?.entities)) return spec;
-  const entities = spec.entities.map(e => (Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e));
-  let rules = spec.rules || [];
+  const entities = spec.entities.map(x => { const e = tidyWords(x); return Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e; });
+  const given = spec.rules || [];
+  let rules = given;
   for (const out of spec.rules || []) {
     if (out.kind !== 'on_hand' || out.sign !== 'remove' || !out.when || !out.place || out.place.includes('.')) continue;
     const i = entities.findIndex(e => e.key === out.entity), e = entities[i];
@@ -38,5 +43,5 @@ export function tidySpec(spec) {
     rules = [...rules.map(r => (r === out ? { ...r, when: { ...r.when, values: [...r.when.values, ...back] } } : r)),
       { entity: out.entity, book: out.book, kind: 'on_hand', sign: 'add', item: out.item, qty: out.qty, place: has?.key || RETURNED_TO, place_or: out.place, when: { field: state.key, values: back }, label: 'Came back' }];
   }
-  return rules === (spec.rules || []) && entities.every((e, i) => e === spec.entities[i]) ? spec : { ...spec, entities, ...(rules.length && { rules }) };
+  return rules === given && entities.every((e, i) => e === spec.entities[i]) ? spec : { ...spec, entities, ...(rules.length && { rules }) };
 }

@@ -185,3 +185,11 @@
 .marketing .studio-reveal-t{background:linear-gradient(90deg,#7a0f2e,#b0305a 45%,#6d4ae8);-webkit-background-clip:text;background-clip:text;color:transparent}
 .marketing .studio-reveal-t:empty{display:none}
 .marketing .studio-reveal-pill:has(.studio-reveal-t:empty){display:none}
+
+/* See it work (28 Dec 2026): two real screens of a made-up shop, before anything about the company. */
+.marketing .bz-see-grid{display:grid;gap:22px;max-width:860px;margin:0 auto}
+.marketing .bz-see-grid figure{margin:0}
+.marketing .bz-see-grid img{display:block;width:100%;height:auto;border:1px solid #e4e1dc;border-radius:22px;background:#fff}
+.marketing .bz-see-grid figcaption{margin-top:12px;font-size:16px;line-height:1.45;color:#4a4a4a}
+.marketing .bz-see-grid figcaption strong{display:block;color:#111}
+@media (min-width:700px){.marketing .bz-see-grid{grid-template-columns:1fr 1fr;gap:32px}}

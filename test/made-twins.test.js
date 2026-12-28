@@ -119,7 +119,7 @@ test('a lookup by several codes finds the records with any of them (B38); nothin
   assert.deepEqual(one.records.map(r => r.Name), ['Kenneth Scott watch'], 'words still all have to match');
   assert.equal(one.matched, undefined);
   assert.equal((await tools.execute('get_module_records', { source: 'stock.product', query: 'omega seamaster' })).records.length, 0, 'names are not matched by any one word');
-  assert.match(assistant.nothingMade([{ op: 'update', type: 'made', id: 'x' }]), /^I can’t change saved records in your lists from chat yet, so nothing has changed\./);
+  assert.match(assistant.nothingMade([{ op: 'update', type: 'made', id: 'x' }]), /^I couldn’t tell which record to change, so nothing has changed\./);
   assert.match(assistant.nothingMade([{ op: 'add', type: 'nope' }]), /^I couldn’t turn that into a change I can make, so nothing has changed\./);
 });
 

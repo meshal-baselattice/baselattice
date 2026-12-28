@@ -18,6 +18,8 @@ const list = raw => {
   return Array.isArray(raw) ? raw : [];
 };
 export const BOOK_KINDS = ['on_hand', 'reserved', 'available'];
+// The places the owner named, to start the list of places with (made.js firstPlaces).
+const places = b => (Array.isArray(b?.places) && b?.place ? [...new Set(b.places.filter(x => typeof x === 'string').map(x => clip(x, 60)).filter(Boolean))].slice(0, 12) : []);
 const numeric = f => ['number', 'money'].includes(f?.type);
 
 /* A field's book figure: "stock:on_hand" (this module's book) or "inventory.stock:available". */
@@ -45,7 +47,7 @@ export function cleanBooks(modules, others = [], unalias = (a, b) => [a, b]) {
       const item = resolve(m, b?.item);
       if (!key || seen.has(key) || !item) continue;
       seen.add(key);
-      books.push({ key, label: clip(b.label, 30) || key, item, place: b?.place ? resolve(m, b.place) : '' });
+      books.push({ key, label: clip(b.label, 30) || key, item, place: b?.place ? resolve(m, b.place) : '', ...(places(b).length && { places: places(b) }) });
     }
     m.books = books;
   }

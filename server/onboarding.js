@@ -203,6 +203,14 @@ async function confirmEmail(s, email) {
   if (login.email !== email) await store.indexPilotLoginEmail({ id: s.id, createdAt: s.created_at || new Date().toISOString() }, email, login.email);
 }
 
+/* Phone numbers and emails typed in the setup chat are hidden before they are saved or read by the AI (28 Dec 2026: Rodo
+   said it would not keep a customer's details, and the saved chat still showed them). Amounts and dates stay. */
+export const hideContacts = text => String(text ?? '')
+  .replace(/[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi, '[email hidden]')
+  .replace(/(?<![\d.,])(?:(?:\+|00)\d(?:[\s()-]*\d){7,14}|0\d{1,3}[\s-]?\d{3}[\s-]?\d{3,4}|\d{10,14})(?![\d]|[.,]\d)/g, '[phone hidden]');
+// Enough to make the workspace: Rodo says so (also when the owner asks for it early), or five answers of which at least
+// one told him something about the business. Random typing never counts.
+const canMake = (s, map, answers) => (!!s.ready && answers >= 1) || (answers >= 5 && Object.values(map).some(x => x?.summary));
 // What the owner's page shows. Admin uses it too, to view an onboarding.
 export async function sessionState(s) {
   const map = getMap(s);
@@ -225,7 +233,7 @@ export async function sessionState(s) {
     ready: !!s.ready,
     answers,
     // The AI may say the map is ready before 5 answers when the owner gives a lot of detail.
-    canGenerate: answers >= 5 || (!!s.ready && answers >= 3),
+    canGenerate: canMake(s, map, answers),
     turnsLeft: Math.max(0, L.maxInterviewTurns - s.turns),
     login: await loginState(s),
     revisionsLeft: Math.max(0, L.maxFrameworkVersions - frameworks.length),
@@ -557,7 +565,7 @@ export function installOnboardingRoutes({ app }) {
     const s = req.s;
     const L = await effectiveLimits();
     if (s.status !== 'interview') return res.status(409).json({ error: 'The interview is finished for this onboarding.' });
-    const text = req.body?.skip === true ? SKIP_TEXT : clean(req.body?.text, L.maxAnswerChars);
+    const text = req.body?.skip === true ? SKIP_TEXT : hideContacts(clean(req.body?.text, L.maxAnswerChars));
     if (!text) return res.status(400).json({ error: 'Please write an answer first.' });
     if (s.turns >= L.maxInterviewTurns) return res.status(429).json({ error: 'You have answered the maximum number of questions. Please create your plan.' });
 
@@ -638,7 +646,7 @@ export function installOnboardingRoutes({ app }) {
   app.post('/api/session/generate', needSession, wrap(async (req, res) => {
     const { messages, frameworks } = await store.sessionData(req.s.id);
     const answered = messages.filter(m => m.role === 'user' && m.content !== SKIP_TEXT).length;
-    if (answered < 5 && !(req.s.ready && answered >= 3)) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
+    if (!canMake(req.s, getMap(req.s), answered)) return res.status(409).json({ error: 'Please answer a few more questions first (at least 5).' });
     if (frameworks.length) return res.json(await sessionState(req.s));
     return startGeneration(req, res, null);
   }));

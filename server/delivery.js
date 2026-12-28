@@ -369,6 +369,17 @@ export function kindsOf(rows) {
   return null;
 }
 
+const PRICE_WORD = /\b(price|cost|rate|fee|rrp)\b/i;
+const numWords = (f, v) => (v === null || v === undefined || v === '' ? 'empty' : Number(v).toLocaleString('en-GB', f.type === 'money' ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}));
+function badPrice(entity, clean, map) {
+  const priced = f => f.type === 'money' && !f.formula && !f.rollup && PRICE_WORD.test(f.label);
+  for (const f of entity.fields.filter(priced)) {
+    if (Number(clean[f.key]) < 0) return `${f.label} is below zero (${numWords(f, clean[f.key])}).`;
+    if (entity.base === 'item' && Number.isInteger(map[f.key]) && !/cost/i.test(f.label) && (clean[f.key] ?? '') === '') return `${f.label} is empty or not an amount.`;
+  }
+  for (const f of entity.fields.filter(x => x.type === 'lines')) for (const c of (f.columns || []).filter(priced)) for (const row of Array.isArray(clean[f.key]) ? clean[f.key] : []) if (Number(row?.[c.key]) < 0) return `${c.label} is below zero (${numWords(c, row[c.key])}).`;
+  return '';
+}
 /* The preview of one import: nothing is saved. Every record it would make says what it is (label) and, when it cannot
    come in, why; a link shows the name it found (shown), and the file's words that matched nothing are listed with
    what they could be (unmatched). */
@@ -477,9 +488,11 @@ export function planImport({ entity, appKey, rows, mapping, records, fileHash, e
     for (const m of misses) miss(...m);
     // The same row hash as before for a row of its own, so a retry never saves it twice.
     const rowHash = (grouped ? hash(`${fileHash}|group|${u.key.toLowerCase()}|${u.part?.n || 1}|${u.nokey ? u.rows[0].row : ''}`) : hash(`${fileHash}|${cells.join('\u0001')}`)).slice(0, 24);
-    let status = 'new', clean = null, likely = '';
+    let status = 'new', clean = null, likely = '', changes = [];
     // As a form saves it: copies and worked-out figures (an order's total from its rows), then checked.
     if (!why) { try { clean = deriveValues(entity, recordValues(entity, deriveValues(entity, values, from), { refs }), from); } catch (e) { why = e.message; } }
+    // A price is never below zero, and a product without its price is not brought in unseen (28 Dec 2026).
+    if (!why && clean) why = badPrice(entity, clean, map);
     const key = clean ? (grouped && !byName ? rowHash : titleKey(entity, clean) || rowHash) : null;
     if (why) status = 'invalid';
     else if (seen.has(key)) { status = 'duplicate'; why = 'Same as an earlier row in this file.'; }
@@ -488,6 +501,8 @@ export function planImport({ entity, appKey, rows, mapping, records, fileHash, e
       const match = grouped && !byName ? null : existing.get(key);
       if (match) status = Object.entries(clean).every(([k, v]) => JSON.stringify(match.values?.[k] ?? null) === JSON.stringify(v ?? null)) ? 'same' : 'update';
       if (live.some(r => r.import_key === rowHash)) status = 'same';
+      if (status === 'update') changes = entity.fields.filter(f => ['money', 'number'].includes(f.type) && !f.formula && !f.book && !f.rollup && Object.hasOwn(values, f.key) && (match.values?.[f.key] ?? null) !== (clean[f.key] ?? null))
+        .map(f => ({ price: f.type === 'money', text: `${f.label} ${numWords(f, match.values?.[f.key])} → ${numWords(f, clean[f.key])}` }));
       if (!grouped && status === 'new') {
         const n = unmarked(clean[entity.title]), lk = norm(n.name);
         if (n.word && lk) {
@@ -510,14 +525,14 @@ export function planImport({ entity, appKey, rows, mapping, records, fileHash, e
     const label = name ? clip(name, 60) + more : grouped && u.key ? clip(`${header[x.group] || 'Group'} ${u.key}`, 60) + more
       : clip((picked.length ? picked : cells.map(c => String(c ?? '').trim()).filter(Boolean)).slice(0, 2).join(' · '), 60) || `Row ${u.rows[0].row}`;
     const shown = Object.fromEntries(entity.fields.filter(f => f.type === 'ref' && vals[f.key]).map(f => [f.key, links.title(vals[f.key])]));
-    out.push({ row: u.rows[0].row, status, why, likely, values: vals, key: rowHash, match: status === 'update' ? existing.get(key)?.id : null, label, shown,
+    out.push({ row: u.rows[0].row, status, why, likely, values: vals, key: rowHash, match: status === 'update' ? existing.get(key)?.id : null, label, shown, ...(changes.length && { changes: changes.map(c => c.text), priceChange: changes.filter(c => c.price).map(c => c.text).join(' · ') }),
       ...(grouped && { rows: u.rows.map(r => r.row), lines: Object.fromEntries(lineFields.map(f => [f.key, Array.isArray(vals[f.key]) ? vals[f.key].length : 0])) }) });
   }
   const counts = { rows: body.length, records: out.length, other, new: 0, update: 0, same: 0, invalid: 0, duplicate: 0, likely: 0 };
   for (const r of out) counts[r.status]++;
   const optionsOf = key => { const [a, b] = key.split('.'), f = entity.fields.find(y => y.key === a); return (b ? f?.columns?.find(c => c.key === b) : f)?.options || []; };
   const sameFile = records.some(r => r.type === 'data_import' && r.status !== 'reversed' && r.file?.hash === fileHash && r.entity === entity.key && r.app === appKey);
-  return { mapping: map, extras: x, header, counts, rows: out, sameFile, grouped, leftEmpty: Object.values(leftEmpty),
+  return { mapping: map, extras: x, header, counts, rows: out, priceChanges: out.filter(r => r.priceChange).map(r => ({ label: r.label, text: r.priceChange })).slice(0, 200), sameFile, grouped, leftEmpty: Object.values(leftEmpty),
     unmatched: [...unmatched.values()].map(u => ({ field: u.field, label: u.label, kind: u.kind, values: [...u.values].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([value, rows]) => ({ value, rows })), options: u.kind === 'choice' ? optionsOf(u.field) : links.options(u.ref) })),
     totals: Object.entries(totals).map(([field, t]) => ({ field, ...t, source: Math.round(t.source * 100) / 100, imported: Math.round(t.imported * 100) / 100 })) };
 }
@@ -775,8 +790,8 @@ export function installDeliveryRoutes({ app, wrap, needPilot, limited }) {
     }
     const extras = extrasFor(entity, req.body, kept, rows[0].length);
     const plan = planImport({ entity, appKey: mod.key, rows, mapping, records, fileHash: file.hash, extras, specs });
-    const row = r => ({ row: r.row, status: r.status, why: r.why, label: r.label, values: r.values, shown: r.shown, ...(r.likely && { likely: r.likely }), ...(r.rows && { rows: r.rows.length, lines: r.lines }) });
-    res.json({ rodo, leftEmpty: plan.leftEmpty, file: { id: file.id, name: file.name, version: file.version }, entity: { key: entity.key, name: entity.name, plural: entity.plural, title: entity.title, fields: entity.fields.map(fieldView) }, header: plan.header, mapping: plan.mapping, counts: plan.counts, sameFile: plan.sameFile, totals: plan.totals,
+    const row = r => ({ row: r.row, status: r.status, why: r.why, label: r.label, values: r.values, shown: r.shown, ...(r.changes && { changes: r.changes }), ...(r.likely && { likely: r.likely }), ...(r.rows && { rows: r.rows.length, lines: r.lines }) });
+    res.json({ rodo, leftEmpty: plan.leftEmpty, file: { id: file.id, name: file.name, version: file.version }, entity: { key: entity.key, name: entity.name, plural: entity.plural, title: entity.title, fields: entity.fields.map(fieldView) }, header: plan.header, mapping: plan.mapping, counts: plan.counts, priceChanges: plan.priceChanges, sameFile: plan.sameFile, totals: plan.totals,
       ...plan.extras, grouped: plan.grouped, unmatched: plan.unmatched, kinds: kindsOf(rows),
       sample: plan.rows.slice(0, 12).map(row), problems: plan.rows.filter(r => r.why).slice(0, 60).map(r => ({ row: r.row, status: r.status, why: r.why, label: r.label })),
       likely: plan.rows.filter(r => r.likely).slice(0, 60).map(r => ({ row: r.row, label: r.label, why: r.likely, status: r.status })) });

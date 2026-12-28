@@ -689,3 +689,11 @@ body:not(.ws-mode).onboarding-page input:focus,body:not(.ws-mode).onboarding-pag
 /* The message field has no box of its own: focus shows on the round field around it (case 02, row 8). */
 body:not(.ws-mode).onboarding-page .rz textarea:focus{outline:none!important;box-shadow:none!important}
 .ob-steps{margin:0 0 18px;padding-left:20px;line-height:1.7;text-align:left}
+
+.ob-lists{text-align:left;margin:16px 0 18px;padding:14px 16px;border:1px solid #e4e1dc;border-radius:14px;background:#faf9f7}
+.ob-lists p{margin:0 0 8px;font-size:14px;font-weight:600;color:#111}
+.ob-lists ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ob-lists li{font-size:14px;line-height:1.4}
+.ob-lists b{display:block;color:#111;font-weight:600}
+.ob-lists span{display:block;color:#5c5c5c}
+.ob-lists span::first-letter{text-transform:uppercase}

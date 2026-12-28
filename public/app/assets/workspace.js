@@ -640,6 +640,7 @@
     const btn = (label, attrs, tone = '') => `<button type="button" class="ws-btn small${tone ? ` ${tone}` : ''}" ${attrs}>${esc(label)}</button>`;
     const card = (title, sub, acts, { cls = '', attrs = '' } = {}) => `<li class="rd-tc${cls ? ` ${cls}` : ''}"${attrs}><div class="rd-tc-t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${acts ? `<div class="rd-tc-a">${acts}</div>` : ''}</li>`;
     const cards = [];
+    let quiet = 0; // cards that are not about the business (a password, how a module works): shown, never counted on the badge
     if (pending) cards.push(card(`${pending} suggestion${pending === 1 ? '' : 's'} from Rodo need${pending === 1 ? 's' : ''} your OK`, 'Nothing has changed yet.', btn('Review', 'data-ai="thread"', 'primary')));
     const itemCard = a => {
       const href = a.href || (a.record ? recordHref(a.record) : '');
@@ -669,16 +670,18 @@
     if (brief) cards.push(`<li class="rd-tc rd-tc-brief">${brief}</li>`);
     if (toConfirm) cards.push(card(`${toConfirm} fact${toConfirm === 1 ? '' : 's'} to confirm`, '', '<a class="ws-btn small primary" href="#facts">Check</a>'));
     const why = accessWhy();
+    if (why) quiet++;
     if (why) cards.push(card('Keep your way back in', esc(why), btn('Save a password', 'data-act="password"', 'primary') + '<a class="ws-btn small ghost" href="#settings">Add a passkey</a>'));
-    // "Does <module> work the way you need?" once a module has records: one a day, the most used first.
+    // "Does <module> work the way you need?" once a module has five records (28 Dec 2026: it asked before the first order): one a day, the most used first.
     if (help && !help.failed && !askedToday()) {
       const v = help.verdicts || {}, open = k => { const d = v[k]; return !d || d.good === null || (d.good === false && d.no < 2); };
-      const m = (window.BLMade?.inUse?.() || []).filter(x => x.n > 0 && open(x.key) && !VERDICT_LATER(x.key)).sort((a, b) => b.n - a.n)[0];
+      const m = (window.BLMade?.inUse?.() || []).filter(x => x.n >= 5 && open(x.key) && !VERDICT_LATER(x.key)).sort((a, b) => b.n - a.n)[0];
+      if (m) quiet++;
       if (m) cards.push(card(`Does ${esc(m.name)} work the way you need?`, '', btn('Yes', 'data-hp-verdict="yes"', 'primary') + btn('Not yet', 'data-hp-verdict="no"', 'ghost'), { cls: 'rd-tc-verdict', attrs: ` role="group" aria-label="Your verdict" data-key="${esc(m.key)}" data-name="${esc(m.name)}"` }));
     }
     // Checks past the first page are counted by the server and read once the page opens.
     const unread = Math.max(0, (Number(shared.counts?.rows) || 0) - new Set(all.map(a => a.group?.key || a.id)).size);
-    return { cards, count: cards.length - (brief && !hasBrief ? 1 : 0) + unread };
+    return { cards, count: Math.max(0, cards.length - quiet - (brief && !hasBrief ? 1 : 0) + unread) };
   }
   const attentionLine = () => {
     const n = attentionRows()?.count;
@@ -1501,7 +1504,7 @@
     const ready = j.stage === 'ready' ? `<section class="ws-card ws-journey-ready"><h3>Your modules are ready</h3><p>Starting them begins your three free months. Next: upload your full business files, check the imported figures with us before relying on reports, and invite your team.</p><div class="ws-row"><button type="button" class="ws-btn primary" data-journey="start">Start using my modules</button></div><p class="ws-small" role="status" id="journey-status"></p></section>` : '';
     const offer = j.freeUntil ? `<section class="ws-card"><p class="ws-eyebrow">Your offer</p><h3>Free until ${esc(fmtDate(j.freeUntil))}</h3><p class="ws-small">Started ${esc(fmtDate(j.activatedAt))} when your modules went live.</p></section>` : '';
     const u = d.usage;
-    const usage = u ? `<section class="ws-card"><p class="ws-eyebrow">Rodo this month</p><h3>${u.left} credit${u.left === 1 ? '' : 's'} left</h3><p class="ws-small">A message uses 1 credit and reading a file uses a few more. The allowance resets on the 1st of each month. Asking for a change or new feature never uses credits, and your modules keep working if the allowance runs out.</p></section>` : '';
+    const usage = u ? `<section class="ws-card"><p class="ws-eyebrow">Rodo this month</p><h3>${u.granted ? Math.round(100 - Math.min(100, u.left / u.granted * 100)) : 0}% of this month’s AI used</h3><p class="ws-small">Messages and files use it, and it starts again on the 1st of each month. Your lists, stock and reports keep working if it runs out.</p></section>` : '';
     const crs = d.changeRequests;
     const changes = j.stage === 'pilot' ? '' : `<section class="ws-card"><div class="ws-card-head"><h3>Change requests</h3>${chip(String(crs.length))}</div>
       <p class="ws-small">Something your modules don’t do yet? Tell us. We review what’s needed and come back with a timeline and any effect on your credits before anything is built.</p>
@@ -2131,11 +2134,11 @@ ${part === 'all' && !coreOnly() ? `<div class="ws-f"><label for="pf-pcur">Suppli
     btn.dataset.key = key; btn.hidden = false; btn.classList.toggle('low', p >= 80);
     btn.setAttribute('aria-label', `${p}% of your AI used`); btn.title = `${p}% of your AI used`;
     btn.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="9.5" stroke="var(--line2)"/>${p ? `<circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-linecap="round" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 12 12)"/>` : ''}</svg>`;
-    const total = used.ai?.out, line = total ? 'Rodo has stopped. Contact us to keep using him. Your lists and records keep working.'
-      : (used.ai?.pct || 0) >= Math.max(1, month) ? 'Chats, files and new modules all use it. When it is used up, contact us to go on.'
-      : `${used.left} message${used.left === 1 ? '' : 's'} left this month${used.resetsOn ? `, new ones on ${fmtDate(used.resetsOn)}` : ''}.`;
+    const total = used.ai?.out, line = total ? 'Rodo’s chat, files and new modules have stopped. Your lists, orders, stock, reports and team keep working. Ask for a top-up to go on.'
+      : (used.ai?.pct || 0) >= Math.max(1, month) ? 'Chats, files and new modules use it. If it runs out, your lists, stock and reports keep working, and you can ask for a top-up.'
+      : `Chats and files use it.${used.resetsOn ? ` It starts again on ${fmtDate(used.resetsOn)}.` : ''}`;
     root.querySelector('#ws-use-card').innerHTML = `<b>${p}% of your AI used</b><div class="ws-meter"><i style="width:${p}%"></i></div><p>${line}</p>
-      ${p >= 80 ? (used.requestedAt ? '<p>We have your message and will email you.</p>' : `<button type="button" class="ws-btn primary" data-ai="more">${used.ai ? 'Contact us' : 'Request more'}</button>`) : ''}`;
+      ${p >= 80 ? (used.requestedAt ? '<p>We have your message and will email you.</p>' : `<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>`) : ''}`;
   }
   function useCard(open) {
     const card = root.querySelector('#ws-use-card'), btn = root.querySelector('.ws-use'); if (!card || !btn) return;

@@ -8,7 +8,6 @@ let editing = null;      // section id being edited
 let sending = false;
 let generating = false;
 let answerDraft = '';
-let earlyAsk = false;     // owner tapped "Create my workspace now" before Rodo had the full picture
 let uncertainAnswer = null, checkingAnswer = false, answerNotice = '';
 let dialogTrigger = null;
 let pilotLinkBusy = false;
@@ -223,12 +222,19 @@ function bindDetails() {
     } catch (error) { err(error.message); num.value = ''; details.code = ''; num.focus(); $('od-go').disabled = false; $('od-go').textContent = 'Confirm my email'; }
   });
 }
+// What will be in it, before an email is asked (28 Dec 2026): the lists Rodo named in the plan, one per line.
+function listsHtml() {
+  const rows = String(S.framework?.data?.lists || '').split('\n').map(l => l.replace(/^[-•*\d.\s]+/, '').match(/^([^:]{2,40}):\s*(.{3,120})$/)).filter(Boolean).slice(0, 6);
+  if (!rows.length) return '';
+  return `<div class="ob-lists"><p>What goes in it</p><ul>${rows.map(([, name, what]) => `<li><b>${esc(name.trim())}</b><span>${esc(what.trim())}</span></li>`).join('')}<li><b>Team and Tasks</b><span>Who does what, and by when</span></li></ul></div>`;
+}
 // The workspace is ready: now the sign-in, then it opens.
 function renderDetailsStep() {
   stepper(3);
   view.innerHTML = `<div class="narrow card ob-start ob-details">
     <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
     <h2>Your workspace is ready</h2>
+    ${listsHtml()}
     <p class="sub">Last step: set up your sign-in, then I’ll open it. You can come back to it from any device.</p>
     ${detailsHtml()}</div>`;
   bindDetails();
@@ -531,22 +537,17 @@ function renderInterview() {
   shownMsgs = S.messages.length;
   // One slim bar in the flow above the message box, so it never covers the conversation.
   // Before Rodo has the full picture the owner may still create the plan, but the bar says plainly that
-  // more answers make a stronger plan and names what is still open; the early button is quiet, and
-  // tapping it first asks once ("Keep chatting" is the main choice).
+  // more answers let him set up more and names what is still open. One tap makes it: no second question
+  // (28 Dec 2026: "thin on…" was followed by "that's everything I need").
   // A topic counts as covered once its notes hold a real summary, even before Rodo marks it done (case 02, rows 10, 16).
   const open = S.sections.filter(x => x.status !== 'done' && String(x.summary || '').length < 140).map(x => x.label.charAt(0).toLowerCase() + x.label.slice(1));
   const openList = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.length > 1 ? `${open.slice(0, -1).join(', ')} and ${open.at(-1)}` : open[0] || '';
   // Back in the chat after "Go back and add more detail": the draft stays, and the new detail goes
   // to Rodo as a revision (the server makes a first plan only once).
   const redo = !!S.framework;
-  const early = S.canGenerate && !finished && !redo ? (earlyAsk
-    ? `<div class="iv-ready is-early is-ask" role="status">
-        <p class="iv-ready-t"><b>${openList ? `Your workspace will be thin on ${esc(openList)}.` : 'Your workspace will have less detail.'}</b> A few more answers now let ${Voice.NAME} set up more for you.</p>
-        <div class="iv-ready-acts"><button class="iv-keep" id="keep-chatting" type="button">Keep chatting</button><button class="iv-early" id="generate" type="button" ${sending ? 'disabled' : ''}>Create it anyway</button></div>
-      </div>`
-    : `<div class="iv-ready is-early">
+  const early = S.canGenerate && !finished && !redo ? (`<div class="iv-ready is-early">
         <p class="iv-ready-t"><b>Keep going.</b> The more ${Voice.NAME} knows about your business, the more he can set up for you.${openList ? ` Still to cover: ${esc(openList)}.` : ''}</p>
-        <button class="iv-create iv-magic" id="generate" type="button" data-early="ask" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button class="iv-create iv-magic" id="generate" type="button" ${sending ? 'disabled' : ''}><span class="mg-ico" aria-hidden="true"></span><i class="mg-bar" aria-hidden="true"></i><span class="mg-t">Create my workspace now</span><svg class="mg-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>`) : '';
   const gen = redo ? (S.revisionsLeft ? `<div class="iv-ready">
       <p class="iv-ready-t">Add what was missing, then update your plan. ${Voice.NAME} keeps your draft until then.</p>
@@ -568,7 +569,7 @@ function renderInterview() {
   // Quick replies sit above the message box, like suggestion chips. Hidden once the plan is ready.
   // Progress: how much of the business picture Rodo has, so the conversation has a visible end.
   const answered = S.messages.filter(m => m.role === 'user').length;
-  const pct = finished ? 100 : Math.min(S.canGenerate ? 95 : 85, Math.max(6, answered * 8, Math.round((done + started * 0.5) / (S.sections.length || 1) * 100)));
+  const pct = finished ? 100 : Math.min(S.canGenerate ? 95 : 85, Math.max(2, Math.round((done + started * 0.5) / (S.sections.length || 1) * 100)));
   const idleLine = finished ? 'ready to set up' : S.canGenerate ? 'still learning' : welcome ? 'here to set you up' : 'learning your business';
   const newNotes = (S.notes || []).filter(n => n.turn === freshTurn).length;
   // One chat header, like a messenger: Rodo and his status on the left; progress, notes and close on the right.
@@ -580,7 +581,7 @@ function renderInterview() {
   view.innerHTML = `<div class="chat-app iv iv-chat${entering ? ' iv-enter' : ''}${mapPanel ? ' show-map' : ''}" id="chat-app">
     <section class="chat-pane" aria-label="Interview">
       ${progress}
-      ${`<div class="thread" id="thread" aria-label="Your conversation"><p class="iv-sys">${LOCK}Private chat with ${Voice.NAME}. Your answers save as you go. Please leave out names of customers or staff.</p>${msgs}${sending ? `<div class="say ai pop typing-say${S.messages[S.messages.length - 1]?.role !== 'assistant' ? ' tail' : ''}" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note"></span></div>` : ''}</div>`}
+      ${`<div class="thread" id="thread" aria-label="Your conversation"><p class="iv-sys">${LOCK}Private chat with ${Voice.NAME}. Your answers save as you go. Just for this setup chat, leave out customers’ and staff names. You’ll add them in your workspace.</p>${msgs}${sending ? `<div class="say ai pop typing-say${S.messages[S.messages.length - 1]?.role !== 'assistant' ? ' tail' : ''}" role="status" aria-label="${Voice.NAME} is typing"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wait-note" id="wait-note"></span></div>` : ''}</div>`}
       <div class="chat-foot">
         ${gen}
         ${answerNotice ? `<p class="msg discovery-notice" role="status">${esc(answerNotice)}</p>` : ''}
@@ -700,10 +701,8 @@ function bindInterview() {
   });
   bindNotes();
   $('generate')?.addEventListener('click', e => {
-    if (e.currentTarget.dataset.early === 'ask') { earlyAsk = true; renderInterview(); $('keep-chatting')?.focus(); return; }
     generate();
   });
-  $('keep-chatting')?.addEventListener('click', () => { earlyAsk = false; renderInterview(); $('answer')?.focus(); });
   $('dictate')?.addEventListener('click', toggleDictation);
   bindHold(talkBtn);
   vnLoadMissing();

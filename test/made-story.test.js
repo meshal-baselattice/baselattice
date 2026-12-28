@@ -158,7 +158,7 @@ test('a record shows its story in the workspace; notes and links are added and r
   ok(await p(`/api/ws/made/r/${faisal.id}`, { values: { email: 'f@example.test' }, revision: saved.revision }));
   s = ok(await p(`/api/ws/made/r/${faisal.id}/story`)).story;
   // B41: the change says what it touched.
-  assert.deepEqual(s.items.filter(i => i.kind === 'event' && i.text.startsWith('Changed')).map(i => i.text), ['Changed · Email'], 'a saved change is in the story, a save with nothing changed is not');
+  assert.deepEqual(s.items.filter(i => i.kind === 'event' && i.text.startsWith('Changed')).map(i => i.text), ['Changed by the owner · Email: faisal@example.test → f@example.test'], 'a saved change is in the story, a save with nothing changed is not');
   assert.equal(s.items.find(i => i.kind === 'note').id, noted.story_notes[0].id, 'saving keeps the notes');
 
   const gone = ok(await p(`/api/ws/made/r/${faisal.id}/note/${noted.story_notes[0].id}/delete`, {})).record;

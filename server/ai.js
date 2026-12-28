@@ -352,6 +352,7 @@ function mockFramework(map, feedback) {
   return {
     business_name: 'Test Interiors Co.',
     one_line: 'A fit-out business that wins work with low upfront payment and protects profit by agreeing changes before work starts.',
+    lists: 'Projects: each job, its client and its stage\nChanges: extra work, its price and who approved it\nInvoices: what is billed, paid and still open',
     how_it_makes_money: s('money'),
     strategy: { name: '10% upfront, 90% on completion', what_you_offer: s('strategy'), why_it_wins: 'Clients can commit with little cash, so they sign sooner.', where_it_can_cost: s('costs') },
     stages: [

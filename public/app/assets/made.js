@@ -114,6 +114,7 @@
     if (f?.type === 'ref') { const r = byId(v); return r && depth < 3 ? titleOf(r, findEntity(f.ref), depth + 1) : '(no name)'; }
     return f?.type === 'date' ? A.date(v, true) : ['money', 'number'].includes(f?.type) ? show(f, v, rec) : String(v);
   };
+  const movesOthers = () => (V?.modules || []).some(m => m.spec?.books?.length || m.spec?.rules?.length || (m.spec?.entities || []).some(e => e.fields.some(f => f.rollup)));
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
   const NEW_REF = '__new__'; // the "+ New …" choice in a link field
   let dirtyFor = null; // the record whose form has typed work not saved yet
@@ -999,6 +1000,23 @@
   const planOf = p => ({ mapping: p?.mapping || {}, values: p?.values || {}, group: p?.group ?? null, lines: p?.lines || {}, choices: p?.choices || {}, only: p?.only || null, keepLikely: !!p?.keepLikely });
   const importable = f => !['lines', 'image', 'file'].includes(f.type) && !f.formula && !f.book && !f.rollup;
   const nfi = n => Number(n || 0).toLocaleString('en-GB');
+  /* A figure below zero says which record did it (28 Dec 2026: a negative cash box said "Add the opening stock"). Stock:
+     the latest movement out of what ran short; an amount: the latest record of this list with an amount below zero.
+     Opening stock is only the advice when nothing ever came in. */
+  function belowHint(m, e) {
+    const say = (text, href, label) => `<p class="mf-neg-hint" role="note">${text}${href ? ` <a class="ws-link" href="${href}">${esc(label)}</a>` : ''}</p>`;
+    const all = records(m.key, e.key), newest = (a, b) => String(b.at || '').localeCompare(String(a.at || ''));
+    const short = all.flatMap(r => (r.books || []).filter(b => b.available < 0 || (b.by_place || []).some(p => p.available < 0)).map(b => ({ r, b })));
+    if (short.length) {
+      const { r, b } = short[0], name = titleOf(r, e), out = [...(b.moves || [])].filter(x => (x.kind === 'reserved' ? x.qty > 0 : x.qty < 0) && x.source).sort(newest)[0], came = (b.moves || []).some(x => x.kind === 'on_hand' && x.qty > 0);
+      const add = (m.rules || []).map(x => x.entity).find(k => k !== e.key && m.entities.some(x => x.key === k));
+      if (!came && add && !teammate()) return say(`${esc(name)} is below zero: nothing was ever added to its stock.`, `#made?m=${esc(m.key)}&e=${esc(add)}`, 'Add the opening stock');
+      if (out) return say(`${esc(name)} is below zero: more went out than came in.`, `#made?m=${esc(out.source.app)}&e=${esc(out.source.entity)}&r=${esc(out.source.id)}`, `Open ${out.source.title || 'the record'}`);
+      return say(`${esc(name)} is below zero: more went out than came in.`);
+    }
+    const money = e.fields.filter(f => ['money', 'number'].includes(f.type)), bad = all.filter(r => money.some(f => Number(r.values?.[f.key]) < 0)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    return bad ? say('Below zero: more went out than came in.', `#made?m=${esc(m.key)}&e=${esc(e.key)}&r=${esc(bad.id)}`, `Open ${titleOf(bad, e)}`) : say('Below zero: more went out than came in.');
+  }
   function importView(m, e) {
     if (!imp || imp.app !== m.key || imp.entity !== e.key) return '';
     const plural = low(e.plural), one = low(e.name || e.plural);
@@ -1056,6 +1074,7 @@
       // Each record says what it is, and why it cannot come in (B11).
       const about = r => {
         if (r.why && r.status !== 'likely') return `<small class="mf-imp-why">${esc(r.why)}</small>`;
+        if (r.changes?.length) return `<small>${esc(r.changes.join(' · '))}</small>`;
         const bits = fields.filter(f => f.key !== e.title && importable(f) && (Number.isInteger(plan.mapping[f.key]) || plan.values[f.key] !== undefined)).slice(0, 3)
           .map(f => (f.type === 'ref' ? r.shown?.[f.key] || '' : show(f, r.values?.[f.key], r))).filter(Boolean);
         if (!p.grouped) for (const f of rowFields) { const nl = Array.isArray(r.values?.[f.key]) ? r.values[f.key].length : 0; if (nl) bits.push(`${nl} ${nl === 1 ? 'row' : 'rows'} of ${f.label.toLowerCase()}`); }
@@ -1072,6 +1091,7 @@
       return `<section class="mf-imp" id="mf-imp" aria-label="Import ${esc(plural)}">${head}
         ${imp.said || p.rodo ? `<p class="mf-imp-said">${esc(imp.said || p.rodo)}</p>` : ''}
         ${kinds}${count}${repeats}${list}
+        ${p.priceChanges?.length ? `<details class="mf-imp-more" data-mf-open="prices" ${opened('prices', true)}><summary>Prices that change <small>${nfi(p.priceChanges.length)}</small></summary><ul class="mf-imp-prob">${p.priceChanges.slice(0, 30).map(x => `<li>${esc(x.label)}: ${esc(x.text)}</li>`).join('')}</ul>${p.priceChanges.length > 30 ? `<p class="mf-small">And ${nfi(p.priceChanges.length - 30)} more.</p>` : ''}</details>` : ''}
         ${matches ? `<details class="mf-imp-more" data-mf-open="match" ${opened('match', true)}><summary>Match your file’s words${unmatchedRows ? ` <small>${nfi(unmatchedRows)}</small>` : ''}</summary><p class="mf-imp-hint">These words aren’t choices or names in this list yet. Match each one, or leave it.</p>${matches}</details>` : ''}
         ${likelyNote}
         <details class="mf-imp-more" data-mf-open="map" ${opened('map', !go && !!c.invalid)}><summary>Which column fills which field</summary><div class="mf-imp-map">${fields.filter(importable).map(pick).join('')}${groupPick}${rowFields.map(linesPick).join('')}</div></details>
@@ -1380,9 +1400,7 @@
       // A tile shows whole amounts: AED 3,500, not AED 3,500.00 (the record keeps the fils).
       // B160 (QC 25 Dec): a figure below zero is a warning (more went out than came in), with a way to add the stock.
       const below = v => /^[-−]\s*[A-Z]{0,3}\s*\d/.test(String(v).trim()) || /^[A-Z]{3}\s*[-−]\d/.test(String(v).trim());
-      const moves = (m.rules || []).map(r => r.entity).find(k => k !== e.key && m.entities.some(x => x.key === k));
-      const neg = list.some(([, v]) => below(v));
-      const hint = neg ? `<p class="mf-neg-hint" role="note">Below zero: more went out than came in. ${moves && !teammate() ? `<a class="ws-link" href="#made?m=${esc(m.key)}&e=${esc(moves)}">Add the opening stock</a>` : 'Add the opening stock to put it right.'}</p>` : '';
+      const neg = list.some(([, v]) => below(v)), hint = neg ? belowHint(m, e) : '';
       return list.length ? `<div class="ws-tiles mf-tiles">${list.map(([l, v]) => `<div class="ws-tile${below(v) ? ' neg' : ''}"><span>${esc(l)}</span>${bigFigure(String(v).replace(/(\d)\.00\b/g, '$1'))}</div>`).join('')}</div>${hint}` : '';
     })();
     const tabs = m.entities.length > 1 ? `<div class="ws-seg" role="tablist">${m.entities.map(x => `<a href="#made?m=${esc(m.key)}&e=${esc(x.key)}" class="${x.key === e.key ? 'on' : ''}" role="tab" aria-selected="${x.key === e.key}">${esc(x.plural)}</a>`).join('')}</div>` : '';
@@ -1714,7 +1732,7 @@
     on('[data-mf-del]', e => {
       const rec = byId(e.currentTarget.dataset.mfDel);
       if (!rec) return;
-      act('delete', async () => { await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}/delete`, { revision: rec.revision }); V.records = V.records.filter(r => r.id !== rec.id); closeSheet(); A.toast('Deleted.'); });
+      act('delete', async () => { await A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}/delete`, { revision: rec.revision }); V.records = V.records.filter(r => r.id !== rec.id); if (movesOthers()) setTimeout(() => load({ quiet: true }), 0); closeSheet(); A.toast('Deleted.'); });
     });
     const qEl = main.querySelector('#mf-q');
     qEl?.addEventListener('input', () => { q = qEl.value; pageAt = {}; const at = qEl.selectionStart; A.draw(); const n = document.querySelector('#mf-q'); n?.focus(); n?.setSelectionRange(at, at); });
@@ -1851,11 +1869,25 @@
       if (dirtyFor !== editing) dirtyHref = location.href;
       dirtyFor = editing; typed = { id: editing, list: en.key, values: all };
       act('save', async () => {
-        const send = extra => (rec ? A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision, ...extra }) : A.call('/api/ws/made/r', { app: m.key, entity: en.key, values, ...extra }));
+        const send = extra => (rec ? A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision, asks: ['reason'], ...extra }) : A.call('/api/ws/made/r', { app: m.key, entity: en.key, values, ...extra }));
         let out;
         // B92: taking stock below zero is asked first; the server says what is short.
-        try { out = await send({}); } catch (x) { if (x.body?.ask !== 'below_zero' || !confirm(x.message)) throw x; out = await send({ below_zero: 'ok' }); }
+        // Goods that already left (28 Dec 2026): the reason is asked too, and kept in the record's story.
+        const answers = {};
+        for (let tries = 0; !out; tries++) {
+          try { out = await send(answers); } catch (x) {
+            if (tries > 2) throw x;
+            if (x.body?.ask === 'reason' && !answers.reason) {
+              const why = (prompt(`${x.message}\n\nYour reason is kept in the history.`) || '').trim().slice(0, 200);
+              if (!why) throw new Error('Not saved. Give a short reason to change this.');
+              answers.reason = why;
+            } else if (x.body?.ask === 'below_zero' && !answers.below_zero && confirm(x.message)) answers.below_zero = 'ok';
+            else throw x;
+          }
+        }
         upsert(out.record); if (out.copy) upsert(out.copy);
+        // Stock and totals on other records follow this save: they are read again, without waiting for a reload.
+        if (movesOthers()) setTimeout(() => load({ quiet: true }), 0);
         dirtyFor = null; typed = null; editFor = null; copyFrom = null;
         // The story says what this save changed at once, not after a reload (B95).
         if (rec && story?.id === rec.id) loadStory(rec.id);

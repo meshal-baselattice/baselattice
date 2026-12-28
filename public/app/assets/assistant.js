@@ -413,7 +413,8 @@
   const snoozed = a => { if (a.managed) return a.state && a.state !== 'open'; try { return Number(localStorage.getItem(laterKey(a))) > Date.now(); } catch { return false; } };
   // Dates in alert text read as "30 Nov", not "2026-11-30".
   const nice = t => String(t || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(new Date(+y, +mo - 1, +d)));
-  const creditLine = () => (st.credits?.ai?.out ? 'AI used up' : st.credits ? `${st.credits.left} of ${st.credits.granted} AI credits left` : '');
+  // One figure everywhere (28 Dec 2026: "6% used" beside "98 of 100 left"): the ring's percentage (workspace.js usage).
+  const creditLine = () => { const c = st.credits; if (!c?.granted) return ''; const p = c.ai?.out || c.left <= 0 ? 100 : Math.max(c.ai?.pct || 0, Math.round(100 - Math.min(100, c.left / c.granted * 100))); return p >= 100 ? 'AI used up' : `${p}% of your AI used`; };
 
   /* The attached file, inside the message box as a tile (as ChatGPT shows it, 22 Dec 2026). */
   const rowsOf = (text, rows, cols, width) => String(text || '').split(/\r?\n/).filter(l => l.trim()).slice(0, rows)
@@ -439,14 +440,14 @@
     const part = f.cut ? (Number.isInteger(f.rows) && Number.isInteger(f.kept) && f.kept < f.rows ? `${NAME} reads the first ${f.kept.toLocaleString('en-GB')} rows. Import brings in all ${f.rows.toLocaleString('en-GB')}.` : `${NAME} reads the first part. Import brings in every row.`) : '';
     return `<div class="rz-files"><div class="rz-file${f.url ? ' is-pic' : ''}" role="group" aria-label="Attached file: ${esc(f.name)}">
       <span class="ws-ai-att-ic k-${kindWord(f.name).toLowerCase()}" aria-hidden="true">${f.url ? `<img src="${esc(f.url)}" alt="">` : ICON_FILE}</span>
-      <span class="ws-ai-att-t"><b>${esc(f.name)}</b><small>${esc(String(f.label || '').replace(/^Spreadsheet · /, ''))} · ${c?.fileCost || 5} credits</small></span>
+      <span class="ws-ai-att-t"><b>${esc(f.name)}</b><small>${esc(String(f.label || '').replace(/^Spreadsheet · /, ''))} · uses as much AI as ${c?.fileCost || 5} messages</small></span>
       <button type="button" class="rz-x" data-ai="unattach" aria-label="Remove the attached file">${ICON.close}</button></div>${part ? `<p class="rz-part">${esc(part)}</p>` : ''}</div>`;
   }
   function composer(big) {
     const c = st.credits, out = c && c.left <= 0, msgs = st.messages, off = pending() || msgs === null;
     // All the AI included for this client is used (28 Dec 2026): the chat closes and the way on is to contact us.
-    if (c?.ai?.out) return `<div class="ws-ai-out ws-ai-done"><p><b>You’ve used all the AI in your workspace.</b> ${c.requestedAt ? 'We have your message and will email you. Your lists and records keep working.' : 'Contact us to keep using Rodo. Your lists and records keep working.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Contact us</button>'}<p class="ws-small">Or write to <a href="mailto:hello@baselattice.com">hello@baselattice.com</a></p></div>`;
-    if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used your ${c.granted} AI credits.</b> ${c.requestedAt ? 'Request received. You can keep using your workspace.' : 'Request more AI credits to continue chatting. Your workspace stays available.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Request more AI credits</button>'}</div>`;
+    if (c?.ai?.out) return `<div class="ws-ai-out ws-ai-done"><p><b>You’ve used all the AI in your workspace.</b> ${c.requestedAt ? 'We have your message and will email you. Your lists and records keep working.' : 'Rodo’s chat, files and new modules have stopped. Your lists, orders, stock, reports and team keep working. Ask for a top-up to keep using Rodo.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>'}<p class="ws-small">Or write to <a href="mailto:hello@baselattice.com">hello@baselattice.com</a></p></div>`;
+    if (out) return `<div class="ws-ai-out">${R ? R.portrait() : ''}<p><b>You’ve used this month’s AI.</b> ${c.requestedAt ? 'Request received. Your lists, orders, stock, reports and team keep working.' : 'Your lists, orders, stock, reports and team keep working. Ask for a top-up to go on with Rodo now.'}</p>${c.requestedAt ? '' : '<button type="button" class="ws-btn primary" data-ai="more">Ask for a top-up</button>'}</div>`;
     if (!st.enabled) return `<p class="ws-ai-note">${NAME} is paused just now. Your workspace still works as usual.</p>`;
     return `<form class="ws-ai-form${big ? ' rd-big' : ''}${st.draft.trim() || file ? ' has-text' : ''}" data-ai-form>
         <div class="rz${file ? ' has-file' : ''}">${file ? fileTile(file, c) : ''}<label for="ws-ai-text" class="vh">Message ${NAME}</label><textarea id="ws-ai-text" rows="1" maxlength="2000" placeholder="${file ? 'Tell Rodo what to look for, or send the file' : `Ask ${NAME} anything…`}" ${off ? 'disabled' : ''}></textarea>
@@ -458,7 +459,7 @@
       </form>`;
   }
   // How Rodo uses your data: in Settings › Rodo and your data (28 Dec 2026), so the start page stays empty.
-  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI credits. A message uses 1 AI credit; a file uses ${st.credits?.fileCost || 5}. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from Rodo stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
+  const NOTE = () => `<p class="ws-ai-note">Quick reviews use your records and no AI. A file uses as much AI as ${st.credits?.fileCost || 5} messages. Messages, selected files, recent chat and relevant saved notes, plan or workspace records go to our AI provider. Chat is saved. Records marked private from Rodo stay out of AI context; messages you type are sent as written. Review suggested record changes before choosing Add or Save change. <a href="/privacy">Privacy notice</a>.</p>`;
 
   function nudgeCard(a, i) {
     const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date());
@@ -766,7 +767,7 @@
       ${m.role !== 'user' && (m.choices || []).length && mi === (st.messages || []).length - 1 ? `<div class="ws-ai-choices" role="group" aria-label="Quick answers">${m.choices.map(c => `<button type="button" class="ws-ai-choice" data-ai="choice" data-text="${esc(c)}" ${pending() ? 'disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : ''}
       ${deck ? deckHtml(m) : ''}
       ${switchHtml(m, mi)}
-      ${m.role !== 'user' && m.added ? `<div class="ws-ai-added">${Object.entries(m.added).map(([l, n]) => `<span>✓ ${n} added to ${esc(l)}</span>`).join('')}</div>` : ''}
+      ${m.role !== 'user' && m.added ? `<div class="ws-ai-added">${Object.entries(m.added).map(([l, n]) => `<span>✓ ${/[\u0600-\u06ff\u0d00-\u0d7f]/.test(m.content) ? `${n} · ${esc(l)}` : `${n} added to ${esc(l)}`}</span>`).join('')}</div>` : ''}
       ${batch ? batchHtml(m) : ''}
       ${!deck && !batch && (m.actions || []).filter(a => a.state === 'new').length > 1 ? `<button type="button" class="ws-btn small ws-ai-all" data-ai="apply-all" data-k="${esc(m.key)}" ${pending() ? 'disabled' : ''}>Save these ${(m.actions || []).filter(a => a.state === 'new').length} suggestions</button>` : ''}
       ${rest.length ? `<div class="ws-ai-acts">${(m.actions || []).map((a, i) => a.auto || (deck && a.type === 'requirement') || (batch && a.type !== 'requirement') ? '' : `<div class="ws-ai-act ${a.state}" data-action-key="${esc(m.key)}" data-action-index="${i}"><span class="k">${esc(a.type === 'requirement' ? (/^change\b/i.test(a.fields?.title || a.summary || '') ? 'Change to a module' : (a.fields?.kind || 'module') === 'module' ? 'New module' : (REQ_KIND[a.fields?.kind] || TYPE_LABEL.requirement)) : a.type === 'made' ? (a.label || 'New record') : (TYPE_LABEL[a.type] || a.type))}${a.op === 'update' ? ' · change' : ''}</span><span class="t">${esc(a.summary)}</span>${proposalReview(a)}
@@ -775,7 +776,7 @@
   function localHtml(l, li) {
     if (l.role === 'user') return `<div class="ws-ai-say me"><span class="vh">You:</span>${esc(l.content)}</div>`;
     return `<div class="ws-ai-say ai rc-msg">${l.attached ? '' : `<div class="rd-who"><b>${NAME}</b></div>`}${l.content ? `<p class="rd-b">${esc(l.content)}</p>` : ''}<div class="rc-body">${l.html}</div>
-      <p class="rc-src">From your workspace records · no AI credits used${l.ask ? ` · <button type="button" class="ws-link" data-ai="ask-ai" data-i="${li}">Ask ${NAME} for advice (1 AI credit)</button>` : ''}</p></div>`;
+      <p class="rc-src">From your workspace records · no AI used${l.ask ? ` · <button type="button" class="ws-link" data-ai="ask-ai" data-i="${li}">Ask ${NAME} for advice</button>` : ''}</p></div>`;
   }
   function threadView() {
     const msgs = st.messages || [];
@@ -796,7 +797,7 @@
       <div class="ws-ai-thread">${!st.showAll && msgs.some((m, i) => !isNew(m, i)) ? `<button type="button" class="ws-link rd-more" data-ai="all">Show earlier messages</button>` : ''}${body}
         ${st.sending ? `<div class="ws-ai-say ai typing" role="status"><span class="ws-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ws-muted">${st.jobId ? 'Your request is active. You can return to this conversation later.' : st.slow ? 'Still waiting for a reply.' : 'Waiting for Rodo’s reply…'}</span></div>` : ''}
         ${st.jobError ? `<div class="ws-ai-recovery" role="alert"><p>${esc(st.jobError)}</p><button type="button" class="ws-btn" data-ai="check-conversation">Check saved conversation</button></div>` : ''}</div>
-      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">A message uses 1 AI credit. Rodo saves records for you. <a href="/privacy">Privacy</a></p></div>
+      <div class="ws-ai-foot">${composer(true)}<p class="ws-ai-note">Rodo saves records for you and can make mistakes. <a href="/privacy">Privacy</a></p></div>
     </div>`;
   }
   function dockView() {
@@ -950,7 +951,7 @@
       intro: () => (st.messages.length ? `Hi, it's ${NAME}. What can I do for you?` : ''),
       send: async text => {
         const reply = await send(text, { voice: true });
-        if (reply === undefined && st.credits?.left <= 0) return 'You have used all your credits. Close this and choose Get in touch, and we will help with onboarding.';
+        if (reply === undefined && st.credits?.left <= 0) return 'You have used all your AI for now. Close this and choose Ask for a top-up. Your lists keep working.';
         const n = (st.messages?.at(-1)?.actions || []).filter(a => a.state === 'new').length;
         return n ? { text: reply, note: `${NAME} suggested ${n} change${n === 1 ? '' : 's'} for your workspace.`, button: 'Review in chat' } : reply;
       },
@@ -1052,9 +1053,14 @@
       let result;
       // As on the form: more than the stock, or the same order again, is asked first and saved on a yes.
       try { result = await send({}); } catch (x) {
-        if (!apply || x.body?.ask !== 'below_zero') throw x;
-        if (!confirm(x.message)) return;
-        result = await send({ below_zero: 'ok' });
+        if (!apply || !['below_zero', 'reason'].includes(x.body?.ask)) throw x;
+        const more = {};
+        if (x.body.ask === 'reason') {
+          more.reason = (prompt(`${x.message}\n\nYour reason is kept in the history.`) || '').trim().slice(0, 200);
+          if (!more.reason) return;
+          try { result = await send(more); } catch (y) { if (y.body?.ask !== 'below_zero' || !confirm(y.message)) throw y; }
+        } else if (!confirm(x.message)) return;
+        result ||= await send({ ...more, below_zero: 'ok' });
       }
       if (apply) {
         // A record of a list made for this business: the module screens read their own data, so they load it again.

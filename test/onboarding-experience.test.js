@@ -109,3 +109,37 @@ test('onboarding export includes only this business memory and deletion removes 
   assert.deepEqual(await store.wsMemoryList(a.session.id), []);
   assert.equal((await store.wsMemoryList(b.session.id)).length, 1);
 });
+
+test('phone numbers and emails typed in the setup chat are hidden before they are saved; amounts and dates stay', async () => {
+  const { hideContacts } = await import('../server/onboarding.js');
+  assert.equal(hideContacts('Call Sara on +971 50 123 4567, 0501234567 or sara@shop.ae'), 'Call Sara on [phone hidden], [phone hidden] or [email hidden]');
+  for (const same of ['We made 1,250,000 in 2025 and 120000 in May', 'Since 2024-12-28, 40 orders a week at AED 350.00', 'Open 9-5, 7 days, 2 cities']) assert.equal(hideContacts(same), same);
+  const { call } = await owner('hidden-contacts');
+  await call('/api/session/consent', { agree: true });
+  await call('/api/session/answer', { text: 'My best client is on 050 123 4567.' });
+  const state = (await call('/api/session')).body;
+  assert.doesNotMatch(JSON.stringify(state), /123 4567/);
+  assert.match(state.messages.find(m => m.role === 'user').content, /\[phone hidden\]/);
+});
+
+test('the workspace can be made after one answer when Rodo is ready, and never from answers that said nothing', async () => {
+  const asked = await owner('build-when-asked');
+  await asked.call('/api/session/consent', { agree: true });
+  await asked.call('/api/session/answer', { text: 'I sell perfume. Build me orders, stock and customers.' });
+  await store.updateSession(asked.session.id, { ready: true });
+  assert.equal((await asked.call('/api/session')).body.canGenerate, true);
+  assert.equal((await asked.call('/api/session/generate', {})).status, 200);
+  const noise = await owner('random-typing');
+  await noise.call('/api/session/consent', { agree: true });
+  for (let i = 0; i < 6; i++) await noise.call('/api/session/answer', { text: 'asdkj qwe' });
+  await store.updateSession(noise.session.id, { ready: false, map_json: '{}' });
+  assert.equal((await noise.call('/api/session')).body.canGenerate, false);
+  assert.equal((await noise.call('/api/session/generate', {})).status, 409);
+});
+
+test('Rodo says what BaseLattice does not do, in setup and in the workspace, as the website does', async () => {
+  const { INTERVIEW_SYSTEM, NOT_DONE, FRAMEWORK_SCHEMA } = await import('../server/prompts.js');
+  assert.match(NOT_DONE, /card payments, run payroll, file tax returns/);
+  assert.ok(INTERVIEW_SYSTEM.includes(NOT_DONE));
+  assert.ok(FRAMEWORK_SCHEMA.required.includes('lists'));
+});

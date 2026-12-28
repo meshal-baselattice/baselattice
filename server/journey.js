@@ -76,7 +76,7 @@ export function installJourneyRoutes({ app, wrap, needPilot, limited }) {
   const view = async pilot => {
     const [profile, records, credits] = await Promise.all([store.wsProfile(pilot.id), store.wsList(pilot.id), store.assistantCredits(pilot.id)]);
     return { journey: journeyOf(profile), interview: { status: profile?.interview?.status || 'new' }, requirements: requirementSummary(records), changeRequests: changeRequests(records), stages: STAGES.map(k => ({ key: k, label: STAGE_LABELS[k] })), kinds: REQUIREMENT_KINDS,
-      usage: credits ? { left: Math.max(0, credits.left ?? 0), period: credits.period || null } : null };
+      usage: credits ? { left: Math.max(0, credits.left ?? 0), granted: credits.granted ?? 0, period: credits.period || null } : null };
   };
   app.get('/api/ws/journey', needPilot, wrap(async (req, res) => res.json(await view(req.pilot))));
 

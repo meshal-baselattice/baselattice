@@ -74,7 +74,7 @@ test('the card shows how many rows; the teammate path finds links and rows by na
   const { id, ks, av } = await workspace();
   const records = await store.wsList(id);
   const card = made.madeProposal(records, { op: 'add', type: 'made', list: 'stock.move', fields_json: JSON.stringify({ note: 'Opening Karama', items: [{ product: 'Kenneth Scott watch', qty: '1,200' }, { product: 'AV-2', qty: 5 }] }) }, { currency: 'AED' });
-  assert.equal(card.fields.Items, '2 rows');
+  assert.equal(card.fields.Items, 'Kenneth Scott watch × 1,200, Aviator × 5', 'what is on it, not how many rows');
   assert.deepEqual(card.values.items, [{ product: ks.id, qty: 1200 }, { product: av.id, qty: 5 }], 'a count with a thousands comma is a number');
   // Older replies may put the rows in lines_json when the list has one rows field.
   const old = made.madeProposal(records, { op: 'add', type: 'made', list: 'stock.move', fields_json: '{}', lines_json: JSON.stringify([{ product: 'KS-1', qty: 2 }]) }, {});

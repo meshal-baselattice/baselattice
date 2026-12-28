@@ -213,3 +213,84 @@ test('a module made before is corrected as it is read, once, and damaged goods n
   assert.deepEqual(once.rules.map(r => [r.sign, r.when.values, r.place, r.place_or]), [['remove', ['Sent', 'Returned'], 'place', undefined], ['add', ['Returned'], 'returned_to', 'place']]);
   assert.equal(tidySpec(once), once); assert.equal(old.rules.length, 1);
 });
+
+test('Rodo changes a saved order from chat, says what it was and is, and never guesses which one', async () => {
+  const w = await withSara();
+  const rec = ok(await w.p('/api/ws/made/r', order(w))).record, no = rec.values.order_no;
+  let said = await w.say(`change ${no}: status Sent`);
+  assert.match(said.content, new RegExp(`^Saved ${no}: Status New → Sent\\.`), said.content);
+  assert.doesNotMatch(said.content, /I've changed/);
+  assert.equal((await w.list('order'))[0].values.status, 'Sent');
+  assert.deepEqual((await w.stock()).at, { Dubai: 2, Sharjah: 7 });
+  said = await w.say(`change ${no}: status Sent`);
+  assert.match(said.content, /Nothing changed: .* already says that\./, said.content);
+  const live = await store.wsList(w.id), ask = id => made.madeProposal(live, { op: 'update', list: 'shop.order', id, fields_json: '{"status":"Cancelled"}' }, {});
+  assert.match(ask('ORD-9999').reason, /couldn’t find “ORD-9999”/);
+  assert.match(ask('').reason, /which one you mean/);
+});
+
+test('an order that left the stock is changed only with a reason, and the history keeps both', async () => {
+  const w = await withSara();
+  let rec = ok(await w.p('/api/ws/made/r', order(w, { status: 'Sent' }))).record;
+  const url = `/api/ws/made/r/${rec.id}`, items = [{ product: w.amber.id, qty: 1 }];
+  const asked = await w.p(url, { values: { items }, revision: rec.revision, asks: ['reason'] });
+  assert.deepEqual([asked.status, asked.body.ask], [409, 'reason']); assert.match(asked.body.error, /already left your stock\. Why are you changing Items\?/);
+  assert.deepEqual((await w.stock()).at, { Dubai: 2, Sharjah: 7 }, 'nothing saved');
+  rec = ok(await w.p(url, { values: { items }, revision: rec.revision, asks: ['reason'], reason: 'One was missing' })).record;
+  rec = ok(await w.p(url, { values: { status: 'Refused - returned' }, revision: rec.revision, asks: ['reason'] })).record;
+  const lines = ok(await w.p(`${url}/story`)).story.items.map(i => i.text);
+  assert.ok(lines.includes('Changed by the owner · Items: Amber Night × 2 → Amber Night × 1 · Reason: One was missing'), lines.join('\n'));
+  assert.ok(lines.includes('Changed by the owner · Status: Sent → Refused - returned'), 'a new status needs no reason');
+  // From chat the same: asked first, saved with the reason, and the waiting card is put away.
+  const next = ok(await w.p('/api/ws/made/r', order(w, { status: 'Sent' }))).record, no = next.values.order_no;
+  let said = await w.say(`change ${no}: items Amber Night x 1`);
+  assert.match(said.content, /Not saved yet: .* already left your stock\. Tell me why/, said.content);
+  said = await w.say(`change ${no}: items Amber Night x 1 because one broke`);
+  assert.match(said.content, /Saved .*Items Amber Night × 2 → Amber Night × 1/, said.content);
+  const waiting = ok(await w.p('/api/assistant')).messages.flatMap(m => m.actions || []).filter(a => a.state === 'new');
+  assert.equal(waiting.length, 0, 'no old card can undo it');
+});
+
+test('something given free is a row at price 0 and leaves the stock', async () => {
+  const { designSpec } = made;
+  assert.equal(typeof designSpec, 'function');
+  const w = await withSara();
+  ok(await w.p('/api/ws/made/r', order(w, { status: 'Sent', items: [{ product: w.amber.id, qty: 1 }, { product: w.amber.id, qty: 1 }] })));
+  assert.equal((await w.stock()).at.Dubai, 2, 'every row counts, sold or free');
+  assert.match(made.madeAddText(await store.wsList(w.id)), /Something given free .* price 0/);
+});
+
+test('the places the owner named are in their list from the start, once', async () => {
+  const w = await withSara();
+  const recs = await store.wsList(w.id), mod = recs.find(r => r.type === 'made_module' && r.key === 'shop');
+  const { cleanBooks } = await import('../server/books.js');
+  const fresh = cleanBooks([{ ...mod.spec, _books: [{ key: 'stock', label: 'Stock', item: 'product', place: 'location', places: ['Dubai', 'Sharjah', 'Dubai', 7] }], _rules: [] }]);
+  assert.deepEqual(fresh[0].books[0].places, ['Dubai', 'Sharjah']);
+  const n = (await w.list('location')).length;
+  await store.wsUpdate(w.id, 'made_module', mod.id, { spec: { ...mod.spec, books: mod.spec.books.map(b => ({ ...b, places: ['Dubai', 'Ajman'] })) } }, mod.revision);
+  await made.firstPlaces(w.id, ['shop']);
+  assert.equal((await w.list('location')).length, n, 'a list with places in it is left alone');
+  for (const r of await store.wsList(w.id)) if (r.type === 'made' && r.entity === 'location') await store.wsDelete(w.id, 'made', r.id, r.revision);
+  await made.firstPlaces(w.id, ['shop']); await made.firstPlaces(w.id, ['shop']);
+  assert.deepEqual((await w.list('location')).map(r => r.values.name).sort(), ['Ajman', 'Dubai']);
+});
+
+test('what was added is said in the language of the chat, and no list says orders arrive by themselves', async () => {
+  const { langOf, addedWords } = await import('../server/said.js'), { tidySpec } = await import('../server/spec-tidy.js');
+  assert.deepEqual(['add an order', 'أضف طلب', 'ഓർഡർ ചേർക്കുക'].map(langOf), ['en', 'ar', 'ml']);
+  assert.equal(addedWords('en', 1, 'Orders', 2), 'Added 1 to Orders (2 rows).');
+  for (const l of ['ar', 'ml']) assert.doesNotMatch(addedWords(l, 1, 'Orders', 2).replace('Orders', ''), /[a-z]/i);
+  const spec = tidySpec({ entities: [{ key: 'order', intro: 'Every order. WhatsApp orders appear here automatically.', empty: 'Add the orders you get on WhatsApp.', fields: [] }] });
+  assert.deepEqual([spec.entities[0].intro, spec.entities[0].empty], ['Every order.', 'Add the orders you get on WhatsApp.']);
+  assert.equal(tidySpec(spec), spec);
+});
+
+test('an import refuses prices below zero or missing, and shows each price that changes', async () => {
+  const { planImport } = await import('../server/delivery.js');
+  const entity = { key: 'product', base: 'item', title: 'name', plural: 'Products', name: 'Product', fields: [{ key: 'name', label: 'Name', type: 'text', required: true }, { key: 'price', label: 'Price', type: 'money' }] };
+  const records = [{ type: 'made', id: 'p1', app: 'shop', entity: 'product', values: { name: 'Amber Night', price: 200 } }];
+  const plan = planImport({ entity, appKey: 'shop', rows: [['Name', 'Price'], ['Amber Night', '250'], ['Oud', '-5'], ['Rose', ''], ['Musk', '90']], records, fileHash: 'x' });
+  assert.deepEqual(plan.rows.map(r => r.status), ['update', 'invalid', 'invalid', 'new']);
+  assert.deepEqual(plan.rows.map(r => r.why), ['', 'Price is below zero (-5.00).', 'Price is empty or not an amount.', '']);
+  assert.deepEqual(plan.priceChanges, [{ label: 'Amber Night', text: 'Price 200.00 → 250.00' }]);
+});
