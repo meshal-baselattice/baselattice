@@ -31,6 +31,9 @@ const make = async (set, code = null) => { const s = await store.createSession(s
 test('ten clients in: the next visitor joins early access; codes and people already started still work', async () => {
   const going = client();
   assert.equal((await going('/api/session/start', {})).body.ok, true);
+  assert.equal((await accessNow()).used, 0, 'opening the page takes no place');
+  await going('/api/session/consent', { agree: true });
+  assert.equal((await accessNow()).used, 1);
   for (let i = 0; i < 8; i++) await make({ status: 'confirmed' });
   assert.equal((await client()('/api/session/start')).body.open, true, 'nine taken, one left');
   await make({ status: 'confirmed' });

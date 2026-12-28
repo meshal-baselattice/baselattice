@@ -9,7 +9,7 @@ import * as store from './store.js';
 
 export const ACCESS_DEFAULTS = Object.freeze({ mode: 'prod', max: 10, since: '2026-12-28T10:00:00.000Z' });
 export const MAX_PLACES = 1000;
-// An interview holds a place while it is going: from the first minutes, then for two days after its last answer.
+// An interview holds a place while it is going: from the privacy step, then for two days after its last answer.
 const FRESH_MS = 30 * 60e3, GOING_MS = 48 * 3600e3;
 
 export async function accessSetting() {
@@ -34,7 +34,7 @@ export async function accessNow(now = Date.now()) {
   }
   const onboarded = real.filter(s => s.status === 'confirmed').length;
   const going = real.filter(s => s.status !== 'confirmed'
-    && (now - Date.parse(s.created_at) < FRESH_MS || ((s.turns || 0) > 0 && now - Date.parse(s.updated_at || s.created_at) < GOING_MS))).length;
+    && ((s.status !== 'consent' && now - Date.parse(s.created_at) < FRESH_MS) || ((s.turns || 0) > 0 && now - Date.parse(s.updated_at || s.created_at) < GOING_MS))).length;
   const used = onboarded + going, full = used >= setting.max;
   return { ...setting, onboarded, going, used, left: Math.max(0, setting.max - used), full, open: setting.mode === 'prod' && !full };
 }
