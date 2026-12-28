@@ -227,6 +227,17 @@ Stock is the first use (products per warehouse); the same shape fits seats, room
   does not save it and says why; a WhatsApp order that comes in by itself is saved and said. Stock below zero is
   always an alert in Attention (level bad), unless every rule that takes from the book is `allow`.
   A renderer that does not know `ask` shows the error and the save does not happen.
+- **Goods that come back (28 Dec 2026).** A rule may have `place_or`, a second place field used when `place` is empty.
+  When an order's status has a choice such as Returned or Refused that no rule reads, the server adds a `returned_to`
+  link ("Returned to", the same list as the place that sent it), keeps the goods as sent, and adds a rule that brings
+  them back at `returned_to`, else the place that sent them. Both movements stay in `moves`. Choices that say the
+  goods are damaged or lost bring nothing back. This is also done for modules made before (`server/spec-tidy.js`).
+- **Quantities on an order (28 Dec 2026).** On a list with base `order`, a quantity (a field or a lines column) must be
+  more than 0: 400 with `{ error: "<label> must be more than 0." }`. A lines field with `rows_from` may keep a 0.
+- **`start` on a date field (28 Dec 2026).** The same text as a date `formula` (`add_days(order_date, 1)`), but only
+  where the date begins: the server fills it when it is empty and the person can change it. `compute` returns it. A
+  delivery, pickup or dispatch date is always `start`, never `formula`. A renderer that does not know `start` shows a
+  normal date field, and the server fills it on save.
 - Later, with the same shape: transfers between places (one rule removes from one place, one adds to
   the other).
 

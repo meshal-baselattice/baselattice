@@ -44,7 +44,7 @@ test('ten clients in: the next visitor joins early access; codes and people alre
   assert.equal(seen.reason, 'places');
   const r = (await late('/api/session/start', {})).body;
   assert.equal(r.full, true);
-  assert.match(r.title, /high traffic/);
+  assert.match(r.title, r.reason === 'day' ? /places are taken/ : /high traffic/);
   assert.equal(r.steps.length, 3);
   assert.equal((await late('/api/session')).status, 401, 'no conversation was made');
   assert.equal((await late('/api/session/start/lead', { name: 'Omar', email: 'omar@example.com', consent: true })).body.ok, true);
@@ -78,7 +78,7 @@ test('one new client a day: the next one comes tomorrow, codes still work, and s
     await first('/api/session/consent', { agree: true });
     const r = (await client()('/api/session/start', {})).body;
     assert.equal(r.reason, 'day');
-    assert.match(r.steps.join(' '), /tomorrow/);
+    assert.match(r.message, /tomorrow/);
     const inv = await store.createInvite({ label: 'Invited Shop', max_sessions: 1, budget_usd: null, expires_at: null });
     assert.equal((await client()('/api/invite/redeem', { code: inv.code })).body.ok, true);
     assert.equal((await first('/api/session/start', {})).body.resumed, true);

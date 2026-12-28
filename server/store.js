@@ -1,3 +1,4 @@
+import { tidySpec } from './spec-tidy.js';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { memoryKV, dynamoKV, ConditionFailed } from './kv.js';
@@ -690,15 +691,17 @@ function withAssignee(record, members) {
   const member = record.assigneeId && members.find(m => m.id === record.assigneeId);
   return member ? { ...record, assignee: member.name } : record;
 }
+// A module's design as it is used: with the server's own corrections (spec-tidy.js).
+const tidyModule = r => { if (r?.type !== 'made_module' || !r.spec) return r; const spec = tidySpec(r.spec); return spec === r.spec ? r : { ...r, spec }; };
 export async function wsList(id) {
   // Read the legacy unit before records: a simultaneous deletion followed by a
   // default change must not relabel a record from the earlier snapshot.
   const profile = await wsProfile(id), rows = await wsRawList(id), members = rows.filter(r => r.type === 'member');
-  return rows.map(r => withAssignee(hasMonetaryAmount(r) && !r.currency ? { ...r, currency: profile?.currency || 'AED', currencyBasis: 'Workspace currency of legacy record; no conversion performed' } : r, members));
+  return rows.map(tidyModule).map(r => withAssignee(hasMonetaryAmount(r) && !r.currency ? { ...r, currency: profile?.currency || 'AED', currencyBasis: 'Workspace currency of legacy record; no conversion performed' } : r, members));
 }
 export async function wsGet(id, type, rid) {
   const profile = MONEY_FIELDS[type] ? await wsProfile(id) : null;
-  let record = await wsRawGet(id, type, rid);
+  let record = tidyModule(await wsRawGet(id, type, rid));
   if (record && hasMonetaryAmount(record) && !record.currency) record = { ...record, currency: profile?.currency || 'AED', currencyBasis: 'Workspace currency of legacy record; no conversion performed' };
   return record?.type === 'task' ? withAssignee(record, (await wsRawList(id)).filter(r => r.type === 'member')) : record;
 }

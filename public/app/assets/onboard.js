@@ -38,12 +38,14 @@ const localNow = () => { const d = new Date(), p = n => String(n).padStart(2, '0
   return j;
 }
 
-const STEPS = ['Access', 'Privacy', 'Your business', 'Your workspace'];
+// The founder, 28 Dec 2026: privacy first, then the business, then the workspace is ready, and only then the sign-in.
+const STEPS = ['Privacy', 'Your business', 'Your workspace', 'Sign-in'];
 function stepper(now) {
+  $('stepper').hidden = now < 0; // before the first step there is nothing to count
   $('stepper').innerHTML = STEPS.map((t, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}>${t}</li>`).join('');
-  $('where').textContent = `Step ${now + 1} of 4: ${STEPS[now]}`;
-  document.body.classList.toggle('chat-mode', now === 2);
-  $('nav-tools')?.toggleAttribute('hidden', now !== 2);
+  $('where').textContent = now < 0 ? '' : `Step ${now + 1} of 4: ${STEPS[now]}`;
+  document.body.classList.toggle('chat-mode', now === 1);
+  $('nav-tools')?.toggleAttribute('hidden', now !== 1);
   if (typeof syncCompact === 'function') syncCompact();
 }
 
@@ -127,8 +129,8 @@ async function checkGeneration() {
 const genWaitText = () => S?.login?.hasPassword ? 'Usually about a minute. We’ll email you when it’s ready.' : 'Usually about a minute.';
 function genLoginHtml() {
   const L = S.login || {};
-  // Begun from Start (no invitation): the email, confirmed with a code, is the sign-in. No password.
-  if (needsDetails()) return detailsHtml();
+  // Begun from Start (no invitation): nothing is asked while they wait; the sign-in comes once the workspace is ready.
+  if (needsDetails()) return '';
   if (L.verified && !L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p>I’ll email <b>${esc(L.email)}</b> when your workspace is ready. Sign in any time with a code sent there.</p></div>`;
   if (L.hasPassword) return `<div class="gw-login is-set" id="gen-login"><p><b>Your sign-in is set.</b> We’ll email ${esc(L.email)} when your workspace is ready. Come back any time and sign in with your email and password. You can close this page.</p></div>`;
   return `<form class="gw-login" id="gen-login" novalidate>
@@ -158,7 +160,7 @@ function bindGenLogin() {
   });
 }
 /* ---------- your details (a conversation begun from Start) ----------
-   Name, email and phone while the plan is written; the email is confirmed with a 6-digit code and
+   Name, email and phone once the workspace is ready; the email is confirmed with a 6-digit code and
    becomes the sign-in. The same step as the iPhone app (OwnerDetailsCard). Kept here while typing, so
    nothing is lost when the plan finishes and the page changes. */
 const needsDetails = () => !!S?.login && S.login.verified !== true && !S.login.emailLocked;
@@ -221,13 +223,13 @@ function bindDetails() {
     } catch (error) { err(error.message); num.value = ''; details.code = ''; num.focus(); $('od-go').disabled = false; $('od-go').textContent = 'Confirm my email'; }
   });
 }
-// The plan finished before the email was confirmed: the details first, then the workspace.
+// The workspace is ready: now the sign-in, then it opens.
 function renderDetailsStep() {
   stepper(3);
   view.innerHTML = `<div class="narrow card ob-start ob-details">
     <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
     <h2>Your workspace is ready</h2>
-    <p class="sub">Before I open it, tell me your email: it is how you sign in, from any device.</p>
+    <p class="sub">Last step: set up your sign-in, then I’ll open it. You can come back to it from any device.</p>
     ${detailsHtml()}</div>`;
   bindDetails();
 }
@@ -254,7 +256,7 @@ async function loadWaitReads() {
   } catch { /* the wait still works without them */ }
 }
 function renderGenerating() {
-  stepper(3);
+  stepper(2);
   document.body.classList.add('deck-mode');
   view.setAttribute('aria-busy', 'false');
   const redraft = !!S.framework;
@@ -264,16 +266,15 @@ function renderGenerating() {
   view.innerHTML = `<div class="deck dk-chat iv">
     ${deckHead(redraft ? 'writing your plan…' : 'setting up your workspace…')}
     <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m setting up your workspace now.'}</p></div></div>
-    <section class="dk-sheet dk-in gw-sheet${needsDetails() ? ' gw-ask' : ''}" aria-labelledby="gen-h">
+    <section class="dk-sheet dk-in gw-sheet" aria-labelledby="gen-h">
       <div class="dk-sheet-in">
         <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span>
         <h2 class="gw-title" id="gen-h">${redraft ? 'Updating your plan' : 'Setting up your workspace'}</h2>
         <p class="gw-sub" id="gen-status" role="status" aria-live="polite">${genWaitText()}</p>
         <p class="gw-time"><span class="gw-dot" aria-hidden="true"></span><span id="gen-elapsed" aria-label="Time so far">${generationWaitTime()}</span></p>
         <p class="msg" id="gen-connection" hidden></p>
-        ${needsDetails() ? genLoginHtml() : ''}
         <div class="gw-reads" id="gen-reads" hidden></div>
-        ${needsDetails() ? '' : genLoginHtml()}
+        ${genLoginHtml()}
       </div>
       <div class="gw-acts"><button class="linkbtn" id="gen-check" type="button">Check now</button><button class="linkbtn" id="gen-later" type="button" hidden>Continue later</button></div>
     </section></div>`;
@@ -293,7 +294,7 @@ let genTick = 0;
    it, for a plan written before), gets a one-use sign-in link and goes straight in. */
 let openingBusy = false;
 function renderOpening() {
-  stepper(3);
+  stepper(2);
   document.body.classList.add('deck-mode');
   view.innerHTML = `<div class="deck dk-chat iv">
     ${deckHead('setting up your workspace…')}
@@ -335,7 +336,7 @@ async function openWorkspace() {
 
 /* ---------- step 2: privacy ---------- */
 function renderConsent() {
-  stepper(1);
+  stepper(0);
   document.body.classList.add('deck-mode');
   // Rodo says hello in the middle; the privacy points and the agreement sit in a bottom sheet.
   view.innerHTML = `<div class="deck sp-page">
@@ -494,7 +495,7 @@ function renderInterview() {
   const oldThread = $('thread');
   threadKeep = oldThread && !oldThread.classList.contains('iv-opening') ? { top: oldThread.scrollTop, follow: nearEnd(oldThread), count: shownMsgs, sending } : null;
   releaseMapFocus(false);
-  stepper(2);
+  stepper(1);
   // Welcome until the first answer; then the conversation.
   const welcome = !S.messages.some(m => m.role === 'user');
   const entering = wasWelcome === true && !welcome;
@@ -1194,7 +1195,7 @@ function bindPilotAccess() {
 
 function renderFullPlan() {
   clearTimeout(pilotAccessTimer);
-  stepper(3);
+  stepper(2);
   const f = S.framework?.data;
   if (!f) { S.status = 'interview'; return renderInterview(); }
   const confirmed = S.framework.confirmed;
@@ -1511,7 +1512,7 @@ function bindDeckHead() {
 function renderFramework() {
   if (fullPlan) return renderFullPlan();
   clearTimeout(pilotAccessTimer);
-  stepper(3);
+  stepper(2);
   const f = S.framework?.data;
   if (!f) { S.status = 'interview'; return renderInterview(); }
   document.body.classList.add('deck-mode');
@@ -1872,7 +1873,7 @@ view.addEventListener('click', async e => {
    a 6-digit code sent to your email (or your password), or use an invitation code. */
 const signinToken = new URLSearchParams(location.search).get('signin') || '';
 function signedOut(focus = 'start') {
-  stepper(0); $('where').textContent = '';
+  stepper(-1);
   $('save-exit').hidden = true;
   view.setAttribute('aria-busy', 'false');
   view.innerHTML = `<div class="narrow card ob-start">
@@ -1913,8 +1914,6 @@ function startFull({ title, message, steps, reason } = {}) {
     <form id="lead" novalidate>
       <div class="field"><label for="ld-name">Your name</label><input id="ld-name" autocomplete="name" required></div>
       <div class="field"><label for="ld-email">Email</label><input id="ld-email" type="email" autocomplete="email" required></div>
-      <div class="field"><label for="ld-phone">Phone (optional)</label><input id="ld-phone" type="tel" autocomplete="tel"></div>
-      <div class="field"><label for="ld-business">Business (optional)</label><input id="ld-business" autocomplete="organization"></div>
       <label class="check"><input type="checkbox" id="ld-ok"> <span>You can store these details and contact me.</span></label>
       <p class="msg err" id="ld-err" role="alert" hidden></p>
       <button class="btn block" id="ld-go" type="submit" disabled>Send my details</button>
@@ -1925,7 +1924,7 @@ function startFull({ title, message, steps, reason } = {}) {
     e.preventDefault(); ready(); if ($('ld-go').disabled) return;
     const name = $('ld-name').value.trim(), out = $('ld-err'); out.hidden = true; $('ld-go').disabled = true; $('ld-go').textContent = 'Sending…';
     try {
-      await api('/api/session/start/lead', { name, email: $('ld-email').value.trim(), phone: $('ld-phone').value.trim(), business: $('ld-business').value.trim(), consent: true });
+      await api('/api/session/start/lead', { name, email: $('ld-email').value.trim(), consent: true });
       view.innerHTML = `<div class="narrow card ob-start"><h2>Thanks, ${esc(name.split(/\s+/)[0])}</h2><p class="sub">${reason === 'places' || reason === 'test' ? 'You’re on the early access list. We’ll email you an invitation code when a place opens.' : 'We have your details and will get back to you, usually within a day.'}</p><a class="btn block" href="/">Done</a></div>`;
     } catch (error) { out.textContent = error.message; out.hidden = false; $('ld-go').disabled = false; $('ld-go').textContent = 'Send my details'; }
   });

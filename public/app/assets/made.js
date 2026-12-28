@@ -117,6 +117,7 @@
   const upsert = rec => { V.records = [...V.records.filter(r => r.id !== rec.id), rec]; };
   const NEW_REF = '__new__'; // the "+ New …" choice in a link field
   let dirtyFor = null; // the record whose form has typed work not saved yet
+  let typed = null; // what was typed when Save was pressed, so a save that is refused gives it all back
   let dirtyHref = ''; // where that form is
   /* B101: every way out of a form with typed work asks first, as its own Back and Cancel do: the tab bar, the sidebar,
      any link, the browser's Back (and a phone's swipe back), and closing or reloading the tab. Kept, the form stays as
@@ -819,7 +820,8 @@
   /* A long form shows what matters first: needed fields, filled ones, item rows and figures, and the first few
      others; the rest of the empty, optional ones fold under "More details" (case 02, row 60: ~3 phone screens). */
   function fieldsBlock(e, rec, fixed, only) {
-    const vals = rec ? rec.values : editing === 'new' ? copyFrom : null;
+    const kept = typed && dirtyFor === editing && typed.id === editing && typed.list === e.key ? typed.values : null;
+    const vals = kept ? { ...rec?.values, ...kept } : rec ? rec.values : editing === 'new' ? copyFrom : null;
     const all = e.fields.filter(f => !f.book || (rec && !rec.books?.length));
     const one = f => input(f, vals?.[f.key], { fixed: fixed.has(f.key), only: f.key === e.lock?.field ? only : null });
     if (all.length <= 8) return `<div class="mf-fields">${all.map(one).join('')}</div>`;
@@ -827,7 +829,7 @@
     // What a worked-out figure or date is made from stays in view, so it can be worked out (case 02 row 102: a warranty
     // end from the claim type folded away). Names only: the server checks the formulas.
     const used = new Set(e.fields.flatMap(f => (f.formula ? String(f.formula).match(/[a-z][a-z0-9_]*/g) || [] : [])));
-    const keep = new Set(all.filter(f => f.required || filled(f) || f.type === 'lines' || f.formula || f.rollup || used.has(f.key) || f.key === e.title || fixed.has(f.key)).map(f => f.key));
+    const keep = new Set(all.filter(f => f.required || filled(f) || f.type === 'lines' || f.formula || f.rollup || f.start || used.has(f.key) || f.key === e.title || fixed.has(f.key)).map(f => f.key));
     for (const f of all) { if (keep.size >= 6) break; keep.add(f.key); }
     const later = all.filter(f => !keep.has(f.key));
     if (later.length < 2) return `<div class="mf-fields">${all.map(one).join('')}</div>`;
@@ -1790,7 +1792,7 @@
     });
     const formOf = () => { const p = query(), m = modOf(p.get('m'))?.spec, en = m && (m.entities.find(x => x.key === p.get('e')) || m.entities[0]); return en ? { m, en } : null; };
     if (formEl && formOf()) figures(formEl, formOf().m, formOf().en);
-    formEl?.addEventListener('input', () => { if (dirtyFor !== editing) dirtyHref = location.href; dirtyFor = editing; });
+    formEl?.addEventListener('input', () => { if (dirtyFor !== editing) { dirtyHref = location.href; typed = null; } dirtyFor = editing; });
     /* A linked record that does not exist yet (the order's customer) is added right here, from its name, without
        leaving the form: what the owner typed stays. Any list Rodo makes works the same way. */
     formEl?.addEventListener('focusin', ev => { if (ev.target instanceof HTMLSelectElement && ev.target.value !== NEW_REF) ev.target.dataset.was = ev.target.value; });
@@ -1846,13 +1848,15 @@
       const rec = editing === 'new' ? null : byId(editing);
       // A saved record sends only what the person changed, so a value nobody touched is never emptied (B98).
       const values = rec ? changedOnly(en, all, rec.values || {}) : all;
+      if (dirtyFor !== editing) dirtyHref = location.href;
+      dirtyFor = editing; typed = { id: editing, list: en.key, values: all };
       act('save', async () => {
         const send = extra => (rec ? A.call(`/api/ws/made/r/${encodeURIComponent(rec.id)}`, { values, revision: rec.revision, ...extra }) : A.call('/api/ws/made/r', { app: m.key, entity: en.key, values, ...extra }));
         let out;
         // B92: taking stock below zero is asked first; the server says what is short.
         try { out = await send({}); } catch (x) { if (x.body?.ask !== 'below_zero' || !confirm(x.message)) throw x; out = await send({ below_zero: 'ok' }); }
         upsert(out.record); if (out.copy) upsert(out.copy);
-        dirtyFor = null; editFor = null; copyFrom = null;
+        dirtyFor = null; typed = null; editFor = null; copyFrom = null;
         // The story says what this save changed at once, not after a reload (B95).
         if (rec && story?.id === rec.id) loadStory(rec.id);
         if (openAs(en) === 'page') {
@@ -2102,7 +2106,7 @@
   function figures(formEl, m, en) {
     const lines = en.fields.filter(f => f.type === 'lines');
     const moves = (m.rules || []).some(r => r.entity === en.key);
-    const calc = moves || en.fields.some(f => f.fill_from || f.fill_by || f.formula || f.rollup) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula));
+    const calc = moves || en.fields.some(f => f.fill_from || f.fill_by || f.formula || f.rollup || f.start) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula));
     const isNew = editing === 'new';
     if (!calc && !isNew) return;
     let timer = null, seq = 0;
@@ -2116,6 +2120,12 @@
           const el = formEl.querySelector(`#mf-f-${CSS.escape(f.key)}`), sum = formEl.querySelector(`[data-mf-sum="${CSS.escape(f.key)}"]`), text = out[f.key] == null ? '' : show(f, out[f.key], null);
           if (el) el.value = text;
           if (sum) sum.textContent = text || '–';
+          continue;
+        }
+        // A day that starts from another (delivery the day after the order) is filled in and stays the person's to change.
+        if (f.start) {
+          const el = formEl.elements[f.key];
+          if (el && out[f.key] && (!el.value || el.dataset.auto === el.value) && document.activeElement !== el) { el.value = out[f.key]; el.dataset.auto = out[f.key]; el.closest('.mf-date')?.removeAttribute('data-empty'); }
           continue;
         }
         if (f.type !== 'lines') { hint(formEl.elements[f.key], f, out[f.key]); continue; }
@@ -2137,6 +2147,8 @@
     };
     const run = async (fresh = false) => {
       const n = ++seq, { values, trs } = formValues(formEl, en);
+      // A day the form filled in itself follows the day it starts from, until the person picks their own.
+      for (const f of en.fields) if (f.start && formEl.elements[f.key]?.dataset.auto && formEl.elements[f.key].dataset.auto === values[f.key]) delete values[f.key];
       let out, short = [];
       try { const res = await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(editing && editing !== 'new' && { id: editing }), ...(fresh && { fresh: true }) }); out = res?.values || {}; short = res?.short || []; } catch { return; }
       if (n !== seq || !formEl.isConnected) return;

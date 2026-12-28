@@ -69,7 +69,7 @@ export function cleanBooks(modules, others = [], unalias = (a, b) => [a, b]) {
         if (b) { const c = f.type === 'lines' ? (f.columns || []).find(x => x.key === b) : null; return c ? { path: `${a}.${b}`, lines: a, field: c } : null; }
         return f.type === 'lines' ? null : { path: a, lines: '', field: f };
       };
-      const item = at(r.item), qty = at(r.qty), place = r.place ? at(r.place) : null;
+      const item = at(r.item), qty = at(r.qty), place = r.place ? at(r.place) : null, other = r.place && r.place_or ? at(r.place_or) : null;
       if (!item || item.field.type !== 'ref' || item.field.ref !== book.item) continue;
       if (!qty || !numeric(qty.field) || (item.lines && qty.lines !== item.lines) || (!item.lines && qty.lines)) continue;
       if (r.place && (!place || place.field.type !== 'ref' || place.field.ref !== book.place || (place.lines && place.lines !== item.lines))) continue;
@@ -80,7 +80,7 @@ export function cleanBooks(modules, others = [], unalias = (a, b) => [a, b]) {
         if (!w || !vals.length) continue;
         when = { field: w.key, values: [...new Set(vals)] };
       }
-      rules.push({ entity: e.key, book: book.full, kind: r.kind, sign: r.sign, item: item.path, qty: qty.path, place: place?.path || '', when, label: clip(r.label, 60) || `${e.plural}: ${r.sign === 'add' ? 'adds' : 'removes'} ${r.kind === 'reserved' ? 'reserved' : 'stock'}`,
+      rules.push({ entity: e.key, book: book.full, kind: r.kind, sign: r.sign, item: item.path, qty: qty.path, place: place?.path || '', ...(other && !other.lines && !place.lines && other.field.type === 'ref' && other.field.ref === book.place && { place_or: other.path }), when, label: clip(r.label, 60) || `${e.plural}: ${r.sign === 'add' ? 'adds' : 'removes'} ${r.kind === 'reserved' ? 'reserved' : 'stock'}`,
         // B92: what a save that takes it below zero does: "warn" (the default, not stored), "block" or "allow".
         ...(['block', 'allow'].includes(r.below_zero) && { below_zero: r.below_zero }) });
     }
@@ -124,7 +124,8 @@ export function movements(records, specs, { sandbox = false } = {}) {
         const item = row?.[col(rule.item)];
         const qty = Number(row?.[col(rule.qty)]);
         if (typeof item !== 'string' || !item || !Number.isFinite(qty) || qty === 0) return;
-        const place = rule.place ? (rule.place.includes('.') ? row?.[col(rule.place)] : v[rule.place]) : '';
+        // place_or: the place when the first is left empty (goods that came back went to the place that sent them).
+        const place = (rule.place ? (rule.place.includes('.') ? row?.[col(rule.place)] : v[rule.place]) : '') || (rule.place_or ? v[rule.place_or] : '');
         moves.push({ book: rule.book, item, place: typeof place === 'string' ? place : '', kind: rule.kind, qty: rule.sign === 'remove' ? -qty : qty,
           source: { id: r.id, app: r.app, entity: r.entity }, label: rule.label, at: r.updated_at || r.created_at || '' });
       });

@@ -55,7 +55,7 @@ async function workspace() {
   const specs = made.designSpec({ intro: '', cannot: [], modules: [
     M('shop', 'Orders & stock', [
       { ...E('order', 'Order', 'Orders', 'order_no', [F('order_no', 'Order no', 'text', { number_format: 'ORD-{seq:4}' }), F('date', 'Date', 'date', { required: true }), ref('customer', 'Customer', 'customers.customer', { required: true }), F('phone', 'Phone', 'phone'), ref('location', 'Send from', 'location', { required: true }),
-        F('status', 'Status', 'select', { required: true, options: ['New', 'Sent', 'Cancelled'] }), F('items', 'Items', 'lines', { list: false, required: true, columns: [col('product', 'Product', 'ref', 'product'), col('qty', 'Quantity', 'number')] })]), base: 'order', role: 'sale' },
+        F('status', 'Status', 'select', { required: true, options: ['New', 'Sent', 'Refused - returned', 'Cancelled'] }), F('delivery_date', 'Delivery date', 'date', { formula: 'add_days(date, 1)' }), F('due', 'Payment due', 'date', { formula: 'add_days(date, 30)' }), F('items', 'Items', 'lines', { list: false, required: true, columns: [col('product', 'Product', 'ref', 'product'), col('qty', 'Quantity', 'number')] })]), base: 'order', role: 'sale' },
       E('product', 'Product', 'Products', 'name', [F('name', 'Name', 'text', { required: true }), F('available', 'Available', 'number', { book: 'stock:available' })]),
       E('location', 'City', 'Cities', 'name', [F('name', 'Name', 'text', { required: true })]),
       E('adjustment', 'Stock change', 'Stock changes', 'product', [ref('product', 'Product', 'product', { required: true }), ref('location', 'City', 'location', { required: true }), F('qty', 'Quantity', 'number', { required: true })])],
@@ -153,4 +153,63 @@ test('only Rodo’s own words about saving go; the rest of his message stays', a
   assert.equal(saveClaimsOut("I'm adding this order. Dubai delivery usually takes a day."), 'Dubai delivery usually takes a day.');
   assert.equal(saveClaimsOut('Done. I’ve saved it for Sara.\nShe still owes AED 200.'), 'Done.\nShe still owes AED 200.');
   for (const same of ['I added up your sales: AED 900.', 'Shall I add a delivery date?', 'You have 3 orders to send today.']) assert.equal(saveClaimsOut(same), same);
+});
+
+const order = (w, extra = {}) => ({ app: 'shop', entity: 'order', values: { date: '2026-12-28', customer: w.sara.id, location: w.dubai.id, status: 'New', items: [{ product: w.amber.id, qty: 2 }], ...extra } });
+async function withSara() {
+  const w = await workspace();
+  await made.startFreshIfNeeded(w.id, 'customers');
+  w.sara = ok(await w.p('/api/ws/made/r', { app: 'customers', entity: 'customer', values: { name: 'Sara', phone: '0501234567' } })).record;
+  w.stock = async () => { const v = ok(await w.p('/api/ws/made')), b = v.records.find(r => r.id === w.amber.id).books[0]; return { at: Object.fromEntries(b.by_place.map(x => [x.name, x.on_hand])), moves: b.moves.map(m => m.label) }; };
+  return w;
+}
+
+test('a quantity on an order is above zero, on a new order, a change and a card from chat', async () => {
+  const w = await withSara();
+  for (const qty of [-2, 0]) {
+    const r = await w.p('/api/ws/made/r', order(w, { items: [{ product: w.amber.id, qty }] }));
+    assert.deepEqual([r.status, r.body.error], [400, 'Quantity must be more than 0.']);
+  }
+  const saved = ok(await w.p('/api/ws/made/r', order(w))).record;
+  const change = await w.p(`/api/ws/made/r/${saved.id}`, { values: { items: [{ product: w.amber.id, qty: -4 }] }, revision: saved.revision });
+  assert.equal(change.status, 400);
+  assert.equal(made.madeProposal(await store.wsList(w.id), { op: 'add', list: 'shop.order', fields_json: JSON.stringify({ date: '2026-12-28', customer: 'Sara', location: 'Dubai', status: 'New', items: [{ product: 'Amber Night', qty: -1 }] }) }, {}).reason, 'Quantity must be more than 0.');
+  const said = await w.say('add order for Sara from Dubai with rows: Amber Night x 0');
+  assert.match(said.content, /Not saved to Orders: Quantity must be more than 0\./, said.content);
+  assert.doesNotMatch(said.content, /I'm adding/);
+  await w.add('adjustment', { product: w.amber.id, location: w.dubai.id, qty: -1 });
+  assert.equal((await w.stock()).at.Dubai, 3, 'a stock change may still take stock away');
+});
+
+test('a refused order comes back to the city chosen, else to the one that sent it, and every movement stays', async () => {
+  const w = await withSara();
+  let rec = ok(await w.p('/api/ws/made/r', order(w, { status: 'Sent' }))).record;
+  assert.deepEqual((await w.stock()).at, { Dubai: 2, Sharjah: 7 });
+  rec = ok(await w.p(`/api/ws/made/r/${rec.id}`, { values: { status: 'Refused - returned' }, revision: rec.revision })).record;
+  assert.deepEqual((await w.stock()).at, { Dubai: 4, Sharjah: 7 });
+  ok(await w.p(`/api/ws/made/r/${rec.id}`, { values: { returned_to: w.sharjah.id }, revision: rec.revision }));
+  const now = await w.stock();
+  assert.deepEqual(now.at, { Dubai: 2, Sharjah: 9 });
+  assert.equal(now.moves.filter(l => l === 'Came back').length, 1); assert.equal(now.moves.length, 4, 'two counts, sent and back');
+});
+
+test('a delivery date starts the day after the order and can be changed; a payment due date stays worked out', async () => {
+  const w = await withSara();
+  const spec = (await store.wsList(w.id)).find(r => r.type === 'made_module' && r.key === 'shop').spec, field = k => spec.entities[0].fields.find(f => f.key === k);
+  assert.deepEqual([field('delivery_date').start, field('delivery_date').formula, field('due').formula], ['add_days(date, 1)', undefined, 'add_days(date, 30)']);
+  const seen = ok(await w.p('/api/ws/made/compute', { app: 'shop', entity: 'order', values: { date: '2026-12-28' }, fresh: true }));
+  assert.equal(seen.values.delivery_date, '2026-12-29');
+  let rec = ok(await w.p('/api/ws/made/r', order(w))).record;
+  assert.equal(rec.values.delivery_date, '2026-12-29');
+  rec = ok(await w.p(`/api/ws/made/r/${rec.id}`, { values: { delivery_date: '2027-01-02' }, revision: rec.revision })).record;
+  assert.deepEqual([rec.values.delivery_date, rec.values.due], ['2027-01-02', '2027-01-27']);
+});
+
+test('a module made before is corrected as it is read, once, and damaged goods never come back into stock', async () => {
+  const { tidySpec } = await import('../server/spec-tidy.js');
+  const old = { key: 'shop', entities: [{ key: 'order', base: 'order', fields: [{ key: 'place', label: 'From', type: 'ref', ref: 'shop.city' }, { key: 'status', label: 'Status', type: 'select', options: ['Sent', 'Returned', 'Returned damaged'] }] }],
+    rules: [{ entity: 'order', book: 'shop.stock', kind: 'on_hand', sign: 'remove', item: 'items.product', qty: 'items.qty', place: 'place', when: { field: 'status', values: ['Sent'] }, label: 'Sent' }] };
+  const once = tidySpec(old);
+  assert.deepEqual(once.rules.map(r => [r.sign, r.when.values, r.place, r.place_or]), [['remove', ['Sent', 'Returned'], 'place', undefined], ['add', ['Returned'], 'returned_to', 'place']]);
+  assert.equal(tidySpec(once), once); assert.equal(old.rules.length, 1);
 });

@@ -374,8 +374,9 @@ export function nothingMade(raw) {
 export function knownText(skipped) {
   const by = {};
   for (const s of skipped || []) if (s?.why === 'exists') (by[s.plural || 'the list'] ||= []).push(s.title);
+  const invalid = [...new Set((skipped || []).filter(s => s?.why === 'invalid').map(s => `Not saved to ${s.plural}: ${s.reason}`))];
   const reports = (skipped || []).filter(s => s?.why === 'report').map(s => `I couldn’t save ${s.title ? `“${s.title}”` : 'that'} as a report: ${s.reason} Shall I note it for the team?`);
-  return [...reports, ...Object.entries(by).map(([plural, titles]) => {
+  return [...invalid, ...reports, ...Object.entries(by).map(([plural, titles]) => {
     const named = [...new Set(titles.filter(Boolean))];
     if (titles.length === 1) return `${named[0] || 'One of these'} is already in ${plural}, so I didn’t add it again.`;
     return `${titles.length} of these are already in ${plural}, so I didn’t add them again${named.length ? `: ${named.slice(0, 6).join(', ')}${named.length > 6 ? ` and ${named.length - 6} more` : ''}` : ''}.`;
@@ -707,7 +708,7 @@ async function rodoReply(pilot, text, file, now, { chat, page, titled = true, fi
     action.summary = clip(`${label}${project ? ` (${project.name})` : ''}: ${status ? `set status to ${status}` : action.summary}`, 200);
   }
   const known = knownText(actions.skipped);
-  const content = humanDates([(out.actions || []).length && !actions.length && !known ? nothingMade(out.actions) : clip(out.message, 3000) || (known ? '' : 'Review the suggested next step.'), known].filter(Boolean).join('\n\n'), data.today);
+  const content = humanDates([(out.actions || []).length && !actions.length && !known ? nothingMade(out.actions) : (actions.length || !known ? clip(out.message, 3000) : saveClaimsOut(clip(out.message, 3000))) || (known ? '' : 'Review the suggested next step.'), known].filter(Boolean).join('\n\n'), data.today);
   const sources = replySources(tools.sources());
   const insight = tools.card?.() === 'pnl' ? pnlCard(tools.pnl()) : salesCard(tools.insight?.());
   const drafts = draftsOf(out.drafts, data.records, data.profile).map(d => d && d.text ? { ...d, text: humanDates(d.text, data.today) } : d);

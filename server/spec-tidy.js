@@ -1,0 +1,42 @@
+/* Two corrections to a module's design, made by the server and not left to Rodo (28 Dec 2026, a trial of a perfume shop
+   in two cities). Pure, and the same when run again, so they apply to new designs and to modules made before
+   (store.js reads every module through tidySpec).
+   - A day someone promises (delivery, pickup, dispatch) is never locked to a formula: add_days(order_date, 1) becomes
+     where it starts ("start"), and the person can change it. A due date or a warranty end stays worked out.
+   - An order that comes back (refused, returned) goes back into stock at the place it came back to: the list gets
+     "Returned to", and the stock keeps both movements, out and back. Left empty, it is the place that sent it. */
+const PROMISED = /\b(deliver\w*|dispatch\w*|pick-? ?ups?|collection|ship(?:ping|ment)?|send)\b/i;
+const NOT_PROMISED = /\b(due|warranty|expir\w*|pay\w*|invoice)\b/i;
+const BACK = /\b(return\w*|refus\w*|sent back|came back)\b/i, SPOILT = /\b(damag\w*|broken|lost|expired|spoil\w*)\b/i;
+export const RETURNED_TO = 'returned_to';
+
+const tidyDate = f => {
+  if (f.type !== 'date' || !f.formula || !PROMISED.test(f.label) || NOT_PROMISED.test(f.label)) return f;
+  const { formula, ...rest } = f;
+  return { ...rest, start: formula };
+};
+export function tidySpec(spec) {
+  if (!Array.isArray(spec?.entities)) return spec;
+  const entities = spec.entities.map(e => (Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e));
+  let rules = spec.rules || [];
+  for (const out of spec.rules || []) {
+    if (out.kind !== 'on_hand' || out.sign !== 'remove' || !out.when || !out.place || out.place.includes('.')) continue;
+    const i = entities.findIndex(e => e.key === out.entity), e = entities[i];
+    const state = e?.fields.find(f => f.key === out.when.field && f.type === 'select'), from = e?.fields.find(f => f.key === out.place && f.type === 'ref');
+    if (!state || !from) continue;
+    const mine = rules.filter(r => r.entity === out.entity && r.book === out.book && r.item === out.item && r.kind === 'on_hand');
+    // Only choices no rule reads yet: a design that already brings returned goods back is left as it is.
+    const back = (state.options || []).filter(o => BACK.test(o) && !SPOILT.test(o) && !mine.some(r => r.when?.field === state.key && r.when.values.includes(o)));
+    if (!back.length) continue;
+    const has = e.fields.find(f => f.type === 'ref' && f.ref === from.ref && f.key !== from.key && (f.key === RETURNED_TO || BACK.test(f.label)));
+    if (!has && e.fields.some(f => f.key === RETURNED_TO)) continue;
+    if (!has) {
+      const at = e.fields.findIndex(f => f.key === state.key) + 1;
+      const field = { key: RETURNED_TO, label: 'Returned to', type: 'ref', required: false, list: false, options: [], ref: from.ref, help: `Where it came back to. Empty means ${from.label}.` };
+      entities[i] = { ...e, fields: [...e.fields.slice(0, at), field, ...e.fields.slice(at)] };
+    }
+    rules = [...rules.map(r => (r === out ? { ...r, when: { ...r.when, values: [...r.when.values, ...back] } } : r)),
+      { entity: out.entity, book: out.book, kind: 'on_hand', sign: 'add', item: out.item, qty: out.qty, place: has?.key || RETURNED_TO, place_or: out.place, when: { field: state.key, values: back }, label: 'Came back' }];
+  }
+  return rules === (spec.rules || []) && entities.every((e, i) => e === spec.entities[i]) ? spec : { ...spec, entities, ...(rules.length && { rules }) };
+}
