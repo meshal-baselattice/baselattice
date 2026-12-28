@@ -297,3 +297,77 @@ test('beside something saved, the refused one says "this one", and a Layla saved
   assert.deepEqual(m.actions.map(a => a.state), ['done', 'new']); assert.equal(m.actions[1].ask, 'which');
   assert.match(m.content, /This one was not saved/); assert.doesNotMatch(m.content, /Nothing was saved/);
 });
+
+/* SPEC 5b3, 28 Dec 2026: money that goes back is recorded, and a Profit total counts only what was sold. */
+const refunds = await import('../server/refunds.js'), { tidySpec } = await import('../server/spec-tidy.js');
+const fd = (key, type, extra = {}) => ({ key, label: key[0].toUpperCase() + key.slice(1).replace(/_/g, ' '), type, options: [], ...extra });
+const used = extra => ({ key: 'sale', base: 'order', role: 'sale', name: 'Sale', plural: 'Sales', title: 'number', tiles: [], ...extra,
+  fields: [fd('number', 'text'), fd('price', 'money'), fd('deposit', 'money'), fd('balance', 'money', { formula: 'price - deposit' }), fd('status', 'select', { options: ['On deposit', 'Sold', 'Returned', 'Cancelled'] }), ...(extra?.more || [])] });
+test('what the customer had paid: the price when sold, the deposit before that, nothing when nothing says so', () => {
+  const paid = (v, more = [], opts) => { const e = refunds.withRefund({ ...used({ more }), ...(opts && { fields: used({ more }).fields.map(f => (f.key === 'status' ? { ...f, options: opts } : f)) }) }); return refunds.paidOn(e, v); };
+  assert.equal(paid({ price: 800, deposit: 100, status: 'Sold' }), 800);
+  assert.equal(paid({ price: 800, deposit: 100, status: 'On deposit' }), 100);
+  assert.equal(paid({ price: 900, status: 'Sold', trade_in_value: 250 }, [fd('trade_in_value', 'money')]), 650);
+  assert.equal(paid({ price: 900, status: 'Sold', trade_in_value: 250, cash_paid: 650 }, [fd('trade_in_value', 'money'), fd('cash_paid', 'money', { formula: 'price - trade_in_value' })]), 650);
+  assert.equal(paid({ price: 300, status: 'Delivered', paid: false }, [fd('paid', 'yesno')], ['New', 'Delivered', 'Returned']), 0, 'delivered, never paid');
+  assert.equal(paid({ price: 300, status: 'Delivered', paid: true }, [fd('paid', 'yesno')], ['New', 'Delivered', 'Returned']), 300);
+  assert.equal(paid({ price: 300, status: 'Sent' }, [], ['New', 'Sent', 'Refused - returned']), 0, 'cash on delivery, refused at the door');
+});
+test('the refund fields are added once, only to sales that can come back', () => {
+  const spec = { key: 'x', rules: [], entities: [used()] }, once = tidySpec(spec), f = once.entities[0].fields;
+  assert.deepEqual(f.filter(x => /refund/.test(x.key)).map(x => x.key), ['refunded', 'refunded_on']);
+  assert.equal(tidySpec(once), once, 'the same when read again');
+  for (const e of [{ ...used(), role: 'purchase' }, { ...used(), base: 'other' }, { ...used(), fields: used().fields.map(x => (x.key === 'status' ? { ...x, options: ['New', 'Return requested', 'Sold'] } : x)) }]) assert.equal(refunds.withRefund(e), e);
+});
+async function returns() {
+  const w = await workspace(), rec = (await store.wsList(w.id)).find(r => r.type === 'made_module' && r.key === 'used'), spec = structuredClone(rec.spec);
+  const sale = spec.entities.find(e => e.key === 'sale'), piece = spec.entities.find(e => e.key === 'piece');
+  sale.fields.find(f => f.key === 'status').options = ['On deposit', 'Sold', 'Returned', 'Cancelled'];
+  sale.fields.push(fd('price', 'money'), fd('sold_value', 'money', { formula: 'pick(status, "Sold", price, 0)' }));
+  piece.fields.push(fd('paid', 'money'), fd('sold_for', 'money', { rollup: { from: 'used.sale', via: 'piece', op: 'sum', field: 'sold_value' } }), fd('profit', 'money', { formula: 'sold_for - paid' }));
+  piece.tiles = [{ label: 'Profit', kind: 'sum', field: 'profit' }];
+  await store.wsUpdate(w.id, 'made_module', rec.id, { spec }, rec.revision);
+  const oak = await w.add('piece', { name: 'Oak wardrobe', paid: 500 }); await w.add('piece', { name: 'Red chair', paid: 420 });
+  const s = await w.add('sale', { date: TODAY, customer: w.huda.id, piece: oak.id, status: 'Sold', price: 800, deposit: 100 });
+  const set = (values, revision) => w.p(`/api/ws/made/r/${s.id}`, { values, revision });
+  return { w, oak, s, set, compute: values => w.p('/api/ws/made/compute', { app: 'used', entity: 'sale', id: s.id, values: { ...s.values, ...values } }) };
+}
+test('a sale marked Returned records the refund and the day, says so, and takes it off again', async () => {
+  const { w, s, set, compute } = await returns();
+  assert.equal(ok(await compute({ status: 'Returned' })).values.refunded, 800, 'shown before Save');
+  assert.equal(ok(await compute({ status: 'Sold' })).values.refunded, null);
+  // The web form sends every field, empty ones too.
+  const back = ok(await set({ status: 'Returned', refunded: null, refunded_on: null }, s.revision));
+  assert.deepEqual([back.record.values.refunded, back.record.values.refunded_on], [800, TODAY]);
+  assert.match(back.note, /refund of AED 800\.00 is recorded/);
+  const fixed = ok(await set({ refunded: 700 }, back.record.revision)); assert.equal(fixed.record.values.refunded, 700); assert.ok(!fixed.note);
+  const sold = ok(await set({ status: 'Sold' }, fixed.record.revision)); assert.deepEqual([sold.record.values.refunded, sold.record.values.refunded_on], [null, null]);
+  const typed = ok(await set({ status: 'Returned', refunded: 0 }, sold.record.revision)); assert.equal(typed.record.values.refunded, 0, '0 means nothing went back'); assert.ok(!typed.note);
+  assert.equal((await w.list('sale')).length, 1);
+});
+test('Rodo marking a sale Returned in chat records the refund too, in the owner’s language', async () => {
+  const { w, s } = await returns(), { autoAddMade } = await import('../server/assistant.js');
+  const messages = reply('ok', [{ op: 'update', list: 'used.sale', id: s.id, revision: s.revision, title: 'SAL-001', summary: 'SAL-001: status Returned', values: { status: 'Returned' } }]);
+  messages[0].content = 'هدى أعادت الخزانة';
+  const m = (await autoAddMade(w.id, messages, 'ret1')).at(-1);
+  assert.equal((await w.list('sale'))[0].values.refunded, 800, m.content); assert.match(m.content, /تم تسجيل المبلغ المُعاد/);
+});
+test('a Profit total and a profit report count only what was sold', async () => {
+  const { w, s, set } = await returns(), body = ok(await w.p('/api/ws/made'));
+  const mod = body.modules.find(m => m.key === 'used'), e = mod.spec.entities.find(x => x.key === 'piece'), tile = e.tiles[0];
+  assert.deepEqual([tile.where_field, tile.where_op, tile.where_value, tile.where_set], ['sold_for', 'is_not', '0', true]);
+  const { runReport } = await import('../server/reports.js');
+  const total = async () => { const b = ok(await w.p('/api/ws/made')), rows = b.records.map(r => ({ ...r, type: 'made' })); return JSON.stringify(runReport({ source: 'used.piece', rows: '', measures: [{ kind: 'sum', field: 'profit', label: 'Profit' }], group_by: '', date_field: '', range: 'all', filters: [] }, rows, b.modules.map(m => m.spec), new Date(), { currency: 'AED' })); };
+  assert.match(await total(), /\b300\b/); assert.doesNotMatch(await total(), /-120/);
+  ok(await set({ status: 'Returned' }, s.revision)); assert.doesNotMatch(await total(), /\b300\b|-500|-920/);
+});
+test('profit on a list of sales leaves out quotes, deposits and returns; other lists and planned profit are left alone', () => {
+  const e = used({ more: [fd('profit', 'money', { formula: 'price - deposit' })] }), t = { label: 'Profit', kind: 'sum', field: 'profit' };
+  assert.deepEqual(refunds.profitTile(t, e), { ...t, where_field: 'status', where_op: 'is_not', where_value: 'On deposit', where_values: ['On deposit', 'Returned', 'Cancelled'] });
+  assert.equal(refunds.profitTile(refunds.profitTile(t, e), e).where_values.length, 3);
+  const job = { base: 'other', fields: [fd('contract_value', 'money'), fd('cost', 'money'), fd('profit', 'money', { formula: 'contract_value - cost' }), fd('status', 'select', { options: ['Running', 'Done'] })] };
+  assert.equal(refunds.profitTile(t, job), t);
+  const car = { base: 'item', fields: [fd('asking_price', 'money'), fd('paid', 'money'), fd('profit', 'money', { formula: 'asking_price - paid' }), fd('status', 'select', { options: ['For sale', 'Sold'] })] };
+  assert.deepEqual(refunds.profitTile(t, car).where_values, ['Sold']);
+  assert.equal(refunds.profitTile({ ...t, label: 'Expected profit' }, car).where_field, undefined);
+});

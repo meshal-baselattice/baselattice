@@ -899,13 +899,18 @@
   }
   /* A large total is written smaller, on one line, never cut inside the number (L14, case 03): --n is its length. */
   const bigFigure = v => `<strong style="--n:${Math.max(...v.split(' + ').map(x => x.length))}">${v.split(' + ').map(x => `<span class="mf-fig">${esc(x)}</span>`).join(' + ')}</strong>`;
+  /* The records a total counts. where_set: an empty value does not count (SPEC 5b3). */
+  function tileRows(t, e, all) {
+      const wf = e.fields.find(x => x.key === t.where_field);
+      const hit = r => { const v = r.values?.[t.where_field]; return t.where_values ? t.where_values.includes(v) : t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : isFigure(wf) ? stateWord(v) === t.where_value : v === t.where_value; };
+      const set = r => !t.where_set || !['', null, undefined].includes(r.values?.[t.where_field]);
+      return t.where_field ? all.filter(r => set(r) && (t.where_op === 'is_not' ? !hit(r) : hit(r))) : all;
+  }
   function tilesView(m, e) {
     if (!e.tiles?.length) return [];
     const all = records(m.key, e.key);
     return e.tiles.map(t => {
-      const wf = e.fields.find(x => x.key === t.where_field);
-      const hit = r => { const v = r.values?.[t.where_field]; return t.where_values ? t.where_values.includes(v) : t.where_value === 'yes' ? v === true : t.where_value === 'no' ? v !== true : isFigure(wf) ? stateWord(v) === t.where_value : v === t.where_value; };
-      const rows = t.where_field ? all.filter(r => (t.where_op === 'is_not' ? !hit(r) : hit(r))) : all;
+      const rows = tileRows(t, e, all);
       const f = e.fields.find(x => x.key === t.field);
       // A sum never adds different currencies together: one total per currency.
       const sums = new Map();
@@ -1024,7 +1029,7 @@
       if (out) return say(`${esc(name)} is below zero: more went out than came in.`, `#made?m=${esc(out.source.app)}&e=${esc(out.source.entity)}&r=${esc(out.source.id)}`, `Open ${out.source.title || 'the record'}`);
       return say(`${esc(name)} is below zero: more went out than came in.`);
     }
-    const money = e.fields.filter(f => ['money', 'number'].includes(f.type)), bad = all.filter(r => money.some(f => Number(r.values?.[f.key]) < 0)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    const money = e.fields.filter(f => ['money', 'number'].includes(f.type)), bad = [...(e.tiles || []).filter(t => t.kind === 'sum').flatMap(t => tileRows(t, e, all).filter(r => Number(r.values?.[t.field]) < 0)), ...all.filter(r => !(e.tiles || []).some(t => t.kind === 'sum') && money.some(f => Number(r.values?.[f.key]) < 0))].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
     return bad ? say('Below zero: more went out than came in.', `#made?m=${esc(m.key)}&e=${esc(e.key)}&r=${esc(bad.id)}`, `Open ${titleOf(bad, e)}`) : say('Below zero: more went out than came in.');
   }
   function importView(m, e) {
@@ -2158,8 +2163,8 @@
   function figures(formEl, m, en) {
     const lines = en.fields.filter(f => f.type === 'lines');
     const moves = (m.rules || []).some(r => r.entity === en.key);
-    const calc = moves || en.fields.some(f => f.fill_from || f.fill_by || f.formula || f.rollup || f.start) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula));
-    const isNew = editing === 'new';
+    const calc = moves || en.fields.some(f => f.fill_from || f.fill_by || f.formula || f.rollup || f.start || f.refund) || lines.some(f => f.rows_from || (f.columns || []).some(c => c.fill_from || c.fill_by || c.formula));
+    const isNew = editing === 'new', refundKeys = new Set(en.fields.flatMap(f => (f.refund ? [f.key, f.refund.on] : [])));
     if (!calc && !isNew) return;
     let timer = null, seq = 0;
     // A copied value reads as filled in (ink, not grey), so the client name taken from the project doesn't look empty
@@ -2175,6 +2180,12 @@
           continue;
         }
         // A day that starts from another (delivery the day after the order) is filled in and stays the person's to change.
+        // What goes back to the customer is filled in the same way when the sale comes back, and emptied if it did not.
+        if (refundKeys.has(f.key)) {
+          const el = formEl.elements[f.key], v = out[f.key] == null ? '' : String(out[f.key]);
+          if (el && document.activeElement !== el && (!el.value || el.dataset.auto === el.value) && el.value !== v) { el.value = v; el.dataset.auto = v; if (v) { el.closest('.mf-date')?.removeAttribute('data-empty'); const more = el.closest('details'); if (more) more.open = true; } }
+          continue;
+        }
         if (f.start) {
           const el = formEl.elements[f.key];
           if (el && out[f.key] && (!el.value || el.dataset.auto === el.value) && document.activeElement !== el) { el.value = out[f.key]; el.dataset.auto = out[f.key]; el.closest('.mf-date')?.removeAttribute('data-empty'); }
@@ -2200,7 +2211,7 @@
     const run = async (fresh = false) => {
       const n = ++seq, { values, trs } = formValues(formEl, en);
       // A day the form filled in itself follows the day it starts from, until the person picks their own.
-      for (const f of en.fields) if (f.start && formEl.elements[f.key]?.dataset.auto && formEl.elements[f.key].dataset.auto === values[f.key]) delete values[f.key];
+      for (const f of en.fields) if ((f.start || refundKeys.has(f.key)) && formEl.elements[f.key]?.dataset.auto && formEl.elements[f.key].dataset.auto === formEl.elements[f.key].value) delete values[f.key];
       let out, short = [], refused = '', back = false;
       try { const res = await A.call('/api/ws/made/compute', { app: m.key, entity: en.key, values, ...(editing && editing !== 'new' && { id: editing }), ...(fresh && { fresh: true }) }); out = res?.values || {}; short = res?.short || []; refused = res?.refused || ''; back = !!res?.back_order; } catch { return; }
       if (n !== seq || !formEl.isConnected) return;

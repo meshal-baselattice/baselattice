@@ -5,6 +5,8 @@
      where it starts ("start"), and the person can change it. A due date or a warranty end stays worked out.
    - An order that comes back (refused, returned) goes back into stock at the place it came back to: the list gets
      "Returned to", and the stock keeps both movements, out and back. Left empty, it is the place that sent it. */
+import { withRefund, profitTile } from './refunds.js';
+
 const PROMISED = /\b(deliver\w*|dispatch\w*|pick-? ?ups?|collection|ship(?:ping|ment)?|send)\b/i;
 const NOT_PROMISED = /\b(due|warranty|expir\w*|pay\w*|invoice)\b/i;
 const BACK = /\b(return\w*|refus\w*|sent back|came back)\b/i, SPOILT = /\b(damag\w*|broken|lost|expired|spoil\w*)\b/i;
@@ -46,7 +48,7 @@ const openTile = (t, e) => {
 };
 const tidyTiles = e => {
   if (!Array.isArray(e.tiles) || !Array.isArray(e.fields)) return e;
-  const tiles = e.tiles.map(t => openTile(t, e));
+  const tiles = e.tiles.map(t => profitTile(openTile(t, e), e));
   return tiles.every((t, i) => t === e.tiles[i]) ? e : { ...e, tiles };
 };
 export function withDeliveryDay(spec, before = null) {
@@ -68,7 +70,7 @@ export function withDeliveryDay(spec, before = null) {
 }
 export function tidySpec(spec) {
   if (!Array.isArray(spec?.entities)) return spec;
-  const entities = spec.entities.map(x => { const e = tidyTiles(tidyWords(x)); return Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e; });
+  const entities = spec.entities.map(x => { const e = withRefund(tidyTiles(tidyWords(x))); return Array.isArray(e.fields) && e.fields.some(f => tidyDate(f) !== f) ? { ...e, fields: e.fields.map(tidyDate) } : e; });
   const given = spec.rules || [];
   let rules = given;
   for (const out of spec.rules || []) {

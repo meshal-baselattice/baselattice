@@ -273,6 +273,22 @@ also names the `column`.
 - `GET /api/ws/made` gives a held piece `hold: { state, until?, record: { id, app, entity, title } }`. Renderers show it
   and work nothing out. One that does not know it shows the server's message when a save is refused.
 
+## 5b3. Money that goes back, and profit that is real (28 Dec 2026, made modules)
+
+- **Refunds.** A list of sales (`base` order, not a purchase) with a choice such as Returned, Refunded or Refused gets two
+  fields from the server, for modules made before too (`server/refunds.js`): `refunded` (money) and `refunded_on` (date).
+  The money field carries `"refund": { "field": "status", "values": ["Returned"], "on": "refunded_on" }`. When a saved
+  record moves to one of `values` and `refunded` is empty, the server fills in what the customer had paid (the whole
+  price when it was sold or ticked as paid, less a trade-in; else the deposit) and today. With no sign of a payment it
+  stays empty. A typed amount is kept; 0 means nothing was given back. Moving out of `values` empties both. The reply's
+  `note` says so, and `compute` returns both, so a form shows the amount before Save. A list's own refund field is used
+  when it has one. A renderer that does not know `refund` shows two normal fields. Cancelled refunds nothing by itself.
+- **Profit.** A tile that adds up a worked-out profit counts only what was sold. On sales it leaves out choices that are no
+  sale (`where_op` `is_not` with `where_values`: Quote, On deposit, Cancelled, Returned). On other lists it counts records
+  whose sold amount is above 0: `where_field` that amount, `where_op` `is_not`, `where_value` `"0"` and `where_set: true`
+  (an empty value does not count); else the choices that mean sold. Rodo never writes `where_set`. Reports that only add
+  up that profit count the same records. A renderer that does not know `where_set` also counts the empty ones, as before.
+
 ## 5c. Reaching people, and handing a record over (20 Dec 2026, made modules)
 
 Rodo can build a module that finds people and turns them into customers: he researches leads (10a), the

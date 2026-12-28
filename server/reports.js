@@ -20,6 +20,7 @@ import { crRef, notifyChangeRequest } from './journey.js';
 import { withRollups, linkCurrency, roleLens, canUse, isOverdue } from './made.js';
 import { withBooks } from './books.js';
 import { followReport } from './balance.js';
+import { followProfit } from './refunds.js';
 import { recordTitle } from './titles.js';
 import { notifyOwner, toCsv } from './delivery.js';
 
@@ -245,7 +246,7 @@ export function runReport(spec, records, specs, at = new Date(), { tz = null, cu
   const [mk, ek] = String(spec?.source || '').split('.');
   const mod = specs.find(m => m.key === mk), base = mod?.entities.find(e => e.key === ek);
   if (!base) return { error: 'The list behind this report is not switched on.' };
-  spec = followReport(spec, base); // L18: "not paid" follows the balance once the list has one
+  spec = followProfit(followReport(spec, base), base); // L18: "not paid" follows the balance once the list has one
   const gone = goneField(spec, specs);
   if (gone) return { error: `This report needs ${keyWords(gone.key)}, which ${gone.module} no longer has. Remove it, or ask Rodo to change it.` };
   const entity = linkCurrency(base);
