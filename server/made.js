@@ -1233,12 +1233,13 @@ const SIGNED_LIST = /\b(adjust\w*|correct\w*|changes?|movements?|differen\w*|var
 export const numberOf = v => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i.test(v) ? Number(v) : NaN);
 function amountOk(entity, f, path, v, zero = false) {
   if (f.formula || f.book || f.rollup || v === null || v === undefined || v === '') return;
+  const label = String(f.label).replace(/\s+\(?(?:AED|SAR|QAR|OMR|KWD|BHD|INR|USD|EUR|GBP)\)?$/, '') || f.label;
   const n = numberOf(v), mark = entity[QTY]?.[path], count = COUNTED.test(`${f.label} ${f.key.replace(/_/g, ' ')}`), signedList = SIGNED_LIST.test(`${entity.name || ''} ${entity.plural || ''}`);
-  if (!Number.isFinite(n)) fail(400, `${f.label} must be a number.`);
-  if (f.type === 'money') { if (n < 0 && !signedList && !SIGNED_MONEY.test(f.label)) fail(400, `${f.label} can’t be below zero. For money or goods that go back, record a return or a refund.`); return; }
-  if (mark === 'signed') { if (n === 0) fail(400, `${f.label} can’t be 0.`); return; }
-  if (mark === 'moves' || (count && entity.base === 'order')) { if (n < 0 || (n === 0 && !zero)) fail(400, `${f.label} must be more than 0.`); return; }
-  if (count && n < 0 && !signedList) fail(400, `${f.label} can’t be below zero.`);
+  if (!Number.isFinite(n)) fail(400, `${label} must be a number.`);
+  if (f.type === 'money') { if (n < 0 && !signedList && !SIGNED_MONEY.test(f.label)) fail(400, `${label} can’t be below zero. For money or goods that go back, record a return or a refund.`); return; }
+  if (mark === 'signed') { if (n === 0) fail(400, `${label} can’t be 0.`); return; }
+  if (mark === 'moves' || (count && entity.base === 'order')) { if (n < 0 || (n === 0 && !zero)) fail(400, `${label} must be more than 0.`); return; }
+  if (count && n < 0 && !signedList) fail(400, `${label} can’t be below zero.`);
 }
 export function recordValues(entity, body, { partial = false, refs = new Map(), current = null, optional = null } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'Send the values to save.');
@@ -2927,7 +2928,8 @@ const personOf = (r, target) => ({ id: r.id, name: clip(String(r.values?.[target
    record's id, or "new". Returns { ask } instead of values when there is something to ask, and saves nothing itself:
    data is the record, also the new names it brings, and guard the stock lock; the caller saves them together or not at
    all (28 Dec 2026: the new customer was saved first, and stayed when the order failed). */
-export async function madeFromProposal(pilotId, suggestion, seed = '', { answer = '', pick = {}, lang = suggestion.lang || 'en' } = {}) {
+export async function madeFromProposal(pilotId, suggestion, seed = '', { answer = '', pick = {}, lang = suggestion.lang || 'en', fresh = null } = {}) {
+  // fresh: ids added a moment ago from the same message, so "new customer Layla" is that Layla and is not asked about.
   // Lists still waiting for their first record start now: this one's, and those of the new names it brings (an order's
   // first customer failed with "Customer is needed" while Customers was still waiting).
   const [ownKey, ownEntity] = String(suggestion.list || '').split('.');
@@ -2954,6 +2956,8 @@ export async function madeFromProposal(pilotId, suggestion, seed = '', { answer 
     const chosen = pick?.[key];
     if (chosen && chosen !== 'new') { const r = list.find(x => x.id === chosen); if (!r) fail(409, `${clip(name, 60)} is not in ${target.plural} any more. Nothing was saved. Ask BaseLattice again.`); values[key] = r.id; continue; }
     if (!chosen) {
+      const justNow = list.filter(r => fresh?.has(r.id) && nameWords(r.values?.[target.title]) === nameWords(name));
+      if (justNow.length === 1) { values[key] = justNow[0].id; continue; }
       const could = whichOne(list, target, name, !!suggestion.saysNew);
       if (could.length) { const which = { field: key, said: clip(name, 60), options: could.slice(0, 5).map(r => personOf(r, target)) }; return { entity, ask: { error: whichWords(lang, which), ask: 'which', which, short: [] } }; }
       if (values[key]) continue;

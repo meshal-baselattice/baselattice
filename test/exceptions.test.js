@@ -257,3 +257,43 @@ test('refusals from chat are in the owner’s language', async () => {
   const { refusal } = await import('../server/refusals.js');
   for (const lang of ['ar', 'ml']) assert.notEqual(refusal(lang, 'nothing_saved'), refusal('en', 'nothing_saved'));
 });
+
+/* The live test of a used furniture shop, 28 Dec 2026: one message, several actions. */
+const reply = (content, actions) => [{ role: 'user', content: 'x' }, { role: 'assistant', content, actions: actions.map(a => ({ type: 'made', state: 'new', ...a })) }];
+async function shop() {
+  const w = await workspace(), { autoAddMade } = await import('../server/assistant.js');
+  const piece = await w.add('piece', { name: 'Oak wardrobe', price: 800 });
+  const sale = (customer, extra = {}) => ({ op: 'add', list: 'used.sale', title: 'Sale', values: { date: TODAY, piece: piece.id, status: 'On deposit', deposit: 100, ...(customer && { customer }) }, ...extra });
+  const mark = () => ({ op: 'update', list: 'used.piece', id: piece.id, revision: piece.revision, title: 'Oak wardrobe', summary: 'Oak wardrobe: price 700', values: { price: 700 } });
+  return { w, piece, sale, mark, run: async (text, actions) => (await autoAddMade(w.id, reply(text, actions), `t${++n}`)).at(-1) };
+}
+test('a refused deposit leaves the piece as it was, and nothing says it was recorded', async () => {
+  const { w, sale, mark, run } = await shop();
+  await w.add('sale', sale(w.huda.id).values);
+  for (const actions of [[mark(), sale(w.huda.id)], [sale(w.huda.id), mark()]]) {
+    actions.find(a => a.op === 'add').values.deposit = 50;
+    const m = await run('Deposit of AED 100.00 from Omar for the oak wardrobe is recorded. The rest is due on collection.', actions);
+    assert.doesNotMatch(m.content, /is recorded/); assert.match(m.content, /already on deposit/); assert.match(m.content, /rest is due/);
+    assert.match(m.content, /Oak wardrobe was left as it is/); assert.match(m.content, /Nothing was saved/);
+    assert.equal((await w.list('piece'))[0].values.price, 800); assert.equal((await w.list('sale')).length, 1);
+    assert.deepEqual(m.actions.map(a => a.op), actions.map(a => a.op), 'the cards keep their order');
+  }
+});
+test('a deposit that is saved also makes the change that goes with it', async () => {
+  const { w, sale, mark, run } = await shop(), m = await run('ok', [mark(), sale(w.huda.id)]);
+  assert.ok(m.actions.every(a => a.state === 'done'), m.content); assert.equal((await w.list('piece'))[0].values.price, 700);
+});
+test('a new customer and their deposit in one message are both saved, with no question', async () => {
+  const { w, sale, run } = await shop();
+  const layla = { op: 'add', list: 'customers.customer', title: 'Layla', values: { name: 'Layla' }, saysNew: true };
+  const m = await run('ok', [layla, sale(null, { newRefs: { customer: 'Layla' }, saysNew: true })]);
+  assert.ok(m.actions.every(a => a.state === 'done'), m.content);
+  const [one, more] = (await w.list('customer')).filter(c => c.values.name === 'Layla'); assert.ok(one && !more);
+  assert.equal((await w.list('sale'))[0].values.customer, one.id);
+});
+test('beside something saved, the refused one says "this one", and a Layla saved before is still asked about', async () => {
+  const { w, sale, run } = await shop(); await w.add('customer', { name: 'Layla' });
+  const m = await run('ok', [{ op: 'add', list: 'used.piece', title: 'Desk', values: { name: 'Desk' } }, sale(null, { newRefs: { customer: 'Layla' }, saysNew: true })]);
+  assert.deepEqual(m.actions.map(a => a.state), ['done', 'new']); assert.equal(m.actions[1].ask, 'which');
+  assert.match(m.content, /This one was not saved/); assert.doesNotMatch(m.content, /Nothing was saved/);
+});
