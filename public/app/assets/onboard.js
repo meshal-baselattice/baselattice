@@ -1896,7 +1896,7 @@ async function startNew() {
   if (err) err.hidden = true;
   try {
     const r = await api('/api/session/start', {});
-    if (r.full) return startFull(r.message);
+    if (r.full) return startFull(r);
     logStep('start_no_code');
     S = await api('/api/session'); render();
   } catch (error) {
@@ -1905,10 +1905,11 @@ async function startNew() {
   }
 }
 
-// When today's conversations are full: name and contact details, saved as an access request.
-function startFull(message) {
-  view.innerHTML = `<div class="narrow card ob-start"><h2>${Voice.NAME} is busy today</h2>
+// When no new conversation can start (all places taken, by invitation only, or today's budget used): what to do, and a contact form.
+function startFull({ title, message, steps, reason } = {}) {
+  view.innerHTML = `<div class="narrow card ob-start"><h2>${esc(title || `${Voice.NAME} is busy today`)}</h2>
     <p class="sub">${esc(message || `${Voice.NAME} has met a lot of businesses today. Leave your details and we’ll get back to you.`)}</p>
+    ${steps?.length ? `<ol class="ob-steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     <form id="lead" novalidate>
       <div class="field"><label for="ld-name">Your name</label><input id="ld-name" autocomplete="name" required></div>
       <div class="field"><label for="ld-email">Email</label><input id="ld-email" type="email" autocomplete="email" required></div>
@@ -1925,7 +1926,7 @@ function startFull(message) {
     const name = $('ld-name').value.trim(), out = $('ld-err'); out.hidden = true; $('ld-go').disabled = true; $('ld-go').textContent = 'Sending…';
     try {
       await api('/api/session/start/lead', { name, email: $('ld-email').value.trim(), phone: $('ld-phone').value.trim(), business: $('ld-business').value.trim(), consent: true });
-      view.innerHTML = `<div class="narrow card ob-start"><h2>Thanks, ${esc(name.split(/\s+/)[0])}</h2><p class="sub">We have your details and will get back to you, usually within a day.</p><a class="btn block" href="/">Done</a></div>`;
+      view.innerHTML = `<div class="narrow card ob-start"><h2>Thanks, ${esc(name.split(/\s+/)[0])}</h2><p class="sub">${reason && reason !== 'limit' ? 'You’re on the early access list. We’ll email you an invitation code when a place opens.' : 'We have your details and will get back to you, usually within a day.'}</p><a class="btn block" href="/">Done</a></div>`;
     } catch (error) { out.textContent = error.message; out.hidden = false; $('ld-go').disabled = false; $('ld-go').textContent = 'Send my details'; }
   });
   $('ld-name').focus();

@@ -1457,3 +1457,21 @@ body.has-rail .win-body .ht i{background:linear-gradient(90deg,#a3203f,#800020)!
 .sp-item.off{opacity:.6}.sp-item.off b{text-decoration:line-through}
 .sp-item .tag.ok{background:color-mix(in srgb,#30D158 18%,transparent);color:var(--ink);border-color:color-mix(in srgb,#30D158 45%,transparent)}
 .sp-late{margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid color-mix(in srgb,#ff453a 50%,transparent);background:color-mix(in srgb,#ff453a 12%,transparent);color:var(--ink);font-size:14px}
+
+/* Clients: who can start (test or production), places taken, heavy use. */
+.ac{border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:0 0 14px;background:#fff}
+.ac-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.ac-top>div:first-child{flex:1 1 260px}
+.ac h2{font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.ac p{margin:0}
+.ac-seg{display:flex;padding:3px;border-radius:999px;background:var(--soft)}
+.ac-seg button{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:none;font:inherit;font-size:14px;color:var(--mute);cursor:pointer}
+.ac-seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.ac-bar{height:6px;border-radius:999px;background:var(--soft);margin:14px 0 8px;overflow:hidden}
+.ac-bar i{display:block;height:100%;border-radius:999px;background:#111}
+.ac .ac-count{font-size:14px}
+.ac-more summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px;min-height:44px;display:flex;align-items:center;font-size:14px;color:var(--mute)}
+.ac-more .sub{margin:0 0 8px}
+.ac-form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px}
+.ac-form .field{flex:1 1 180px;margin:0}
+.ac-form .btn{min-height:44px}

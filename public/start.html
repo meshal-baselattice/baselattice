@@ -131,6 +131,15 @@
   </div>
   <div class="access-forms">
     <div id="note" class="msg" role="alert" hidden></div>
+    <section class="access-card" id="open-start" aria-labelledby="h-open" hidden>
+      <span class="onboarding-eyebrow">Open now</span>
+      <h2 id="h-open">Start with Rodo.</h2>
+      <p class="os-text" id="os-text">No code needed. Rodo asks about your business, one question at a time, then builds your workspace.</p>
+      <a class="btn block" id="os-go" href="/onboard?start=1">Start with Rodo</a>
+      <p class="form-reassurance">Your workspace is free during early access. No payment details required.</p>
+      <p class="os-links"><a href="/onboard?signin=1">Sign in</a><a id="os-code" href="/start?invite=1">I have a code</a></p>
+    </section>
+    <section class="access-card" id="busy" role="status" hidden><h2 id="busy-title"></h2><p class="os-text" id="busy-text"></p><ol class="os-steps" id="busy-steps"></ol></section>
     <section class="access-card" id="request" aria-labelledby="h-req">
       <div class="access-card-heading">
         <div class="req-top"><span class="onboarding-eyebrow">Your first step</span><a class="code-jump" href="#have-code">Already have a code?</a></div>
@@ -263,6 +272,30 @@ if (urlCode || params.get('invite') === '1' || params.get('resume') === 'invalid
     if (session && session.status !== 'deleted' && session.mine !== false) return welcomeBack(session);
     if (result?.state && result.state !== 'none') recover(result.state);
   })();
+}
+// Can anyone start today? The admin's choice, the places left and today's AI budget decide (server/access.js).
+// If this can't be answered, the request form stays, as before. Asking for guided support always uses the form.
+else if (params.get('offer') !== 'pilot') {
+  document.body.classList.add('start-asking');
+  const shown = () => document.body.classList.remove('start-asking');
+  const wait = setTimeout(shown, 2500);
+  fetch('/api/session/start', { credentials: 'same-origin', cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(a => {
+    if (a?.open || a?.started) {
+      const again = !!a.started;
+      $('open-start').hidden = false; $('request').hidden = true; $('have-code').hidden = true;
+      $('access-eyebrow').textContent = 'Free · Early access';
+      $('access-title').textContent = again ? 'Welcome back.' : 'Start free with Rodo.';
+      $('access-lead').textContent = again ? 'Your conversation is saved. Carry on where you left off.' : 'Tell Rodo about your business in your own words. Your workspace is ready right after the chat.';
+      if (again) { $('h-open').textContent = 'Carry on with Rodo.'; $('os-text').textContent = 'Everything you told Rodo is saved on this device.'; $('os-go').textContent = 'Continue'; $('os-go').href = '/onboard'; }
+      const first = document.querySelector('.access-expectations li');
+      first.querySelector('b').textContent = 'Start with Rodo'; first.querySelector('span').textContent = 'No code needed. You can stop and come back any time.';
+      $('access-skip').href = '#open-start'; $('access-skip').textContent = 'Skip to start';
+    } else if (a?.title) {
+      $('busy-title').textContent = a.title; $('busy-text').textContent = a.message;
+      (a.steps || []).forEach(x => { const li = document.createElement('li'); li.textContent = x; $('busy-steps').append(li); });
+      $('busy').hidden = false;
+    }
+  }).catch(() => {}).finally(() => { clearTimeout(wait); shown(); });
 }
 document.querySelector('.code-jump').addEventListener('click', e => { e.preventDefault(); goToCode(); });
 // Keep the fields within reach; detailed reassurance sits beside the consent to submit.

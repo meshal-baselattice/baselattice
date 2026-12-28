@@ -10,6 +10,7 @@ import { ownerError, reopensAt } from './errors.js';
 import { dispatchGeneration, clean } from './generate.js';
 import { SECTIONS, SECTION_IDS, FIRST_QUESTION, SKIP_TEXT, firstQuestion, openerText, knownQuestion, OPENER_SYSTEM, OPENER_SCHEMA, NOTE_GROUPS, NOTE_KINDS, CHANGE_QUESTION, firstNameOf } from './prompts.js';
 import { pilotView, hashPassword, checkPassword, ensurePilotLogin, signedInPilotId, signInToPilot } from './pilot.js';
+import { accessNow, CLOSED } from './access.js';
 import { mailEnabled, sendSignInCode, sendRequestReceived, notifyAdminOfRequest, notifyAdminOfLimit } from './mail.js';
 import { wrap, baseUrl, limited, cookieOpts, SESSION_COOKIE } from './http.js';
 import { installPasskeyRoutes } from './passkeys.js';
@@ -117,8 +118,15 @@ async function finishSignIn(req, res, id) {
 /* ---------- Start with no invitation code ----------
    Anyone can start a conversation with Rodo. All onboarding conversations together may spend
    limits.onboardingDailyUsd a day (admin setting); once reached, Start shows a short contact form
-   instead. Whether chats already going may finish is limits.onboardingCapStopsChats. */
-async function startOpen() {
+   instead. Whether chats already going may finish is limits.onboardingCapStopsChats.
+   The admin also decides who may start, and how many clients are taken in, on Clients (access.js).
+   Returns null when a conversation can start, else why not: places | test | limit. */
+async function startClosed() {
+  const access = await accessNow();
+  if (!access.open) return access.mode === 'test' ? 'test' : 'places';
+  return (await budgetOpen()) ? null : 'limit';
+}
+async function budgetOpen() {
   if (!(await aiEnabled())) return false;
   const L = await effectiveLimits();
   const [{ usd }, all] = await Promise.all([store.onboardingSpend(), store.spend()]);
@@ -140,7 +148,12 @@ async function interviewStopped(s, err, localNow) {
     ? 'Rodo needs a break. Your answers are saved, and our team has been told: we’ll email you as soon as Rodo can go on, right where you left off.'
     : `Rodo needs a short break. Your answers are saved, and our team has been told. Rodo can go on ${when}, right where you left off.`;
 }
-const START_FULL = 'Rodo has met a lot of businesses today. Leave your details and we’ll get back to you, usually within a day.';
+// The Start page asks on every visit, so its answer is kept for a few seconds; starting a conversation always checks again.
+let startSeen = { at: 0, closed: null };
+async function startClosedSoon() {
+  if (Date.now() - startSeen.at > (config.tableName ? 10e3 : 0)) startSeen = { closed: await startClosed(), at: Date.now() };
+  return startSeen.closed;
+}
 
 /* ---------- 6-digit email codes ----------
    One code at a time per purpose, kept (as a MAC, never the code) on the onboarding record. 10 minutes,
@@ -355,8 +368,8 @@ export function installOnboardingRoutes({ app }) {
 
   /* Start: is there room for a new conversation today? started: this device already has one. */
   app.get('/api/session/start', wrap(async (req, res) => {
-    const s = await loadSession(req).catch(() => null);
-    res.set('cache-control', 'no-store').json({ open: await startOpen(), ...(s ? { started: { status: s.status } } : {}), message: START_FULL });
+    const [s, closed] = await Promise.all([loadSession(req).catch(() => null), startClosedSoon()]);
+    res.set('cache-control', 'no-store').json({ open: !closed, ...(s ? { started: { status: s.status } } : {}), ...(closed ? { reason: closed } : {}), ...CLOSED[closed || 'limit'] });
   }));
 
   /* Start a conversation with Rodo with no invitation code. A device that already has one carries on with it. */
@@ -364,7 +377,8 @@ export function installOnboardingRoutes({ app }) {
     const mine = await loadSession(req).catch(() => null);
     if (mine && req.cookies[SESSION_COOKIE]) return res.json({ ok: true, resumed: true, resumeUrl: resumeUrl(req, mine.id) });
     if (await limited(req, 'start', 6, 3600e3)) return res.status(429).json({ error: 'Too many new conversations from here. Please try again later.' });
-    if (!(await startOpen())) return res.json({ ok: false, full: true, message: START_FULL });
+    const closed = await startClosed();
+    if (closed) return res.json({ ok: false, full: true, reason: closed, ...CLOSED[closed] });
     const token = randomToken();
     const s = await store.createSession(token, null, null);
     await store.updateSession(s.id, { source: 'start' });
