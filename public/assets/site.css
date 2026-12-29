@@ -2,11 +2,11 @@
    of business, the privacy notice, the terms, Join your team and Page not found.
    GRID   at most 1328px of page, 20 / 40 / 56px beside it (phone / from 768px / from 1024px), a
           header of 60px, a middle column of 408px, titles 22 / 40px, 56px above each part.
-   RULES  the home page's first screen is a whole page: one message, one box, one button · white space instead of boxes,
-          bands and lines · black and white: the logo, the headlines and Start are the same black; the magic colours are only
-          on the headline's second line and the dots · no menu: the footer has the other pages · one Start button in view
-          at a time (site.js) · the turning ring of dots is the AI, as in the app · the price is only on Pricing and in
-          the terms. */
+   RULES  the home page's first screen is a whole page and stands still: what BaseLattice does, one box, one button, what
+          it costs · white space instead of boxes, bands and lines · black and white: the logo, the headlines and Start are
+          the same black; the magic colours are only on a headline's second line and the dots · no menu: the footer has the
+          other pages · one Start button in view at a time (site.js), with the same words everywhere · the turning ring of
+          dots is the AI, as in the app. */
 :root{
   color-scheme:light;
   --ink:#181818;--text:#565656;--line:#e8e6e2;--soft:#f8f7f5;
@@ -58,41 +58,30 @@ a:hover{text-decoration-color:currentColor}
   .start-away .sign-in{transform:none!important}
 }
 
-/* ---------- Home: the first screen is a whole page ---------- */
+/* ---------- Home: the first screen is a whole page, and it stands still ---------- */
 .hero{display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - 60px);padding-bottom:16px;text-align:center}
-/* Ten messages, one after another (home-start.js). Each keeps to two lines: on a phone the type is a tenth of the column,
-   and a line longer than that makes its own headline smaller (--wide). The room for each part stays the same, so nothing
-   below it moves. */
-.hero{--type:min(47px,(100vw - 2*var(--side))/10)}
-.hero h1{display:grid;align-content:end;min-height:calc(2.36*var(--type));margin-top:max(16px,20.8svh - 92px);font-size:min(var(--type),(100vw - 2*var(--side))/var(--wide,10));line-height:1.18;white-space:nowrap}
-.hero .lead{max-width:440px;min-height:88px;margin-top:15px;padding-block:11px;font-size:16px;line-height:22px;text-wrap:balance}
-@media (max-width:350px){.hero .lead{font-size:15px;line-height:21px}}
-@media (min-width:480px){.hero .lead{min-height:66px}}
-.hero:not(.live) :is(h1,.lead){animation:shown 0s 1.6s backwards}
-.hero i{font-style:normal;animation:typed .25s linear backwards}
-.hero .there i{animation:none}
-.hero .btn span{display:inline-flex;align-items:center;gap:8px;transition:opacity .25s}
-.hero.gone :is(h1,.lead,.btn span){opacity:0;transition:opacity .25s}
-@keyframes shown{from{opacity:0}}
-@keyframes typed{0%{opacity:0;color:#6d4ae8}25%{opacity:.3}75%{opacity:.85;color:#6d4ae8}}
-.hero .note{max-width:26em;margin-top:4px;color:var(--ink);font-size:16px;font-weight:500;line-height:22px;text-wrap:balance}
-.ask{display:grid;width:100%;max-width:408px;margin-block:6px 24px}
+/* On a phone the first sentence fills the width in one line, whatever the phone */
+.hero h1{margin-top:max(16px,20.8svh - 92px);font-size:min(47px,(100vw - 2*var(--side))/10.4);line-height:1.18;text-wrap:wrap}
+.magic{background:linear-gradient(90deg,#7a0f2e,#b0305a 50%,#6d4ae8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .lead{max-width:440px;margin-top:22px;font-size:16px;line-height:22px;text-wrap:balance}
+.hero .note{max-width:26em;margin-top:20px;color:var(--ink);font-size:16px;font-weight:500;line-height:22px;text-wrap:balance}
+.ask{display:grid;width:100%;max-width:408px;margin-block:22px 24px}
 .ask textarea{display:block;width:100%;height:54px;min-height:54px;padding:15px 17px;border:1px solid var(--line);border-radius:20px;background:#fff;box-shadow:0 2px 16px rgba(24,24,24,.06);color:var(--ink);font:400 16px/22px Geist,system-ui,-apple-system,"Segoe UI",sans-serif;resize:none;transition:border-color .15s,box-shadow .15s}
 .ask textarea::placeholder{color:#6f6f6f;opacity:1}
 .ask textarea:focus{outline:none;border-color:#8a847b;box-shadow:0 4px 24px rgba(24,24,24,.1)}
-.ask .small{margin-block:20px;line-height:20px;text-wrap:balance}
-.ask.only .small{margin-top:4px}
+.ask .btn{margin-top:12px}
+.ask.only .btn{margin-top:0}
+.ask .small{margin-top:14px;line-height:20px;text-wrap:balance}
 .learn{display:inline-flex;align-items:center;gap:8px;min-height:42px;margin-top:auto;padding:0 16px;border-radius:999px;background:#fff;box-shadow:0 2px 16px rgba(24,24,24,.1);color:var(--ink);font-size:14px;font-weight:500;line-height:20px;text-decoration:none;transition:box-shadow .15s}
 .learn:hover{box-shadow:0 4px 20px rgba(24,24,24,.16)}
 @media (min-width:768px){
   .hero{--top:12svh}
   .hero h1{margin-top:calc(var(--top) + 62px);font-size:48px;line-height:58.6px}
-  .hero .lead{min-height:55px;margin-top:36px;padding-top:0}
+  .hero .lead{margin-top:34px;font-size:18px;line-height:26px}
 }
 @media (min-width:1024px){
   .hero{--top:18svh}
   .hero h1{margin-top:calc(var(--top) + 60.6px);font-size:62.4px;line-height:73.7px}
-  .hero .lead{margin-top:35.3px}
 }
 @media (min-width:1024px) and (max-height:849px){.hero{--top:14svh}}
 @media (min-width:1024px) and (max-height:799px){.hero{--top:8svh}}
@@ -103,6 +92,29 @@ a:hover{text-decoration-color:currentColor}
 .part>h2{font-size:22px;line-height:28px}
 .part>.lead{margin-top:12px;font-size:18px;line-height:26px;text-wrap:balance}
 @media (min-width:768px){.part{padding-bottom:96px}.part>h2{font-size:40px;line-height:46px}}
+/* A finished workspace: the product's own screens, with made-up records. A computer shows both, a phone its own */
+.screens{position:relative;max-width:1080px;margin:28px auto 0}
+.screens img{border:1px solid var(--line);background:#fff;box-shadow:0 2px 16px rgba(24,24,24,.06)}
+.on-computer{display:none}
+.on-phone{width:min(300px,100%);margin-inline:auto;border-radius:28px}
+@media (min-width:768px){
+  .screens{margin-block:48px 60px}
+  .on-computer{display:block;width:82%;border-radius:20px}
+  .on-phone{position:absolute;right:0;bottom:-36px;width:20.6%;border-radius:22px}
+}
+/* Ten messages, one after another (home-start.js). Each keeps to two lines: on a phone the type is a tenth of the column,
+   and a line longer than that makes its own headline smaller (--wide). The room for each part stays the same, so nothing
+   below it moves. */
+.say{--type:min(47px,(100vw - 2*var(--side))/10);display:flex;flex-direction:column;align-items:center;text-align:center}
+.say>h2{display:grid;align-content:end;justify-items:center;max-width:none;min-height:calc(2.36*var(--type));font-size:min(var(--type),(100vw - 2*var(--side))/var(--wide,10));line-height:1.18;letter-spacing:-.035em;white-space:nowrap}
+.say>.lead{max-width:470px;min-height:78px;margin-top:16px}
+.say .btn{margin-top:22px}
+.say i{font-style:normal;animation:typed .25s linear backwards}
+.say.gone :is(h2,.lead){opacity:0;transition:opacity .25s}
+@keyframes typed{0%{opacity:0;color:#6d4ae8}25%{opacity:.3}75%{opacity:.85;color:#6d4ae8}}
+@media (max-width:350px){.say>.lead{font-size:15px;line-height:22px}}
+@media (min-width:480px){.say>.lead{min-height:52px}}
+@media (min-width:768px){.say{--type:52px}}
 /* What you get, in three short lines */
 .three{display:grid;gap:40px;max-width:1080px;text-align:center}
 .three h3{font-size:22px;line-height:28px;letter-spacing:-.02em}

@@ -52,9 +52,10 @@ test('notes are read again only when something may be out of date, and only know
   assert.deepEqual(applyTexts(at, [{ id: 'note:zz', text: 'new' }, { id: 'summary:money', text: 'new' }, { id: 'note:a', text: ' ' }], { turn: 3, source: 5 }), at);
 });
 
-test('the pricing page tells the server’s own monthly limit; the home page speaks of neither the limit nor free', async () => {
+test('the pricing page tells the server’s own monthly limit; the home page says free during early access, as pricing does, but not the limit', async () => {
   const n = config.assistantCredits, home = await read('index.html'), pricing = await read('pricing.html');
-  assert.doesNotMatch(home, /\bfree\b|messages a month|payment details/i);
+  assert.doesNotMatch(home, /messages a month/i);
+  for (const page of [home, pricing]) assert.match(page, /free during early access/i);
   for (const [page, name] of [[home, 'home'], [pricing, 'pricing']]) for (const [, found] of page.matchAll(/up to (\d+) (?:message credits|messages)/gi)) assert.equal(Number(found), n, name);
   assert.match(home.match(/<main[\s\S]*<\/main>/)[0], /href="\/pricing"/, 'the price is one tap away on the page, not only in the footer');
 });

@@ -1,6 +1,7 @@
 /* Home page. First screen: the visitor says what the business does, and the words wait for them in the chat after the
    privacy step. They are kept in this tab only (sessionStorage), never put in the address and never sent from this page.
-   When no new business can start today, or this device already has a chat, the first screen says so. */
+   When no new business can start today, or this device already has a chat, the first screen says so. The first screen
+   stands still: it says what BaseLattice does the moment the page opens. The ten messages are further down. */
 (() => {
   const $ = id => document.getElementById(id);
   const form = $('hero-start'), say = $('hero-say');
@@ -22,23 +23,22 @@
   // Enter starts, as in the chat; Shift+Enter makes a new line. A click, so the press is counted like any other.
   say.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go.click(); } });
 
-  /* The first screen says one message after another: two lines typed letter by letter, as the app's titles are (RevealText
-     in Magic.swift), the second in the magic colours; then the sentence, word after word. The button's words change with
-     them. Once through all ten, then it rests on the first, which is written in the page itself. It waits while nobody
-     can see it and stops when the visitor turns to the box. When this script comes late the first message is already
-     there and only takes its colours. The same for people who ask for less motion, and then nothing changes. */
-  const hero = $('top'), title = $('hero-title'), [one, two] = title.children, lead = $('hero-lead'), press = go.firstElementChild;
-  const FIRST = [one, two, lead, press].map(x => x.textContent);
+  /* Further down, one message after another: two lines typed letter by letter, as the app's titles are (RevealText in
+     Magic.swift), the second in the magic colours; then the sentence, word after word. Once through all ten, then it
+     rests on the first, which is written in the page itself. Time counts only while somebody can see it, and it waits
+     under the pointer. For people who ask for less motion nothing changes. */
+  const part = $('say'), title = $('say-title'), [one, two] = title.children, lead = $('say-lead');
+  const FIRST = [one, two, lead].map(x => x.textContent);
   const MESSAGES = [
-    ['Remember why', 'you started.', 'Spend more time doing what you\u00a0love. Let your business assistant help manage the everyday details.', 'Get started'],
-    ['Too much to manage?', 'Let’s simplify it.', 'From daily tasks to team follow-ups, bring everything together in a way that works for you.', 'Simplify my business'],
-    ['Less managing.', 'More growing.', 'Give your business the structure it needs to grow without adding more to your day.', 'Help me grow'],
-    ['Every business deserves', 'a helping hand.', 'Meet an assistant that understands your business, organizes your work and grows with you.', 'Meet my assistant'],
-    ['You built a business.', 'You deserve a life too.', 'Get help with the everyday responsibilities that take you away from what matters most.', 'Take back my time'],
-    ['How much of your business', 'lives in your head?', 'Turn scattered ideas, pending tasks and daily reminders into a clear plan everyone can follow.', 'Get organized'],
-    ['Your business.', 'Beautifully organized.', 'A personal assistant that adapts to your business and your way of working.', 'Get started'],
-    ['Invest your energy', 'in what you love.', 'Let your assistant organize the day-to-day work while you build the business you imagined.', 'Find my assistant'],
-    ['Dream bigger.', 'Run simpler.', 'Bring clarity to your everyday work and make room for your next big idea.', 'Let’s begin'],
+    ['Remember why', 'you started.', 'Spend more time doing what you\u00a0love. Let your business assistant help manage the everyday details.'],
+    ['Too much to manage?', 'Let’s simplify it.', 'From daily tasks to team follow-ups, bring everything together in a way that works for you.'],
+    ['Less managing.', 'More growing.', 'Give your business the structure it needs to grow without adding more to your day.'],
+    ['Every business deserves', 'a helping hand.', 'Meet an assistant that understands your business, organizes your work and grows with you.'],
+    ['You built a business.', 'You deserve a life too.', 'Get help with the everyday responsibilities that take you away from what matters most.'],
+    ['How much of your business', 'lives in your head?', 'Turn scattered ideas, pending tasks and daily reminders into a clear plan everyone can follow.'],
+    ['Your business.', 'Beautifully organized.', 'A personal assistant that adapts to your business and your way of working.'],
+    ['Invest your energy', 'in what you love.', 'Let your assistant organize the day-to-day work while you build the business you imagined.'],
+    ['Dream bigger.', 'Run simpler.', 'Bring clarity to your everyday work and make room for your next big idea.'],
     FIRST,
   ];
   const MAGIC = [[122, 15, 46], [176, 48, 90], [109, 74, 232]], LETTER = 34, WORD = 45, HOLD = 4600;
@@ -53,33 +53,30 @@
     }));
     return wait + parts.length * pace;
   }
-  function show([first, second, sentence, start]) {
+  function show([first, second, sentence]) {
+    two.classList.remove('magic'); // from here each letter has its own colour
     const typed = write(two, [...second], LETTER, write(one, [...first], LETTER, 0) + 80, true);
     title.style.removeProperty('--wide');
     const wide = title.offsetWidth; // its longest line: when a phone has no room for it, this headline is set smaller
-    if (wide > hero.clientWidth) title.style.setProperty('--wide', wide / parseFloat(getComputedStyle(title).fontSize) + .05);
+    if (wide > part.clientWidth) title.style.setProperty('--wide', wide / parseFloat(getComputedStyle(title).fontSize) + .05);
     const done = write(lead, sentence.match(/\S+\s*/g), WORD, typed + 120);
     setTimeout(() => { lead.textContent = sentence; }, done + 250); // one text again, for reading aloud and translating
-    press.firstChild.nodeValue = start;
     return done;
   }
-  const there = getComputedStyle(title).opacity !== '0';
-  hero.classList.add('live');
-  title.classList.toggle('there', there);
-  title.setAttribute('aria-label', FIRST.slice(0, 2).join(' '));
-  let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  form.addEventListener('focusin', () => { still = true; }, { once: true });
+  const away = () => { const r = title.getBoundingClientRect(); return document.hidden || r.bottom < 60 || r.top > innerHeight - 40 || part.matches(':hover'); };
+  const after = (ms, then) => { if (ms > 0) setTimeout(() => after(away() ? ms : ms - 250, then), 250); else then(); };
   function next() {
-    if (still) return;
-    if (document.hidden || title.getBoundingClientRect().bottom < 60) { setTimeout(next, 1000); return; }
-    hero.classList.add('gone');
+    part.classList.add('gone');
     setTimeout(() => {
-      hero.classList.remove('gone'); title.classList.remove('there');
+      part.classList.remove('gone');
       const done = show(MESSAGES.shift());
-      if (MESSAGES.length) setTimeout(next, done + HOLD);
+      if (MESSAGES.length) setTimeout(after, done, HOLD, next);
     }, 260);
   }
-  setTimeout(next, HOLD + (there ? write(two, [...FIRST[1]], 0, 0, true) : show(FIRST)));
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    title.setAttribute('aria-label', FIRST.slice(0, 2).join(' '));
+    after(2500, next);
+  }
 
   // The first screen without the box: one line above the button, one below it, and the same words on every Start button.
   function instead(note, button, below) {

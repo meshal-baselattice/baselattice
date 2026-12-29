@@ -1,4 +1,4 @@
-/* The home page's first screen (28 Dec 2026): describe the business there, carry the words into the chat, count each step. */
+/* The home page (28 Dec 2026): say what BaseLattice does, describe the business there, carry the words into the chat, count each step. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -20,19 +20,31 @@ test('home page and chat agree on where the words wait, and the chat never sends
   assert.match(take, /answerDraft = words/); assert.doesNotMatch(take, /send\(|api\(/);
 });
 
-test('the first screen has ten messages, each with two lines, a sentence and a button, and none says free', async () => {
+test('the first screen says what BaseLattice does and what it costs, in the page itself, and Start has the same words everywhere', async () => {
+  const page = await read('index.html'), first = page.match(/<section class="hero wrap" id="top"[\s\S]*?<\/section>/)[0];
+  assert.match(first, /<h1 id="hero-title">Describe your business\.<br> <span class="magic">We build the system it&nbsp;runs&nbsp;on\.<\/span><\/h1>/);
+  assert.match(first, /Free during early access\. No card\./);
+  assert.doesNotMatch(await read('assets/home-start.js'), /hero-title/); // it never waits for a script
+  const starts = [...page.matchAll(/<(a|button)[^>]*(?:href="\/onboard\?start=1"|data-start)[^>]*>(.*?)<\/\1>/g)].map(m => m[2]);
+  assert.deepEqual(starts, Array(4).fill('Start with BaseLattice')); // header, first screen, after the messages, phone bar
+});
+
+test('the ten messages are further down, each with two lines and a sentence', async () => {
   const page = await read('index.html'), list = (await read('assets/home-start.js')).match(/const MESSAGES = \[([\s\S]*?)\n  \];/)[1];
-  // The first is in the page itself, so it is there before the script and without it; the script comes back to it at the end.
-  const first = page.match(/<h1 id="hero-title"[^>]*><span>(.*?)<\/span> <span>(.*?)<\/span><\/h1>\s*<p class="lead" id="hero-lead">(.*?)<\/p>[\s\S]*?<button[^>]*data-start><span>(.*?)<svg/).slice(1);
-  const others = [...list.matchAll(/^ {4}\['(.*)', '(.*)', '(.*)', '(.*)'\],$/gm)].map(m => m.slice(1));
+  // The first is in the page itself, so it is there without the script; the script comes back to it at the end.
+  const first = page.match(/<h2 id="say-title"[^>]*><span>(.*?)<\/span> <span class="magic">(.*?)<\/span><\/h2>\s*<p class="lead" id="say-lead">(.*?)<\/p>/).slice(1);
+  const others = [...list.matchAll(/^ {4}\['(.*)', '(.*)', '(.*)'\],$/gm)].map(m => m.slice(1));
   assert.equal(others.length, 9); assert.match(list, /\n    FIRST,$/);
-  for (const words of [first, ...others]) { assert.ok(words.every(w => w.trim()), words.join(' | ')); assert.doesNotMatch(words.join(' '), /\bfree\b/i); }
+  for (const words of [first, ...others]) assert.ok(words.length === 3 && words.every(w => w.trim()), words.join(' | '));
+  assert.ok(page.indexOf('id="say"') > page.indexOf('id="examples"'));
 });
 
 test('the answers in the page and in its search data are the same', async () => {
   const page = await read('index.html');
-  const said = page.match(/<summary>How do I start\?<\/summary><p>(.*?)<\/p>/)[1];
-  assert.ok(page.includes(`"text": "${said}"`));
+  for (const q of ['How do I start?', 'How much does it cost?']) {
+    const said = page.split(`<summary>${q}</summary><p>`)[1].split(/<\/p>| <a /)[0];
+    assert.ok(said.length > 40 && page.includes(`"text": "${said}`), q);
+  }
 });
 
 test('the report counts from the home page to a ready workspace', () => {
