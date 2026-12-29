@@ -96,7 +96,7 @@
     view.setAttribute('aria-busy','false');
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
       <div class="gate-brand" hidden></div>
-      ${window.Voice ? `<div class="gate-rodo">${Voice.avatar(84, 'wave')}</div>` : ''}
+      <div class="gate-rodo" aria-hidden="true"><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></div>
       <h1 id="gate-title"${!token && gateMode !== 'link' ? ' data-signin="1"' : ''}>${token ? 'Your workspace is ready' : 'Sign in to your workspace'}</h1>
       <p>${token ? 'Open your saved workspace.' : signedOut ? 'You’re signed out. Sign in again below.' : gateMode === 'link' ? 'Type the email you signed up with and we’ll send you a link. No password needed.' : 'Sign in with your email and password.'}</p>
       ${error ? `<p class="gate-error" role="alert">${esc(error)}</p>` : ''}
@@ -141,7 +141,7 @@
     const error=$('login-error');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !password) { error.textContent='Enter your email and password.'; error.hidden=false; (email ? $('login-password') : $('login-email')).focus(); return; }
     error.hidden=true;
-    const button=event.target.querySelector('button');
+    const button=event.target.querySelector('button[type=submit]');
     saving=true; button.disabled=true; button.textContent='Signing in…';
     try {
       await api('/api/pilot/login', { email, password, ...(slug ? { slug } : {}) });
@@ -405,7 +405,7 @@
     if (info.state !== 'ok') { joinCode=''; showGate({ error: bad[info.state] || bad.invalid }); return; }
     view.innerHTML = `<section class="access-gate" aria-labelledby="gate-title">
       <div class="gate-brand" hidden></div>
-      ${window.Voice ? `<div class="gate-rodo">${Voice.avatar(84, 'wave')}</div>` : ''}
+      <div class="gate-rodo" aria-hidden="true"><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></div>
       <h1 id="gate-title">Join ${esc(info.business)}</h1>
       <p>Hi ${esc(info.name)}, you’re invited as <b>${esc(info.roleLabel)}</b>. ${esc(info.roleSummary)}</p>
       <form id="staff-join" novalidate>

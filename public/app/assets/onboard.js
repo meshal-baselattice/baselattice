@@ -177,6 +177,8 @@ function bindGenLogin() {
    Name, email and phone once the workspace is ready; the email is confirmed with a 6-digit code and
    becomes the sign-in. The same step as the iPhone app (OwnerDetailsCard). Kept here while typing, so
    nothing is lost when the plan finishes and the page changes. */
+// The turning round above a page with one thing on it, as on the website; rodo-live.js draws it over the picture.
+const ROUND = '<div class="ob-rodo" aria-hidden="true"><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></div>';
 const needsDetails = () => !!S?.login && S.login.verified !== true && !S.login.emailLocked;
 const details = { business: null, email: '', name: '', phone: '', sentTo: null, code: '' };
 const businessTyped = () => details.business ?? (S?.nameGiven ? S.businessName || '' : '');
@@ -258,7 +260,7 @@ function listsHtml() {
 function renderDetailsStep() {
   stepper(3);
   view.innerHTML = `<div class="narrow card ob-start ob-details">
-    <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
+    ${ROUND}
     <h2>Your workspace is ready</h2>
     ${listsHtml()}
     <p class="sub">Last step: set up your sign-in, then I’ll open it. You can come back to it from any device.</p>
@@ -294,10 +296,9 @@ function renderGenerating() {
   const redraft = !!S.framework;
   const startedAt = Date.parse(S.generation?.startedAt);
   if (!genStarted) genStarted = Number.isFinite(startedAt) ? startedAt : Date.now();
-  // Rodo's last message stays in the chat; the wait itself is a bottom sheet: Rodo with one thin arc turning around him.
+  // The wait is a page of its own: the turning round, one line, the time.
   view.innerHTML = `<div class="deck dk-chat iv">
     ${deckHead(redraft ? 'writing your plan…' : 'setting up your workspace…')}
-    <div class="dk-thread"><div class="say ai tail"><p>${redraft ? 'Thanks. I’m updating your plan with your changes now.' : 'Thanks, that’s everything I need. I’m setting up your workspace now.'}</p></div></div>
     <section class="dk-sheet dk-in gw-sheet" aria-labelledby="gen-h">
       <div class="dk-sheet-in">
         <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span>
@@ -330,7 +331,6 @@ function renderOpening() {
   document.body.classList.add('deck-mode');
   view.innerHTML = `<div class="deck dk-chat iv">
     ${deckHead('setting up your workspace…')}
-    <div class="dk-thread"><div class="say ai tail"><p>Thanks, that’s everything I need. I’m setting up your workspace and making your modules from what you told me.</p></div></div>
     <section class="dk-sheet dk-in gw-sheet" aria-labelledby="open-h">
       <div class="dk-sheet-in">
         <span class="wait-ring gw-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/></svg><span class="rodo-live"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span></span>
@@ -1919,7 +1919,7 @@ function signedOut(focus = 'start') {
   $('save-exit').hidden = true;
   view.setAttribute('aria-busy', 'false');
   view.innerHTML = `<div class="narrow card ob-start">
-    <span class="ob-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span>
+    ${ROUND}
     <h2>Hi, I’m ${Voice.NAME}</h2>
     <p class="sub">I’ll ask about your business, one question at a time. Answer in your own words, typed or spoken. You can stop and come back any time.</p>
     <p class="msg err" id="st-err" role="alert" hidden></p>
@@ -1930,7 +1930,7 @@ function signedOut(focus = 'start') {
     <p class="sub ob-more"><a href="/start?invite=1">I have an invitation code</a></p></div>`;
   $('st-go').addEventListener('click', startNew);
   $('st-signin').addEventListener('click', () => signIn());
-  if (focus === 'signin' || signinToken) signIn(); else $('st-go').focus();
+  if (focus === 'signin' || signinToken) signIn(); else if (focus) $('st-go').focus();
 }
 
 async function startNew() {
@@ -1992,7 +1992,8 @@ function signIn(email = '', step = 'email') {
         <button class="btn block" id="si-go" type="submit">Email me a code</button>
       </form>
       <p class="sub ob-more"><button class="linkbtn" id="si-other" type="button">Use my password instead</button></p>`;
-  view.innerHTML = `<div class="narrow card ob-start ob-signin"><h2>Sign in</h2>
+  view.innerHTML = `<div class="narrow card ob-start ob-signin">${ROUND}
+    <h2>Sign in</h2>
     <p class="sub">${step === 'password' ? 'Use the email and password you set.' : 'We’ll email you a 6-digit code. No password needed.'}</p>
     ${html}
     <p class="sub ob-more"><button class="linkbtn" id="si-back" type="button">‹ Back</button></p></div>`;
@@ -2068,7 +2069,7 @@ api('/api/session').then(s => { S = s; render(); }).catch(err => {
   if (err.status !== 401) { view.innerHTML = `<div class="narrow card"><h2>Open your saved planning conversation</h2><p>${esc(err.message)}</p><a class="btn" href="/start?invite=1">Enter invitation code</a></div>`; return; }
   // /onboard?start=1 (from the website) starts at once; ?signin=… (from an email) opens sign-in.
   const q = new URLSearchParams(location.search);
-  signedOut(q.has('signin') ? 'signin' : 'start');
+  signedOut(q.has('signin') ? 'signin' : '');
   if (q.get('start') === '1') { history.replaceState(null, '', '/onboard'); startNew(); }
 });
 }
