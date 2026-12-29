@@ -50,6 +50,17 @@ export function buildReport(events, days) {
     step('Started filling in the form', e => e.e === 'form_start'),
     step('Sent a request', e => e.e === 'lead_submitted'),
   ]);
+  // From the home page to a workspace, in visits that saw the home page (28 Dec 2026: Start opens the chat).
+  const fromHome = f => l => has(l, e => e.e === 'page_view' && e.p === 'home') && has(l, f);
+  const startSteps = [
+    ['Visited the home page', e => e.e === 'page_view' && e.p === 'home'],
+    ['Pressed Start', e => e.e === 'click' && e.p === 'home' && e.l === 'start_rodo'],
+    ['Accepted the privacy step', e => e.e === 'privacy_accepted'],
+    ['Sent a first answer', e => e.e === 'chat_message'],
+    ['Workspace ready', e => e.e === 'workspace_ready'],
+  ].map(([label, f]) => ({ label, visits: visits.filter(fromHome(f)).length }));
+  const start = startSteps.map((r, i) => ({ ...r, ofFirst: i ? pct(r.visits, startSteps[0].visits) : 100, fromPrev: i ? (startSteps[i - 1].visits ? pct(r.visits, startSteps[i - 1].visits) : null) : 100 }));
+  const startFull = count(e => e.e === 'start_full');
   const onboarding = funnel([
     step('Opened onboarding', e => e.e === 'page_view' && e.p === 'onboard'),
     step('Accepted the privacy step', e => e.e === 'privacy_accepted'),
@@ -97,7 +108,7 @@ export function buildReport(events, days) {
     days, events: events.length, visits: visits.length,
     phone: visits.filter(l => l[0]?.d === 'm').length,
     daily: [...daily.entries()].map(([day, s]) => ({ day, visits: s.size })).sort((a, b) => (a.day < b.day ? -1 : 1)),
-    website, onboarding,
+    website, onboarding, start, startFull,
     chatStops: [...stops.entries()].sort((a, b) => (parseInt(a[0], 10) || 99) - (parseInt(b[0], 10) || 99)).map(([after, visits]) => ({ after, visits })),
     pages,
     clicks: top(clicks, 30).map(([k, n]) => { const [page, action, area] = k.split('\u0001'); return { page, action, label: ACTION_LABELS[action], area, clicks: n }; }),

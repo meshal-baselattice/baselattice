@@ -58,14 +58,17 @@
         if (el.closest('.owner-faq')) return 'faq_expand';
       }
       if (el.matches('button[type=submit]')) {
+        if (el.closest('#hero-start')) return 'start_rodo';
         if (el.closest('#req-form')) return 'request_submit';
         if (el.closest('#code-form')) return 'invitation_submit';
       }
       if (!el.matches('a[href]')) return null;
       let url; try { url = new URL(el.getAttribute('href'), location.href); } catch { return null; }
+      if (url.hostname === 'ai.baselattice.com') return 'visit_studio';
       if (url.origin !== location.origin) return null;
       const path = url.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
       if (path === '/start') return url.searchParams.has('code') || url.searchParams.get('invite') === '1' ? 'invitation_entry' : url.searchParams.get('offer') === 'pilot' ? 'request_pilot' : 'request_plan';
+      if (path === '/onboard') return 'start_rodo';
       if (path === '/sample') return 'view_sample';
       if (path === '/story') return 'view_story';
       if (path === '/privacy') return 'view_privacy';

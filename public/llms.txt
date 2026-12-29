@@ -1,6 +1,6 @@
 # BaseLattice
 
-> BaseLattice is a business system that sets itself up for small businesses. The owner describes the business to BaseLattice, its AI, in one conversation, and the workspace is made straight away: Team and Tasks, plus the lists and forms the business needs (for example orders, stock, customers, suppliers, bookings or quotes). No code, no setup forms, no developer. New lists are added any time by asking BaseLattice in the chat. Free during early access, no invitation needed.
+> BaseLattice is a business system that sets itself up, for any kind of business. The owner describes the business to BaseLattice, its AI, in one conversation, and the workspace is made straight away: Team and Tasks, plus the lists and forms the business needs (for example orders, stock, customers, suppliers, bookings or quotes). No code, no setup forms, no developer. New lists are added any time by asking BaseLattice in the chat.
 
 ## What it does
 
@@ -14,7 +14,7 @@
 
 ## Who it is for
 
-Small businesses that have outgrown notebooks, chats and spreadsheets but do not want a large ERP: shops and online sellers, wholesalers and distributors, restaurants, cafés and caterers, and service businesses such as agencies, consultants, trades and studios.
+Any business that has outgrown notebooks, chats and spreadsheets but does not want a large ERP. For example: shops and online sellers, wholesalers and distributors, restaurants, cafés and caterers, and service businesses such as agencies, consultants, trades and studios.
 
 ## What it does not do
 
@@ -25,7 +25,7 @@ Small businesses that have outgrown notebooks, chats and spreadsheets but do not
 
 ## Access and pricing
 
-- Free during early access, with no payment details. Anyone can start at https://baselattice.com/start with no code; at times of high traffic, new visitors leave their details and are emailed an invitation code when a place opens.
+- Free during early access, with no payment details. No developer, no consultant and no setup fee. Anyone can start at https://baselattice.com/start with no code; at times of high traffic, new visitors leave their details and are emailed an invitation code when a place opens.
 - BaseLattice's AI has a limit: up to 100 message credits a month, within a set amount of AI for each workspace. When it is used up, the AI stops until the owner contacts us; lists and records keep working.
 - Any future pricing will be explained before anyone is asked to pay.
 

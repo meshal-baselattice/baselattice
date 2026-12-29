@@ -54,23 +54,22 @@
   function banner() {
     if (document.getElementById('bl-consent')) return;
     const css = document.createElement('style');
-    css.textContent = `#bl-consent{position:fixed;left:12px;right:12px;bottom:12px;z-index:1000;max-width:560px;margin:0 auto;background:#0a0a0a;color:#f2f2f2;border:1px solid #2a2a2a;border-radius:12px;padding:16px 18px;font:14px/1.5 system-ui,-apple-system,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5)}
-#bl-consent p{margin:0 0 12px}#bl-consent a{color:#fff}#bl-consent .r{display:flex;gap:8px;flex-wrap:wrap}
-#bl-consent button{font:inherit;font-weight:600;border-radius:8px;padding:9px 16px;cursor:pointer;border:1px solid #444;background:transparent;color:#fff;min-height:44px}
-#bl-consent button.y{background:#fff;color:#000;border-color:#fff}
-/* Phones: a low box with both choices side by side, above the page's own Start bar when that shows (28 Dec 2026: it hid
-   the first screen's main button). */
-@media(max-width:639px){#bl-consent{padding:12px 14px;font-size:13px;line-height:1.45;bottom:calc(12px + var(--bl-start-bar,0px))}#bl-consent p{margin:0 0 10px}#bl-consent .r{flex-wrap:nowrap}#bl-consent button{flex:1 1 0;min-width:0;padding:6px 8px;line-height:1.25}}
+    css.textContent = `#bl-consent{position:fixed;left:20px;bottom:20px;z-index:1000;display:flex;align-items:center;gap:20px;max-width:560px;box-sizing:border-box;padding:12px 12px 12px 22px;border:1px solid #e8e6e2;border-radius:24px;background:#fff;color:#565656;font:400 14px/1.45 Geist,system-ui,-apple-system,sans-serif;box-shadow:0 6px 28px rgba(24,24,24,.1)}
+#bl-consent p{margin:0}#bl-consent a{color:inherit;white-space:nowrap;text-underline-offset:3px}#bl-consent .r{display:flex;flex:none;gap:4px}
+#bl-consent button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:#f3f1ee;color:#181818;font:500 14px/1.2 Geist,system-ui,-apple-system,sans-serif;white-space:nowrap;cursor:pointer}
+#bl-consent button:hover{background:#eae7e2}
+/* Phones: a low box, both choices side by side, above the page's own Start bar when that shows (28 Dec 2026: it hid the
+   first screen's main button). */
+@media(max-width:759px){#bl-consent{display:grid;gap:8px;left:12px;right:12px;bottom:calc(12px + var(--bl-start-bar,0px));max-width:none;padding:12px;font-size:13px;line-height:1.4}#bl-consent p{padding:0 6px}#bl-consent .r{gap:8px}#bl-consent button{flex:1;min-height:40px}}
 /* Access forms stay usable before a visitor makes an optional cookie choice. */
-.access-page #bl-consent{position:static;max-width:560px;width:calc(100% - 40px);margin:16px auto 24px;box-sizing:border-box;box-shadow:none}
-@media(max-width:359px){.access-page #bl-consent{width:calc(100% - 32px)}}`;
+.access-page #bl-consent{position:static;width:calc(100% - 40px);max-width:560px;margin:16px auto 24px;box-shadow:none}`;
     document.head.appendChild(css);
     const el = document.createElement('div');
     el.id = 'bl-consent';
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', 'Cookie choice');
-    el.innerHTML = `<p>We use optional cookies to understand visits and measure ads with Google and Meta. We don’t send them your onboarding answers. <a href="/privacy#cookies">Cookie details</a></p>
-      <div class="r"><button class="y" type="button" data-c="yes">Accept optional cookies</button><button type="button" data-c="no">Reject optional cookies</button></div>`;
+    el.innerHTML = `<p>Optional cookies help us understand visits and measure ads with Google and Meta. They never get your answers. <a href="/privacy#cookies">Cookie details</a></p>
+      <div class="r"><button type="button" data-c="yes" aria-label="Accept optional cookies">Accept</button><button type="button" data-c="no" aria-label="No thanks, no optional cookies">No thanks</button></div>`;
     el.addEventListener('click', e => {
       const v = e.target.closest('button')?.dataset.c;
       if (!v) return;

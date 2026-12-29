@@ -52,11 +52,11 @@ test('notes are read again only when something may be out of date, and only know
   assert.deepEqual(applyTexts(at, [{ id: 'note:zz', text: 'new' }, { id: 'summary:money', text: 'new' }, { id: 'note:a', text: ' ' }], { turn: 3, source: 5 }), at);
 });
 
-test('the monthly message limit on the home page and the pricing page is the server’s own', async () => {
+test('the pricing page tells the server’s own monthly limit; the home page speaks of neither the limit nor free', async () => {
   const n = config.assistantCredits, home = await read('index.html'), pricing = await read('pricing.html');
-  assert.ok(home.includes(`Free to start, with up to ${n} messages to BaseLattice a month`) && home.includes(`Up to ${n} messages a month`));
+  assert.doesNotMatch(home, /\bfree\b|messages a month|payment details/i);
   for (const [page, name] of [[home, 'home'], [pricing, 'pricing']]) for (const [, found] of page.matchAll(/up to (\d+) (?:message credits|messages)/gi)) assert.equal(Number(found), n, name);
-  assert.match(home.match(/<nav class="mobile-nav[\s\S]*?<\/nav>/)[0], /href="\/pricing"/);
+  assert.match(home.match(/<main[\s\S]*<\/main>/)[0], /href="\/pricing"/, 'the price is one tap away on the page, not only in the footer');
 });
 
 test('signup page: the agree row holds no link, fields name their own error, photos are answered plainly', async () => {

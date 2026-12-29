@@ -457,6 +457,7 @@ const PAGES = {
     return head + `
       <div class="stats">${stat('Visits', int(A.visits), A.days === 1 ? 'today' : `last ${A.days} days`)}${stat('On phones', `${A.visits ? Math.round(A.phone / A.visits * 100) : 0}%`, `${int(A.phone)} visits`)}${stat('Requests sent', int(A.website.at(-1).visits), 'in these visits')}${stat('Plans confirmed', int(A.onboarding[5].visits), 'in these visits')}</div>
       ${A.daily.length > 1 ? `<section class="adm-sec"><h2>Visits per day</h2><div class="hbars">${A.daily.map(d => hbar(d.day.slice(5), d.visits, maxDay)).join('')}</div></section>` : ''}
+      ${A.start ? fun(A.start, 'Start: from the home page to a workspace', `Visits in one browser tab. ${int(A.startFull)} ${A.startFull === 1 ? 'visit' : 'visits'} found no place free.`) : ''}
       ${fun(A.website, 'Website: from visit to request', 'How many visits reached each step. A low “carried on” figure (in red) shows where people drop off.')}
       ${fun(A.onboarding, 'Onboarding: from opening to workspace', 'Counted per browser visit, so an owner who comes back another day counts again. Overview has exact totals.')}
       <section class="adm-sec"><h2>Where people stopped in the chat</h2><p class="sub">Visits that answered at least once but did not ask for their plan, by the last answer they sent.</p>
@@ -486,7 +487,7 @@ async function loadActivity() {
 const TEXT_KEEP = 4;
 const TEXT_SOURCES = [
   ['/', 'Home'], ['/start', 'Invite and request page'], ['/sample', 'Sample plan'], ['/story', 'Story'], ['/privacy', 'Privacy notice'], ['/terms', 'Early-access terms'], ['/onboard', 'Onboarding and interview'],
-  ['/assets/consent.js', 'Cookie banner'], ['/assets/site.js', 'Website'], ['/assets/story.js', 'Story'], ['/assets/calc.js', 'Home'],
+  ['/assets/consent.js', 'Cookie banner'], ['/assets/home-start.js', 'Home'], ['/assets/start.js', 'Invite and request page'], ['/assets/story.js', 'Story'], ['/assets/calc.js', 'Home'],
   ['/app/assets/onboard.js', 'Onboarding and interview'], ['/app/assets/voice.js', 'Voice conversation'],
 ];
 const TEXT_PREVIEW = [['/', 'Home'], ['/start?invite=1', 'Invite page'], ['/start', 'Request page'], ['/sample', 'Sample plan'], ['/story', 'Story'], ['/privacy', 'Privacy'], ['/onboard', 'Onboarding']];

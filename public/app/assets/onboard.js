@@ -48,8 +48,22 @@ function stepper(now) {
   if (typeof syncCompact === 'function') syncCompact();
 }
 
+/* What the owner wrote on the website's first screen waits here as their first answer, not sent: they read the
+   privacy step first, then send or change it. Kept in this tab only. */
+const FIRST_WORDS = 'bl_first_words';
+const firstWords = () => { try { return (sessionStorage.getItem(FIRST_WORDS) || '').trim().slice(0, 600); } catch { return ''; } };
+function takeFirstWords() {
+  const words = firstWords();
+  if (!words) return;
+  try { sessionStorage.removeItem(FIRST_WORDS); } catch { /* storage can be unavailable */ }
+  if (!S.answers && !answerDraft.trim()) answerDraft = words;
+}
+
+let readyLogged = false;
 function render() {
   if (!S) return;
+  if (S.status === 'interview') takeFirstWords();
+  if (['framework', 'confirmed'].includes(S.status) && !readyLogged) { readyLogged = true; logStep('workspace_ready'); }
   rodoTeamIntro?.destroy(); rodoTeamIntro = null;
   releaseMapFocus(false);
   planObserver?.disconnect(); planChipObserver?.disconnect();
@@ -88,7 +102,8 @@ function pinThread() {
   t.scrollTop = t.scrollHeight;
   requestAnimationFrame(() => { t.scrollTop = t.scrollHeight; });
 }
-document.addEventListener('focusin', () => { clearTimeout(compactBlur); syncCompact(); });
+// A tap on Send or the mic must not move the box under the finger, or the tap is lost (first words already in the box).
+document.addEventListener('focusin', e => { clearTimeout(compactBlur); if (e.target.closest?.('#composer button')) return; syncCompact(); });
 // Wait a moment after blur, so a tap on Send lands before the layout grows back.
 document.addEventListener('focusout', () => { clearTimeout(compactBlur); compactBlur = setTimeout(syncCompact, 300); });
 if (window.visualViewport) {
@@ -358,7 +373,7 @@ function renderConsent() {
   // Rodo says hello in the middle; the privacy points and the agreement sit in a bottom sheet.
   view.innerHTML = `<div class="deck sp-page">
     <button class="sp-x" id="sp-close" type="button" aria-label="Save and exit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    <div class="sp-hero"><span class="rodo-live sp-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span><p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">Before we talk, here’s how I keep your answers safe.</p></div>
+    <div class="sp-hero"><span class="rodo-live sp-rodo" aria-hidden="true"><img src="/app/assets/rodo-round.svg" width="640" height="800" alt=""></span><p class="sp-hi">Hi, I’m ${Voice.NAME}.</p><p class="sp-sub">${firstWords() ? 'I’ve kept what you wrote. First, here’s how I keep your answers safe.' : 'Before we talk, here’s how I keep your answers safe.'}</p></div>
     <section class="dk-sheet dk-in sp-sheet" aria-labelledby="consent-title">
       <div class="dk-sheet-in">
         <h1 class="dk-title" id="consent-title">Your answers stay yours</h1>
@@ -1924,8 +1939,8 @@ async function startNew() {
   if (err) err.hidden = true;
   try {
     const r = await api('/api/session/start', {});
-    if (r.full) return startFull(r);
-    logStep('start_no_code');
+    if (r.full) { logStep('start_full'); return startFull(r); }
+    logStep('start_opened');
     S = await api('/api/session'); render();
   } catch (error) {
     if (err) { err.textContent = error.message; err.hidden = false; }

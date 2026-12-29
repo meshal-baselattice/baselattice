@@ -5,6 +5,7 @@ export const PUBLIC_PAGES = ['home', 'start', 'privacy', 'sample', 'story'];
 export const RECORD_TYPES = ['member', 'project', 'task', 'invoice', 'bill', 'entry', 'risk'];
 export const WORKSPACE_ROUTES = ['home', 'tasks', 'projects', 'team', 'money-in', 'money-out', 'pnl', 'risks', 'plan', 'settings', 'more'];
 export const ACTION_LABELS = {
+  start_rodo: 'Start with BaseLattice', visit_studio: 'Visit BaseLattice Studio',
   request_plan: 'Request free access', request_pilot: 'Ask about guided support',
   view_sample: 'See a sample plan', view_story: 'See the example story', view_privacy: 'Read the privacy notice',
   nav_how: 'How it works', nav_examples: 'Examples', nav_offers: 'What you get', nav_about: 'About', nav_faq: 'Questions', nav_top: 'Top of page',
@@ -14,13 +15,14 @@ export const ACTION_LABELS = {
   story_previous: 'Previous story scene', story_next: 'Next story scene', back_home: 'Back to home',
 };
 export const SECTIONS = {
-  home: ['top', 'how', 'examples', 'offers', 'pilot', 'about', 'faq'],
+  home: ['top', 'how', 'who', 'examples', 'offers', 'pilot', 'about', 'faq'],
   start: ['request', 'have-code'], sample: ['interiors', 'retail'], story: ['story'], privacy: ['cookies'],
 };
 const EVENTS = {
   page_view: PAGES, page_leave: PAGES, js_error: PAGES,
   click: PUBLIC_PAGES, section_view: PUBLIC_PAGES, scroll: PUBLIC_PAGES, cookie_choice: PUBLIC_PAGES,
   form_start: ['start'], form_error: ['start'], lead_submitted: ['start'], code_redeemed: ['start'], code_error: ['start'],
+  start_opened: ['onboard'], start_full: ['onboard'], workspace_ready: ['onboard'],
   privacy_accepted: ['onboard'], chat_message: ['onboard'], chat_skip: ['onboard'], map_edited: ['onboard'],
   plan_requested: ['onboard'], plan_ready: ['onboard'], plan_revised: ['onboard'], plan_confirmed: ['onboard'],
   pilot_link: ['onboard'], data_deleted: ['onboard'], api_error: ['start', 'onboard', 'pilot'],
