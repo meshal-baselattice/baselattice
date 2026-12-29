@@ -48,8 +48,8 @@ a:hover{text-decoration-color:currentColor}
 /* Fluid glass. --x and --y are where the pointer or the finger is (site.js), --lit how much of its light shows */
 .btn,.sign-in,.learn{position:relative;isolation:isolate;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.8);backdrop-filter:blur(14px) saturate(1.8);box-shadow:var(--rim),0 1px 2px rgba(28,28,60,.09),0 9px 22px -10px rgba(28,28,60,.34);color:var(--ink);transition:scale .55s var(--spring),box-shadow .25s,--lit .3s}
 .btn{box-shadow:var(--rim),0 1px 2px rgba(28,28,60,.12),0 12px 26px -10px rgba(28,28,60,.42),0 18px 34px -18px rgba(116,84,246,.36)}
-:is(.btn,.sign-in,.learn)::before{content:"";position:absolute;inset:1px;z-index:-1;border-radius:inherit;pointer-events:none;background:radial-gradient(130px 70px at var(--x,50%) var(--y,100%),rgba(150,96,240,calc(.16*var(--lit))),transparent 74%),radial-gradient(46% 80% at 24% 118%,rgba(196,52,102,.17),transparent 72%),radial-gradient(46% 80% at 76% 118%,rgba(116,84,246,.22),transparent 72%)}
-.btn::before{background:radial-gradient(170px 84px at var(--x,50%) var(--y,100%),rgba(150,96,240,calc(.18*var(--lit))),transparent 74%),radial-gradient(48% 84% at 24% 116%,rgba(196,52,102,.24),transparent 72%),radial-gradient(48% 84% at 76% 116%,rgba(116,84,246,.32),transparent 72%)}
+:is(.btn,.sign-in,.learn)::before{content:"";position:absolute;inset:1px;z-index:-1;border-radius:inherit;pointer-events:none;background:radial-gradient(130px 70px at var(--x,50%) var(--y,100%),rgba(150,96,240,calc(.16*var(--lit,0))),transparent 74%),radial-gradient(46% 80% at 24% 118%,rgba(196,52,102,.17),transparent 72%),radial-gradient(46% 80% at 76% 118%,rgba(116,84,246,.22),transparent 72%)}
+.btn::before{background:radial-gradient(170px 84px at var(--x,50%) var(--y,100%),rgba(150,96,240,calc(.18*var(--lit,0))),transparent 74%),radial-gradient(48% 84% at 24% 116%,rgba(196,52,102,.24),transparent 72%),radial-gradient(48% 84% at 76% 116%,rgba(116,84,246,.32),transparent 72%)}
 :is(.btn,.sign-in,.learn):hover{--lit:1}
 :is(.btn,.sign-in,.learn):active{--lit:1;scale:1.015 .95;transition-duration:.12s,.12s,.12s}
 @media (prefers-reduced-transparency:reduce){.btn,.sign-in,.learn{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}}
@@ -186,12 +186,12 @@ a:hover{text-decoration-color:currentColor}
 /* The start page: a few fields, one button */
 .form{display:grid;gap:18px;width:100%;max-width:400px;margin-top:28px;text-align:left}
 .form label{display:grid;gap:7px;color:var(--ink);font-size:15px}
-.form :is(input:not([type=checkbox]),textarea){display:block;width:100%;min-height:52px;padding:13px 18px;border:1px solid #928d85;border-radius:16px;background:#fff;color:var(--ink);font:400 var(--body)/1.45 Geist,system-ui,-apple-system,"Segoe UI",sans-serif}
+.form :is(input:not([type=checkbox]),textarea){display:block;width:100%;min-height:54px;padding:15px 19px;border:1px solid transparent;border-radius:27px;background:var(--field);color:var(--ink);font:400 16px/22px Geist,system-ui,-apple-system,"Segoe UI",sans-serif;transition:border-color .15s,background-color .15s}
 .form textarea{resize:vertical}
-.form :is(input,textarea):focus{outline:2px solid var(--ink);outline-offset:-1px}
-.form ::placeholder{color:#8a8a8a;opacity:1}
+.form :is(input:not([type=checkbox]),textarea):focus{outline:none;border-color:#8a8791;background:#fff}
+.form ::placeholder{color:#696970;opacity:1}
 .form input.code{text-align:center;letter-spacing:.1em}
-.form [aria-invalid=true]{border-color:#b3261e}
+.form :is(input,textarea)[aria-invalid=true]:not([type=checkbox]){border-color:#b3261e}
 .form .agree{grid-template-columns:24px minmax(0,1fr);gap:12px;color:var(--text);font-size:var(--small);line-height:1.5}
 .form .agree input{width:24px;height:24px;margin:0;accent-color:var(--ink)}
 .form .btn{width:100%;margin-top:4px}
