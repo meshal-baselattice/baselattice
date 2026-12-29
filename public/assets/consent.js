@@ -40,6 +40,14 @@
   }
 
   const META_EVENTS = { lead_submitted: ['track', 'Lead'], code_redeemed: ['track', 'CompleteRegistration'] };
+  /* Start opens the setup chat, where these tags never load. So for ads the press on Start is the result to count
+     (29 Dec 2026): only its name goes out, only after "Accept", and never what was typed in the box. */
+  const started = e => {
+    if (!loaded || privateInvite || !(e.type === 'submit' ? e.target.id === 'hero-start' : e.target.closest?.('a[href^="/onboard"]'))) return;
+    gtag('event', 'start_chat', { transport_type: 'beacon' });
+    window.fbq?.('track', 'Lead');
+  };
+  for (const type of ['submit', 'click']) document.addEventListener(type, started, true);
   /* Conversion tags get only registered event names and no arbitrary caller
      parameters. Our own log independently applies its shared strict schema. */
   window.blTrack = (event, params = {}) => {
@@ -54,10 +62,11 @@
   function banner() {
     if (document.getElementById('bl-consent')) return;
     const css = document.createElement('style');
-    css.textContent = `#bl-consent{position:fixed;left:20px;bottom:20px;z-index:1000;display:flex;align-items:center;gap:20px;max-width:560px;box-sizing:border-box;padding:12px 12px 12px 22px;border:1px solid #e8e6e2;border-radius:24px;background:#fff;color:#565656;font:400 14px/1.45 Geist,system-ui,-apple-system,sans-serif;box-shadow:0 6px 28px rgba(24,24,24,.1)}
+    css.textContent = `#bl-consent{position:fixed;left:20px;bottom:20px;z-index:1000;display:flex;align-items:center;gap:20px;max-width:560px;box-sizing:border-box;padding:12px 12px 12px 22px;border-radius:27px;background:rgba(255,255,255,.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);color:#565656;font:400 14px/1.45 Geist,system-ui,-apple-system,sans-serif;box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.75),0 0 0 .75px rgba(28,28,60,.14),0 14px 40px -14px rgba(28,28,60,.32)}
 #bl-consent p{margin:0}#bl-consent a{color:inherit;white-space:nowrap;text-underline-offset:3px}#bl-consent .r{display:flex;flex:none;gap:4px}
-#bl-consent button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:#f3f1ee;color:#181818;font:500 14px/1.2 Geist,system-ui,-apple-system,sans-serif;white-space:nowrap;cursor:pointer}
-#bl-consent button:hover{background:#eae7e2}
+#bl-consent button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:rgba(28,28,60,.065);color:#181818;font:500 14px/1.2 Geist,system-ui,-apple-system,sans-serif;white-space:nowrap;cursor:pointer}
+#bl-consent button:hover{background:rgba(28,28,60,.11)}
+@media(prefers-reduced-transparency:reduce){#bl-consent{background:#fff}}
 /* Phones: a low box, both choices side by side, above the page's own Start bar when that shows (28 Dec 2026: it hid the
    first screen's main button). */
 @media(max-width:759px){#bl-consent{display:grid;gap:8px;left:12px;right:12px;bottom:calc(12px + var(--bl-start-bar,0px));max-width:none;padding:12px;font-size:13px;line-height:1.4}#bl-consent p{padding:0 6px}#bl-consent .r{gap:8px}#bl-consent button{flex:1;min-height:40px}}

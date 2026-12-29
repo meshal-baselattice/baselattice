@@ -3,15 +3,22 @@
    GRID   at most 1328px of page, 20 / 40 / 56px beside it (phone / from 768px / from 1024px), a
           header of 60px, a middle column of 408px, titles 22 / 40px, 56px above each part.
    RULES  the home page's first screen is a whole page and stands still: what BaseLattice does, one box, one button, what
-          it costs · white space instead of boxes, bands and lines · black and white: the logo, the headlines and Start are
-          the same black; the magic colours are only on a headline's second line and the dots · no menu: the footer has the
-          other pages · one Start button in view at a time (site.js), with the same words everywhere · the turning ring of
-          dots is the AI, as in the app. */
+          it costs · white space instead of boxes, bands and lines · black and white: the logo and the headlines are the
+          same black; the magic colours are only on a headline's second line, the dots and the light in the buttons · no
+          menu: the footer has the other pages · one Start button in view at a time (site.js), with the same words
+          everywhere · the turning ring of dots is the AI, as in the app.
+   GLASS  buttons are white fluid glass, as in the workspace (29 Dec 2026): see-through, a rim that catches the light, rose
+          and violet light along the lower edge that moves to the finger, and a soft squeeze. Only what can be pressed is
+          glass and raised; fields are flat and grey, so Start stands out. No glass on glass. */
+@property --lit{syntax:"<number>";inherits:true;initial-value:0}
 :root{
   color-scheme:light;
-  --ink:#181818;--text:#565656;--line:#e8e6e2;--soft:#f8f7f5;
+  --ink:#181818;--text:#565656;--line:#e8e6e2;--soft:#f8f7f5;--field:#f3f3f6;
   --display:clamp(27px,7.7vw,52px);--title:clamp(25px,6.4vw,34px);--body:17px;--small:14px;
   --side:20px;--part:clamp(80px,10vw,128px);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.6) 46%,rgba(240,240,247,.78));
+  --rim:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.75),inset 0 -7px 11px -8px rgba(28,28,60,.24),0 0 0 .75px rgba(28,28,60,.14);
+  --spring:cubic-bezier(.3,1.7,.45,1);
 }
 @media (min-width:768px){:root{--side:40px}}
 @media (min-width:1024px){:root{--side:56px}}
@@ -36,44 +43,53 @@ a:hover{text-decoration-color:currentColor}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip-link{position:fixed;z-index:100;top:10px;left:10px;padding:12px 18px;border-radius:999px;background:var(--ink);color:#fff;transform:translateY(-200%)}
 .skip-link:focus{transform:none}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border:0;border-radius:999px;background:var(--ink);color:#fff;font:500 16px/22px Geist,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;text-decoration:none;cursor:pointer;transition:background .15s}
-.btn:hover{background:#3a3a3a}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border:0;border-radius:999px;font:500 16px/22px Geist,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;text-decoration:none;cursor:pointer}
 .btn[aria-busy=true]{opacity:.6}
+/* Fluid glass. --x and --y are where the pointer or the finger is (site.js), --lit how much of its light shows */
+.btn,.sign-in,.learn{position:relative;isolation:isolate;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.8);backdrop-filter:blur(14px) saturate(1.8);box-shadow:var(--rim),0 1px 2px rgba(28,28,60,.09),0 9px 22px -10px rgba(28,28,60,.34);color:var(--ink);transition:scale .55s var(--spring),box-shadow .25s,--lit .3s}
+.btn{box-shadow:var(--rim),0 1px 2px rgba(28,28,60,.12),0 12px 26px -10px rgba(28,28,60,.42),0 18px 34px -18px rgba(116,84,246,.36)}
+:is(.btn,.sign-in,.learn)::before{content:"";position:absolute;inset:1px;z-index:-1;border-radius:inherit;pointer-events:none;background:radial-gradient(130px 70px at var(--x,50%) var(--y,100%),rgba(150,96,240,calc(.16*var(--lit))),transparent 74%),radial-gradient(46% 80% at 24% 118%,rgba(196,52,102,.17),transparent 72%),radial-gradient(46% 80% at 76% 118%,rgba(116,84,246,.22),transparent 72%)}
+.btn::before{background:radial-gradient(170px 84px at var(--x,50%) var(--y,100%),rgba(150,96,240,calc(.18*var(--lit))),transparent 74%),radial-gradient(48% 84% at 24% 116%,rgba(196,52,102,.24),transparent 72%),radial-gradient(48% 84% at 76% 116%,rgba(116,84,246,.32),transparent 72%)}
+:is(.btn,.sign-in,.learn):hover{--lit:1}
+:is(.btn,.sign-in,.learn):active{--lit:1;scale:1.015 .95;transition-duration:.12s,.12s,.12s}
+@media (prefers-reduced-transparency:reduce){.btn,.sign-in,.learn{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (forced-colors:active){.btn,.sign-in,.learn{border:1px solid ButtonText}}
 
 /* ---------- Header: the logo and Sign in. On a computer, Start joins them once the page's own button is out of sight ---------- */
-.site-header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+/* The page fades out under the header, so its glass floats: no bar and no line */
+.site-header{position:sticky;top:0;z-index:30}
+.site-header::before{content:"";position:absolute;inset:0 0 -18px;z-index:-1;background:linear-gradient(rgba(255,255,255,.97) 50%,rgba(255,255,255,.72) 76%,rgba(255,255,255,0));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent);pointer-events:none}
 .header-inner{display:flex;align-items:center;gap:28px;min-height:60px}
 .brand{display:block;flex:none;padding-block:12px}
 .logo{width:104px}
-.sign-in{position:relative;display:inline-flex;align-items:center;min-height:36px;margin-left:auto;padding:0 16px;border-radius:999px;background:rgba(24,24,24,.05);color:var(--ink);font-size:14px;font-weight:500;line-height:20px;text-decoration:none;white-space:nowrap}
-.sign-in:hover{background:rgba(24,24,24,.09)}
+.sign-in{display:inline-flex;align-items:center;min-height:36px;margin-left:auto;padding:0 16px;border-radius:999px;font-size:14px;font-weight:500;line-height:20px;text-decoration:none;white-space:nowrap}
 .sign-in::after,.header-cta::after{content:"";position:absolute;inset:-4px 0} /* 44px to touch */
-.header-cta{position:relative;display:none}
+.header-cta{display:none}
 @media (min-width:768px){
   .header-inner{gap:8px}
-  .sign-in{transition:transform .25s,background .15s}
-  .sign-in:has(+.header-cta){transform:translateX(calc(var(--cta,180px) + 8px))}
-  .header-cta{display:inline-flex;flex:none;min-height:36px;padding-inline:16px;font-size:14px;line-height:20px;opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s linear .2s,background .15s}
-  .start-away .header-cta{opacity:1;visibility:visible;transition:opacity .25s,background .15s}
-  .start-away .sign-in{transform:none!important}
+  /* Start comes in only when Sign in has made room, and leaves before Sign in moves back: they never cross */
+  .sign-in{transition:translate .22s .1s,scale .55s var(--spring),box-shadow .25s,--lit .3s}
+  .sign-in:has(+.header-cta){translate:calc(var(--cta,180px) + 8px)}
+  .header-cta{display:inline-flex;flex:none;min-height:36px;padding-inline:16px;font-size:14px;line-height:20px;opacity:0;visibility:hidden;transition:opacity .1s,visibility 0s linear .1s,scale .55s var(--spring),--lit .3s}
+  .start-away .header-cta{opacity:1;visibility:visible;transition:opacity .2s .18s,scale .55s var(--spring),--lit .3s}
+  .start-away .sign-in{translate:none!important;transition-delay:0s}
 }
 
 /* ---------- Home: the first screen is a whole page, and it stands still ---------- */
-.hero{display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - 60px);padding-bottom:16px;text-align:center}
+.hero{display:flex;flex-direction:column;align-items:center;min-height:calc(100svh - 60px);padding-bottom:max(16px,var(--choice,0px));text-align:center;transition:padding-bottom .3s}
 /* On a phone the first sentence fills the width in one line, whatever the phone */
 .hero h1{margin-top:max(16px,20.8svh - 92px);font-size:min(47px,(100vw - 2*var(--side))/10.4);line-height:1.18;text-wrap:wrap}
 .magic{background:linear-gradient(90deg,#7a0f2e,#b0305a 50%,#6d4ae8);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero .lead{max-width:440px;margin-top:22px;font-size:16px;line-height:22px;text-wrap:balance}
 .hero .note{max-width:26em;margin-top:20px;color:var(--ink);font-size:16px;font-weight:500;line-height:22px;text-wrap:balance}
 .ask{display:grid;width:100%;max-width:408px;margin-block:22px 24px}
-.ask textarea{display:block;width:100%;height:54px;min-height:54px;padding:15px 17px;border:1px solid var(--line);border-radius:20px;background:#fff;box-shadow:0 2px 16px rgba(24,24,24,.06);color:var(--ink);font:400 16px/22px Geist,system-ui,-apple-system,"Segoe UI",sans-serif;resize:none;transition:border-color .15s,box-shadow .15s}
-.ask textarea::placeholder{color:#6f6f6f;opacity:1}
-.ask textarea:focus{outline:none;border-color:#8a847b;box-shadow:0 4px 24px rgba(24,24,24,.1)}
+.ask textarea{display:block;width:100%;height:54px;min-height:54px;padding:15px 19px;border:1px solid transparent;border-radius:27px;background:var(--field);color:var(--ink);font:400 16px/22px Geist,system-ui,-apple-system,"Segoe UI",sans-serif;resize:none;transition:border-color .15s,box-shadow .15s}
+.ask textarea::placeholder{color:#696970;opacity:1}
+.ask textarea:focus{outline:none;border-color:#8a8791;background:#fff}
 .ask .btn{margin-top:12px}
 .ask.only .btn{margin-top:0}
 .ask .small{margin-top:14px;line-height:20px;text-wrap:balance}
-.learn{display:inline-flex;align-items:center;gap:8px;min-height:42px;margin-top:auto;padding:0 16px;border-radius:999px;background:#fff;box-shadow:0 2px 16px rgba(24,24,24,.1);color:var(--ink);font-size:14px;font-weight:500;line-height:20px;text-decoration:none;transition:box-shadow .15s}
-.learn:hover{box-shadow:0 4px 20px rgba(24,24,24,.16)}
+.learn{display:inline-flex;align-items:center;gap:8px;min-height:42px;margin-top:auto;padding:0 16px;border-radius:999px;font-size:14px;font-weight:500;line-height:20px;text-decoration:none}
 @media (min-width:768px){
   .hero{--top:12svh}
   .hero h1{margin-top:calc(var(--top) + 62px);font-size:48px;line-height:58.6px}
@@ -198,8 +214,10 @@ a:hover{text-decoration-color:currentColor}
 .site-footer a:hover{color:var(--ink);text-decoration:underline}
 .site-footer a[aria-current]{color:var(--ink)}
 .site-footer>div{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px}
-.mobile-start{position:fixed;inset:auto 0 0;z-index:25;padding:10px 20px max(12px,env(safe-area-inset-bottom));background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transform:translateY(105%);visibility:hidden;transition:transform .25s,visibility 0s linear .25s}
-.mobile-start .btn{width:100%}
+.mobile-start{position:fixed;inset:auto 0 0;z-index:25;padding:10px 20px max(14px,env(safe-area-inset-bottom));transform:translateY(130%);visibility:hidden;transition:transform .25s,visibility 0s linear .25s}
+/* White from the middle of the button down, and a shadow that ends inside the bar: iPhones cut off anything longer */
+.mobile-start::before{content:"";position:absolute;inset:-28px 0 0;z-index:-1;background:linear-gradient(rgba(255,255,255,0),#fff 58px);pointer-events:none}
+.mobile-start .btn{width:100%;box-shadow:var(--rim),0 1px 2px rgba(28,28,60,.12),0 5px 13px -5px rgba(28,28,60,.36)}
 .start-away .mobile-start{transform:none;visibility:visible;transition:transform .25s}
 @media (min-width:768px){
   .mobile-start{display:none}
