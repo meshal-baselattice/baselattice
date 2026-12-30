@@ -157,7 +157,7 @@
   // Face ID, Touch ID or the screen lock with a passkey added in the workspace's Sign-in settings (passkeys.js).
   async function passkeySignIn(event) {
     if (saving) return;
-    const button = event.currentTarget, error = $('login-error');
+    const button = event.currentTarget, error = $('login-error') || $('email-error'); // the password form, or the email link form
     saving = true; button.disabled = true; error.hidden = true;
     try {
       const answer = await window.BLPasskeys.signIn();

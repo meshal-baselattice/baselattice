@@ -9,26 +9,27 @@
   <meta name="description" content="BaseLattice is a young AI company. It makes the system for any business, from one conversation. No code, no developer, no setup fee.">
   <meta property="og:site_name" content="BaseLattice">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:image" content="https://baselattice.com/assets/og-image-d.jpg">
+  <meta property="og:image" content="https://baselattice.com/assets/og-image-e.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The BaseLattice B and a ring of dots, next to the words: BaseLattice. Your business system, made from one conversation.">
+  <meta property="og:image:alt" content="BaseLattice. Describe your business. We build the system it runs on.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="BaseLattice: your business system, made from one conversation">
   <meta name="twitter:description" content="Any business, any way of working: describe it, and your system is made for you. No code, no developer, no setup fee.">
-  <meta name="twitter:image" content="https://baselattice.com/assets/og-image-d.jpg">
+  <meta name="twitter:image" content="https://baselattice.com/assets/og-image-e.jpg">
   <link rel="canonical" href="https://baselattice.com/">
   <meta property="og:title" content="BaseLattice: your business system, made from one conversation">
   <meta property="og:description" content="Any business, any way of working: describe it, and your system is made for you. No code, no developer, no setup fee.">
   <meta property="og:url" content="https://baselattice.com/">
   <meta property="og:type" content="website">
-  <link rel="icon" href="/assets/bl-b-favicon-32.png" sizes="32x32" type="image/png">
-  <link rel="icon" href="/assets/bl-b-favicon-48.png" sizes="48x48" type="image/png">
-  <link rel="icon" href="/assets/bl-b-icon-96.png" sizes="96x96" type="image/png">
-  <link rel="icon" href="/assets/bl-b-icon-192.png" sizes="192x192" type="image/png">
+  <link rel="icon" href="/assets/b-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="/assets/b-48.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="/assets/b-96.png" sizes="96x96" type="image/png">
+  <link rel="icon" href="/assets/b-192.png" sizes="192x192" type="image/png">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
-  <link rel="apple-touch-icon" href="/assets/bl-b-icon-180.png">
+  <link rel="apple-touch-icon" href="/assets/b-180.png">
   <link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/site.css">
   <script src="/assets/track.js" defer></script>
@@ -45,7 +46,7 @@
    "@id": "https://baselattice.com/#org",
    "name": "BaseLattice",
    "url": "https://baselattice.com/",
-   "logo": "https://baselattice.com/assets/bl-b-icon-180.png",
+   "logo": "https://baselattice.com/assets/b-180.png",
    "email": "hello@baselattice.com",
    "description": "BaseLattice is a young AI company that wants to contribute to the future of AI and bring its power to everyone. Its AI works alongside small and medium businesses and helps them grow."
   },
@@ -67,7 +68,7 @@
    "applicationCategory": "BusinessApplication",
    "operatingSystem": "Web browser",
    "url": "https://baselattice.com/",
-   "image": "https://baselattice.com/assets/og-image-d.jpg",
+   "image": "https://baselattice.com/assets/og-image-e.jpg",
    "publisher": {
     "@id": "https://baselattice.com/#org"
    },
@@ -167,27 +168,30 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="/assets/bl-logo-black.webp" width="504" height="97" alt="BaseLattice"></a>
-    <a class="sign-in" href="/pilot">Sign in</a>
+    <a class="brand" href="/" aria-label="BaseLattice home"><span class="logo">BaseLattice</span></a>
     <a class="btn header-cta" href="/onboard?start=1">Start with BaseLattice</a>
   </div>
 </header>
 <main id="main" class="home">
   <section class="hero wrap" id="top" aria-labelledby="hero-title">
-    <h1 id="hero-title">Describe your business.<br> <span class="magic">We build the system it&nbsp;runs&nbsp;on.</span></h1>
+    <h1 id="hero-title">Describe your business.<br> <span>We build the system it&nbsp;runs&nbsp;on.</span></h1>
     <p class="lead">For any business that has outgrown notebooks, chats and spreadsheets.</p>
     <p class="note" id="hs-note" role="status" hidden></p>
     <form class="ask" id="hero-start" action="/onboard" autocomplete="off">
       <input type="hidden" name="start" value="1">
       <label class="unseen" for="hero-say">What does your business do?</label>
+      <span class="magic-round" aria-hidden="true"></span>
+      <div class="bar">
       <textarea id="hero-say" rows="1" maxlength="600" enterkeyhint="go" placeholder="What does your business do?"></textarea>
-      <button class="btn" type="submit" data-start>Start with BaseLattice</button>
+      <button class="btn" type="submit" data-start title="Start with BaseLattice"><span>Start with BaseLattice</span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M4.8 9.2 10 4l5.2 5.2"/></svg></button>
+      </div>
       <p class="small" id="hs-when">Free during early access. No card.</p>
     </form>
     <a class="learn" href="#examples">Learn more<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9"/></svg></a>
   </section>
 
   <section class="part wrap" id="examples" aria-labelledby="see-title">
+    <svg class="drawing" viewBox="0 0 264 60" aria-hidden="true"><rect x="1" y="6" width="84" height="48" rx="7"/><path d="M14 21h57M14 30h57M14 39h34"/><path d="M107 30h58M157 22l8 8-8 8"/><rect class="solid" x="187" y="6" width="21" height="21" rx="4"/><rect x="214" y="6" width="21" height="21" rx="4"/><rect x="241" y="6" width="21" height="21" rx="4"/><rect x="187" y="33" width="21" height="21" rx="4"/><rect x="214" y="33" width="21" height="21" rx="4"/><rect x="241" y="33" width="21" height="21" rx="4"/></svg>
     <h2 id="see-title">Get your workspace ready with&nbsp;one&nbsp;conversation</h2>
     <div class="screens">
       <img class="on-computer" src="/assets/see-workspace.webp" width="1120" height="740" loading="lazy" alt="A BaseLattice workspace on a computer, with made-up records: the list Jobs shows the customer, day, price and status of each job, with totals above it.">
@@ -197,7 +201,7 @@
   </section>
 
   <section class="part wrap say" id="say" aria-labelledby="say-title">
-    <h2 id="say-title" translate="no"><span>You bring the passion.</span> <span class="magic">We bring the structure.</span></h2>
+    <h2 id="say-title" translate="no"><span>You bring the passion.</span> <span>We bring the structure.</span></h2>
     <p class="lead" id="say-lead">Your personal business assistant keeps everyday work organized so you can focus on growing your business.</p>
     <a class="btn" href="/onboard?start=1" data-start>Start with BaseLattice</a>
   </section>
@@ -235,7 +239,7 @@
 
 </main>
 <footer class="site-footer wrap">
-  <nav aria-label="Footer"><a href="/about">About us</a><a href="/pricing">Pricing</a><a href="/compare">Compare</a><a href="https://ai.baselattice.com/">BaseLattice Studio</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#" data-cookie-settings>Cookies</a><a href="/start?invite=1">I have a code</a></nav>
+  <nav aria-label="Footer"><a href="/pilot">Sign in</a><a href="/about">About us</a><a href="/pricing">Pricing</a><a href="/compare">Compare</a><a href="https://ai.baselattice.com/">BaseLattice Studio</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#" data-cookie-settings>Cookies</a><a href="/start?invite=1">I have a code</a></nav>
   <div><a href="mailto:hello@baselattice.com">hello@baselattice.com</a><span>© 2026 BaseLattice</span></div>
 </footer>
 <aside class="mobile-start" id="mobile-start" aria-label="Start"><a class="btn" href="/onboard?start=1">Start with BaseLattice</a></aside>

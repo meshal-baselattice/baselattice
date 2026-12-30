@@ -27,10 +27,24 @@ test('setup look: the words in a field are never under 16px, or an iPhone zooms 
   }
 });
 
-test('setup look: both pages have the black logo and the light in the buttons', async () => {
+test('setup look: both pages have the logo and the light in the buttons', async () => {
   for (const page of ['onboard.html', 'pilot.html']) {
     const html = await read(page);
-    for (const file of ['bl-logo-black.webp', 'glass.js', 'app-brand.css']) assert.ok(html.includes(`/app/assets/${file}`), `${page} uses ${file}`);
+    for (const file of ['bl-logo-orbitron.png', 'glass.js', 'app-brand.css']) assert.ok(html.includes(`/app/assets/${file}`), `${page} uses ${file}`);
   }
-  await Promise.all(['app/assets/bl-logo-black.webp', 'app/assets/glass.js'].map(path => access(at(path))));
+  await Promise.all(['app/assets/bl-logo-orbitron.png', 'app/assets/glass.js'].map(path => access(at(path))));
+});
+
+test('setup look: black, white and grey only, and red for a mistake', async () => {
+  for (const [selector, body] of await setup()) {
+    for (const [, hex] of body.replaceAll('#b3261e', '').matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g)) { const [r, g, b] = hex.length === 6 ? hex.match(/../g) : hex; assert.ok(r === g && g === b, `${selector}: #${hex}`); }
+    for (const [all, r, g, b] of body.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)) assert.ok(r === g && g === b, `${selector}: ${all}`);
+  }
+});
+
+test('setup look: a message of the page sits in the middle, and a failed passkey is said on both sign-in forms', async () => {
+  const message = (await setup()).find(([s]) => s.endsWith('.narrow.card>.msg'));
+  assert.match(message?.[1] || '', /margin:\d+px auto 0!important/);
+  const pilot = await read('app/assets/pilot.js'), passkey = pilot.slice(pilot.indexOf('async function passkeySignIn'));
+  assert.match(passkey.slice(0, 300), /\$\('login-error'\) \|\| \$\('email-error'\)/); // /pilot opens on the email form, which has no login-error
 });

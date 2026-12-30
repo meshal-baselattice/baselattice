@@ -62,11 +62,10 @@
   function banner() {
     if (document.getElementById('bl-consent')) return;
     const css = document.createElement('style');
-    css.textContent = `#bl-consent{position:fixed;left:20px;bottom:20px;z-index:1000;display:flex;align-items:center;gap:20px;max-width:560px;box-sizing:border-box;padding:12px 12px 12px 22px;border-radius:27px;background:rgba(255,255,255,.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);backdrop-filter:blur(20px) saturate(1.8);color:#565656;font:400 14px/1.45 Geist,system-ui,-apple-system,sans-serif;box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.75),0 0 0 .75px rgba(28,28,60,.14),0 14px 40px -14px rgba(28,28,60,.32)}
+    css.textContent = `#bl-consent{position:fixed;left:20px;bottom:20px;z-index:1000;display:flex;align-items:center;gap:20px;max-width:560px;box-sizing:border-box;padding:12px 12px 12px 22px;border-radius:27px;border:1px solid #d4d4d4;background:#fff;color:#555;font:400 14px/1.45 Geist,system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px -12px rgba(0,0,0,.2)}
 #bl-consent p{margin:0}#bl-consent a{color:inherit;white-space:nowrap;text-underline-offset:3px}#bl-consent .r{display:flex;flex:none;gap:4px}
-#bl-consent button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:rgba(28,28,60,.065);color:#181818;font:500 14px/1.2 Geist,system-ui,-apple-system,sans-serif;white-space:nowrap;cursor:pointer}
-#bl-consent button:hover{background:rgba(28,28,60,.11)}
-@media(prefers-reduced-transparency:reduce){#bl-consent{background:#fff}}
+#bl-consent button{min-height:44px;padding:0 14px;border:0;border-radius:999px;background:#f0f0f0;color:#111;font:500 14px/1.2 Geist,system-ui,-apple-system,sans-serif;white-space:nowrap;cursor:pointer}
+#bl-consent button:hover{background:#e4e4e4}
 /* Phones: a low box, both choices side by side, above the page's own Start bar when that shows (28 Dec 2026: it hid the
    first screen's main button). */
 @media(max-width:759px){#bl-consent{display:grid;gap:8px;left:12px;right:12px;bottom:calc(12px + var(--bl-start-bar,0px));max-width:none;padding:12px;font-size:13px;line-height:1.4}#bl-consent p{padding:0 6px}#bl-consent .r{gap:8px}#bl-consent button{flex:1;min-height:40px}}

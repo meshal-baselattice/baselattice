@@ -1,4 +1,4 @@
-/* Rodo, drawn as the iPhone app draws it, in the magic colours (burgundy into rose into one AI violet).
+/* Rodo, drawn as the iPhone app draws it, in black, as everything on the website.
    64 px and up: the orb of the app's opening screen (Orb in Standup.swift): a round field of many small
    dots in rings that ripple, each ring turning the other way from the next, with a ring of 16 bigger
    dots turning inside. Smaller: the simple ring of 12 dots (MagicRound in Magic.swift), as the fine
@@ -8,7 +8,7 @@
    window.MagicRound.busy(el, true|false) switches that from a script. */
 (function () {
   'use strict';
-  const COLORS = ['#7a0f2e', '#b0305a', '#6d4ae8'];
+  const INK = '#111';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rounds = new Set();
 
@@ -24,9 +24,7 @@
     ctx.clearRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2, s = Math.min(w, h);
     const busy = el.hasAttribute('data-busy');
-    const shade = ctx.createLinearGradient(0, 0, w, h);
-    COLORS.forEach((c, i) => shade.addColorStop(i / (COLORS.length - 1), c));
-    ctx.fillStyle = shade;
+    ctx.fillStyle = INK;
     if (s >= 64) { orb(ctx, cx, cy, s, t, busy); return; }
     const ring = (count, radius, dot, turn, wave) => {
       ctx.beginPath();
@@ -58,10 +56,7 @@
     const amp = busy ? 0.8 : 0.55;
     ctx.save();
     ctx.translate(cx, cy); ctx.scale(k, k);
-    // the colours run corner to corner of the orb's own frame (gradients follow the transform)
-    const shade = ctx.createLinearGradient(-90, -90, 90, 90);
-    COLORS.forEach((c, i) => shade.addColorStop(i / (COLORS.length - 1), c));
-    ctx.fillStyle = shade;
+    ctx.fillStyle = INK;
     const dot = (x, y, d) => { ctx.moveTo(x + d / 2, y); ctx.arc(x, y, d / 2, 0, 2 * Math.PI); };
     // The field: rings of fine dots, fading towards the edge.
     const outer = 86;

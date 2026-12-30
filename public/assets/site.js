@@ -9,35 +9,36 @@
   function look() {
     asked = false;
     const box = $('bl-consent')?.getBoundingClientRect(), top = header.offsetHeight;
+    // The first screen makes room for the cookie choice, before anything is measured: "Learn more", and on a phone the
+    // box to write in, stand above it.
+    const more = document.querySelector('.learn')?.getBoundingClientRect();
+    root.style.setProperty('--choice', more && box && box.left < more.right && box.right > more.left ? `${Math.round(box.height) + 28}px` : '0px');
     const seen = own.some(b => {
       const r = b.getBoundingClientRect(), middle = (r.top + r.bottom) / 2;
       if (middle < top || middle > innerHeight) return false;
       return !(box && box.top < r.bottom && box.left < r.right && box.right > r.left);
     });
     root.classList.toggle('start-away', !seen);
+    root.classList.toggle('scrolled', scrollY > 4);
     // The cookie choice sits above the bottom button (consent.js reads this).
     root.style.setProperty('--bl-start-bar', !seen && bar && getComputedStyle(bar).display !== 'none' ? `${bar.offsetHeight}px` : '0px');
-    // On the first screen, "Learn more" stands above the cookie choice instead of under it.
-    const more = document.querySelector('.learn')?.getBoundingClientRect();
-    root.style.setProperty('--choice', more && box && box.left < more.right && box.right > more.left ? `${Math.round(box.height) + 28}px` : '0px');
   }
   const later = () => { if (!asked) { asked = true; requestAnimationFrame(look); } };
   if (cta) {
     addEventListener('scroll', later, { passive: true });
     addEventListener('resize', later);
     document.addEventListener('bl-consent', later);
-    if ('ResizeObserver' in window) new ResizeObserver(() => root.style.setProperty('--cta', `${cta.getBoundingClientRect().width}px`)).observe(cta);
     look();
   }
 
-  /* Fluid glass: the light inside a button goes to the pointer, or to the finger. */
+  /* Fluid glass: the light inside a Start button goes to the pointer, or to the finger. */
   const light = e => {
-    const b = e.target.closest?.('.btn,.sign-in,.learn'); if (!b) return;
+    const b = e.target.closest?.('.btn'); if (!b) return;
     const r = b.getBoundingClientRect();
     b.style.setProperty('--x', `${Math.round(e.clientX - r.left)}px`); b.style.setProperty('--y', `${Math.round(e.clientY - r.top)}px`);
   };
   for (const e of ['pointermove', 'pointerdown']) addEventListener(e, light, { passive: true });
-  document.addEventListener('touchstart', () => {}, { passive: true }); // iPhone shows the squeeze only when a page listens for touch
+  document.addEventListener('touchstart', () => {}, { passive: true }); // iPhone shows a press only when a page listens for touch
 
   /* A link to a question opens it, also one under "More questions". */
   const show = () => {

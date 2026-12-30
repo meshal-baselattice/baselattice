@@ -22,17 +22,17 @@ test('home page and chat agree on where the words wait, and the chat never sends
 
 test('the first screen says what BaseLattice does and what it costs, in the page itself, and Start has the same words everywhere', async () => {
   const page = await read('index.html'), first = page.match(/<section class="hero wrap" id="top"[\s\S]*?<\/section>/)[0];
-  assert.match(first, /<h1 id="hero-title">Describe your business\.<br> <span class="magic">We build the system it&nbsp;runs&nbsp;on\.<\/span><\/h1>/);
+  assert.match(first, /<h1 id="hero-title">Describe your business\.<br> <span>We build the system it&nbsp;runs&nbsp;on\.<\/span><\/h1>/);
   assert.match(first, /Free during early access\. No card\./);
   assert.doesNotMatch(await read('assets/home-start.js'), /hero-title/); // it never waits for a script
-  const starts = [...page.matchAll(/<(a|button)[^>]*(?:href="\/onboard\?start=1"|data-start)[^>]*>(.*?)<\/\1>/g)].map(m => m[2]);
+  const starts = [...page.matchAll(/<(a|button)[^>]*(?:href="\/onboard\?start=1"|data-start)[^>]*>(.*?)<\/\1>/g)].map(m => m[2].replace(/<svg[\s\S]*<\/svg>|<\/?span>/g, ''));
   assert.deepEqual(starts, Array(4).fill('Start with BaseLattice')); // header, first screen, after the messages, phone bar
 });
 
 test('the ten messages are further down, each with two lines and a sentence', async () => {
   const page = await read('index.html'), list = (await read('assets/home-start.js')).match(/const MESSAGES = \[([\s\S]*?)\n  \];/)[1];
   // The first is in the page itself, so it is there without the script; the script comes back to it at the end.
-  const first = page.match(/<h2 id="say-title"[^>]*><span>(.*?)<\/span> <span class="magic">(.*?)<\/span><\/h2>\s*<p class="lead" id="say-lead">(.*?)<\/p>/).slice(1);
+  const first = page.match(/<h2 id="say-title"[^>]*><span>(.*?)<\/span> <span>(.*?)<\/span><\/h2>\s*<p class="lead" id="say-lead">(.*?)<\/p>/).slice(1);
   const others = [...list.matchAll(/^ {4}\['(.*)', '(.*)', '(.*)'\],$/gm)].map(m => m.slice(1));
   assert.equal(others.length, 9); assert.match(list, /\n    FIRST,$/);
   for (const words of [first, ...others]) assert.ok(words.length === 3 && words.every(w => w.trim()), words.join(' | '));
@@ -56,4 +56,15 @@ test('the report counts from the home page to a ready workspace', () => {
     ...go(2), ev(2, 'start_full', 'onboard'), ev(3, 'page_view', 'home'), ev(4, 'privacy_accepted', 'onboard')], 7);
   assert.deepEqual(r.start.map(s => s.visits), [3, 2, 1, 1, 1]);
   assert.equal(r.startFull, 1);
+});
+
+test('the website is black, white and grey: no colour in its styles, buttons, typing or ring', async () => {
+  for (const file of ['site.css', 'site.js', 'home-start.js', 'magic-round.js']) {
+    const text = (await read(`assets/${file}`)).replaceAll('#b3261e', ''); // the red of a mistake in a form
+    for (const [, hex] of text.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3,4})\b(?=[;,)}'\s])/g)) {
+      const [r, g, b] = hex.length === 6 ? hex.match(/../g) : hex;
+      assert.ok(r === g && g === b, `${file}: #${hex}`);
+    }
+    for (const [all, r, g, b] of text.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)) assert.ok(r === g && g === b, `${file}: ${all}`);
+  }
 });

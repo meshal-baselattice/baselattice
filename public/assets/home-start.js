@@ -24,7 +24,7 @@
   say.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go.click(); } });
 
   /* Further down, one message after another: two lines typed letter by letter, as the app's titles are (RevealText in
-     Magic.swift), the second in the magic colours; then the sentence, word after word. Once through all ten, then it
+     Magic.swift), then the sentence, word after word. Once through all ten, then it
      rests on the first, which is written in the page itself. Time counts only while somebody can see it, and it waits
      under the pointer. For people who ask for less motion nothing changes. */
   const part = $('say'), title = $('say-title'), [one, two] = title.children, lead = $('say-lead');
@@ -41,21 +41,18 @@
     ['Dream bigger.', 'Run simpler.', 'Bring clarity to your everyday work and make room for your next big idea.'],
     FIRST,
   ];
-  const MAGIC = [[122, 15, 46], [176, 48, 90], [109, 74, 232]], LETTER = 34, WORD = 45, HOLD = 4600;
-  const shade = at => { const i = at < .5 ? 0 : 1; return `rgb(${MAGIC[i].map((c, k) => Math.round(c + (MAGIC[i + 1][k] - c) * (at * 2 - i)))})`; };
+  const LETTER = 34, WORD = 45, HOLD = 4600;
   // Puts letters or words into a line, one after the other. Returns when the last one is there, in ms.
-  function write(line, parts, pace, wait, magic) {
+  function write(line, parts, pace, wait) {
     line.replaceChildren(...parts.map((part, i) => {
       const at = document.createElement('i');
       at.textContent = part; at.style.animationDelay = `${wait + i * pace}ms`;
-      if (magic) at.style.color = shade(i / (parts.length - 1));
       return at;
     }));
     return wait + parts.length * pace;
   }
   function show([first, second, sentence]) {
-    two.classList.remove('magic'); // from here each letter has its own colour
-    const typed = write(two, [...second], LETTER, write(one, [...first], LETTER, 0) + 80, true);
+    const typed = write(two, [...second], LETTER, write(one, [...first], LETTER, 0) + 80);
     title.style.removeProperty('--wide');
     const wide = title.offsetWidth; // its longest line: when a phone has no room for it, this headline is set smaller
     if (wide > part.clientWidth) title.style.setProperty('--wide', wide / parseFloat(getComputedStyle(title).fontSize) + .05);
@@ -82,7 +79,7 @@
   function instead(note, button, below) {
     $('hs-note').textContent = note; $('hs-note').hidden = false;
     say.hidden = true; form.classList.add('only');
-    go.textContent = button;
+    go.querySelector('span').textContent = go.title = button;
     links.forEach(a => { a.textContent = button; });
     $('hs-when').textContent = below;
   }
