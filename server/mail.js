@@ -14,20 +14,24 @@ const SITE = () => config.publicUrl || 'https://baselattice.com';
    invitation email and the admin's invite message say "Prefer your iPhone? Get the app". */
 export const IOS_APP_URL = '';
 
-/* Brand: plain white, charcoal type, one burgundy accent and the Baselattice wordmark. In a mail
-   app set to dark mode (Apple Mail, iOS Mail, Outlook) it turns near-black with an ivory logo;
-   Gmail applies its own dark colours. Built with tables and inline styles, so the light look holds
-   in every client; the dark one is a stylesheet on top (classes below). */
+/* Brand (30 Dec 2026): black, white and grey, as the website and the workspace. The title and the logo are in Orbitron
+   (a mail app that blocks web fonts, such as Gmail, shows the title in its own font; the logo is a picture). In a mail app
+   set to dark mode (Apple Mail, iOS Mail, Outlook) it turns near-black with a white logo; Gmail applies its own dark
+   colours, so the black logo has a thin white edge. Built with tables and inline styles, so the light look holds in every
+   client; the dark one is a stylesheet on top (classes below). */
+// The logo always comes from the main site: the students' site and a test site may not have the picture.
+const LOGO = 'https://baselattice.com/assets/bl-email-orbitron';
 const FONT = "Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const HEAD = `Orbitron,${FONT}`;
 const MONO = "'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-const INK = '#181818', TEXT = '#3d3d3d', MUTE = '#6b6b6b', LINE = '#e7e3dd', SOFT = '#f7f5f1', ACCENT = '#800020';
+const INK = '#111111', TEXT = '#3d3d3d', MUTE = '#666666', LINE = '#e5e5e5', SOFT = '#f4f4f4', ACCENT = INK;
 const P = `margin:0 0 16px;font-size:15px;line-height:1.7;color:${TEXT}`;
 // Dark mode: the same rules for clients that honour prefers-color-scheme and for Outlook.com ([data-ogsc]/[data-ogsb]).
 const DARK = {
-  '.bg': 'background:#111111!important', '.tx': 'color:#cfcfcf!important', '.ink': 'color:#f4f1ec!important',
+  '.bg': 'background:#111111!important', '.tx': 'color:#cfcfcf!important', '.ink': 'color:#f5f5f5!important',
   '.mu': 'color:#9a9a9a!important', '.box': 'background:#1b1b1b!important;border-color:#2c2c2c!important',
-  '.hr': 'border-color:#2c2c2c!important', '.rd,.lnk,a': 'color:#e8a2b4!important', '.btn': 'background:#9b1b3c!important',
-  '.btn a': 'color:#ffffff!important', '.mu a,.mu .lnk': 'color:#9a9a9a!important', '.lg-l': 'display:none!important', '.lg-d': 'display:block!important;max-height:none!important;overflow:visible!important',
+  '.hr': 'border-color:#2c2c2c!important', '.rd,.lnk,a': 'color:#f5f5f5!important', '.btn': 'background:#ffffff!important',
+  '.btn a': 'color:#111111!important', '.mu a,.mu .lnk': 'color:#9a9a9a!important', '.lg-l': 'display:none!important', '.lg-d': 'display:block!important;max-height:none!important;overflow:visible!important',
 };
 const darkCss = Object.entries(DARK).map(([k, v]) => `${k}{${v}}`).join('');
 const ogCss = Object.entries(DARK).map(([k, v]) => k.split(',').map(x => `[data-ogsc] ${x}`).join(',') + `{${v}}`).join('').replace(/\[data-ogsc\] (\.bg|\.box|\.btn)\{/g, '[data-ogsb] $1{');
@@ -35,21 +39,21 @@ const ogCss = Object.entries(DARK).map(([k, v]) => k.split(',').map(x => `[data-
 function wrap({ title, eyebrow, preheader, body, site = SITE() }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(title)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Orbitron:wght@600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>:root{color-scheme:light dark;supported-color-schemes:light dark}body{margin:0!important;padding:0!important;background:#ffffff}a{color:${ACCENT}}
-@media (max-width:600px){.pad{padding:28px 22px 8px!important}.h1{font-size:25px!important}.code{font-size:26px!important}}
+@media (max-width:600px){.pad{padding:28px 22px 8px!important}.top{padding:0 20px 20px!important}.h1{font-size:21px!important}.code{font-size:26px!important}}
 @media (prefers-color-scheme:dark){${darkCss}}${ogCss}</style></head>
 <body class="bg" style="margin:0;padding:0;background:#ffffff;font-family:${FONT}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#ffffff">${esc(preheader || '')}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
 <table class="bg" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td align="center" style="padding:32px 14px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
-<tr><td class="hr" style="padding:0 34px 24px;border-bottom:1px solid ${LINE}"><a href="${esc(site)}" style="text-decoration:none">
-<img class="lg-l" src="${esc(site)}/assets/bl-email-wordmark.png" width="150" height="29" alt="Baselattice" style="display:block;border:0;width:150px;height:29px">
-<!--[if !mso]><!--><div class="lg-d" style="display:none;max-height:0;overflow:hidden;mso-hide:all"><img src="${esc(site)}/assets/bl-email-wordmark-dark.png" width="150" height="29" alt="Baselattice" style="display:block;border:0;width:150px;height:29px"></div><!--<![endif]-->
+<tr><td class="hr top" style="padding:0 32px 24px;border-bottom:1px solid ${LINE}"><a href="${esc(site)}" style="text-decoration:none">
+<img class="lg-l" src="${LOGO}.png" width="154" height="30" alt="BaseLattice" style="display:block;border:0;width:154px;height:30px">
+<!--[if !mso]><!--><div class="lg-d" style="display:none;max-height:0;overflow:hidden;mso-hide:all"><img src="${LOGO}-dark.png" width="154" height="30" alt="BaseLattice" style="display:block;border:0;width:154px;height:30px"></div><!--<![endif]-->
 </a></td></tr>
 <tr><td class="pad" style="padding:34px 34px 8px">
-${eyebrow ? `<p class="rd" style="margin:0 0 12px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${ACCENT}">${esc(eyebrow)}</p>` : ''}
-<h1 class="h1 ink" style="margin:0 0 20px;font-family:${FONT};font-size:28px;line-height:1.2;letter-spacing:-.02em;font-weight:600;color:${INK}">${esc(title)}</h1>
+${eyebrow ? `<p class="mu" style="margin:0 0 12px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${MUTE}">${esc(eyebrow)}</p>` : ''}
+<h1 class="h1 ink" style="margin:0 0 20px;font-family:${HEAD};font-size:24px;line-height:1.3;font-weight:600;color:${INK}">${esc(title)}</h1>
 ${body}
 </td></tr>
 <tr><td class="pad" style="padding:28px 34px 0">
@@ -62,11 +66,11 @@ ${body}
 const rodo = `<b class="rd" style="color:${ACCENT};font-weight:600">BaseLattice</b>`;
 const strong = t => `<b class="ink" style="color:${INK};font-weight:600">${esc(t)}</b>`;
 const signoff = `<p class="mu" style="margin:0;font-size:15px;line-height:1.6;color:${MUTE}">The BaseLattice team</p>`;
-const box = (inner, margin = '8px 0 24px') => `<table class="box" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:${margin};background:${SOFT};border:1px solid ${LINE};border-radius:12px"><tr><td style="padding:20px 22px">${inner}</td></tr></table>`;
+const box = (inner, margin = '8px 0 24px') => `<table class="box" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:${margin};background:${SOFT};border:1px solid ${SOFT};border-radius:16px"><tr><td style="padding:20px 22px">${inner}</td></tr></table>`;
 const label = t => `<p class="mu" style="margin:0 0 10px;font-family:${MONO};font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${MUTE}">${esc(t)}</p>`;
 const small = (t, margin = '16px 0 0') => `<p class="mu" style="margin:${margin};font-size:12.5px;line-height:1.6;color:${MUTE}">${t}</p>`;
-// A burgundy button; the table cell carries the colour so Outlook draws it too.
-const btn = (link, text, margin = '8px 0 24px') => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:${margin}"><tr><td class="btn" style="background:${ACCENT};border-radius:10px"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px">${esc(text)} &rarr;</a></td></tr></table>`;
+// The white glass button of the site: the table cell carries the colour and the edge, so Outlook draws it too (flat).
+const btn = (link, text, margin = '8px 0 24px') => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:${margin}"><tr><td class="btn" style="background:#ffffff;background-image:linear-gradient(180deg,#ffffff,#ffffff 46%,#ededed);border:1px solid #8e8e94;border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.09),0 9px 20px -12px rgba(0,0,0,.36)"><a href="${esc(link)}" style="display:inline-block;padding:14px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:${INK};text-decoration:none;border-radius:999px">${esc(text)} &rarr;</a></td></tr></table>`;
 const adminLink = (href, t) => `<a href="${esc(href)}" class="lnk" style="color:${ACCENT};font-weight:600">${esc(t)}</a>`;
 const firstName = name => { const f = String(name || '').trim().split(/\s+/)[0] || ''; return f ? f.charAt(0).toUpperCase() + f.slice(1) : ''; };
 const textFooter = site => `\n\nHelp: hello@baselattice.com\nPrivacy notice: ${site}/privacy\nEarly-access terms: ${site}/terms`;
@@ -160,7 +164,7 @@ We’re excited to work alongside you. Let’s build your business’s success t
 
 Warm regards,
 Meshal
-Founder, Baselattice
+Founder, BaseLattice
 baselattice.com${textFooter(site)}`;
     const html = wrap({ site, title, preheader, body: `
 <p class="tx" style="${P}">${esc(hi)}</p>
@@ -176,7 +180,7 @@ ${head('Free during early access')}
 <p class="tx" style="${P}">${rodo} is free while we’re in early access. As one of our first users, your feedback directly shapes what we build next. If something feels confusing or missing, just reply to this email. It comes straight to me.</p>
 <p class="mu" style="margin:0 0 16px;font-size:13.5px;line-height:1.6;color:${MUTE}">A small note: BaseLattice uses AI and can make mistakes, so you always have the final say on every decision.</p>
 <p class="tx" style="${P}">We’re excited to work alongside you. Let’s build your business’s success together, one clear plan at a time.</p>
-<p class="tx" style="margin:0;font-size:15px;line-height:1.7;color:${TEXT}">Warm regards,<br>${strong('Meshal')}<br><span class="mu" style="color:${MUTE}">Founder, Baselattice</span><br><a href="${esc(site)}" class="lnk" style="color:${ACCENT};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>` });
+<p class="tx" style="margin:0;font-size:15px;line-height:1.7;color:${TEXT}">Warm regards,<br>${strong('Meshal')}<br><span class="mu" style="color:${MUTE}">Founder, BaseLattice</span><br><a href="${esc(site)}" class="lnk" style="color:${ACCENT};text-decoration:none">${esc(site.replace(/^https?:\/\//, ''))}</a></p>` });
     return { subject: 'Welcome to BaseLattice, your invitation is inside', preheader, text, html };
   }
 

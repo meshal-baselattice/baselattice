@@ -347,7 +347,7 @@ test('students: the new emails render in the white design', async () => {
   const w = m.renderStudentWelcome({ name: 'lina', offer, link: 'https://s/?doc=x', portal: 'https://s' });
   assert.match(w.subject, /Welcome on board, Lina/);
   assert.match(w.html, /₹18,750/);
-  assert.match(w.html, /bl-email-wordmark\.png/);
+  assert.match(w.html, /https:\/\/baselattice\.com\/assets\/bl-email-orbitron\.png/);
   assert.match(w.html, /prefers-color-scheme:dark/);
   assert.match(m.renderStudentDayThanks({ name: 'lina', date: '2027-01-08', did: 'x', learned: 'y', worked_minutes: 450 }).html, /See you on Monday/);
   const c = m.renderStudentCompletion({ name: 'lina', role: 'Software Engineer Intern', from: '2027-01-04', to_date: '2027-01-15', stats: { days_present: 10, hours: 75, notes: 10, tasks_done: 8, log_entries: 5, log_label: 'Tech notes' }, report: { summary: 'S', highlights: ['Fixed a bug.'], skills: ['AI'], thanks: 'Thank you.' }, certificate: 'https://s/?doc=c', contribution: 'https://s/?doc=r' });

@@ -60,3 +60,10 @@ test('workspace look: the old burgundy and violet are gone, and an owner who cho
 test('workspace look: the menu\'s dimming never lies over a form', async () => {
   for (const [selector] of rules(await read('app/assets/ws-shell.css'))) for (const one of parts(selector)) if (one.includes('.ws-scrim')) assert.match(one, /\.ws-app > \.ws-scrim/, one);
 });
+
+test('email look: black, white and grey only, and both logos exist on the main site', async () => {
+  const mail = await readFile(new URL('../server/mail.js', import.meta.url), 'utf8');
+  for (const [, hex] of mail.matchAll(/#([0-9a-f]{6})\b/gi)) { const n = hex.match(/../g).map(x => parseInt(x, 16)); assert.ok(Math.max(...n) - Math.min(...n) <= 6, `#${hex}`); }
+  const logo = mail.match(/const LOGO = 'https:\/\/baselattice\.com\/([^']+)'/)[1];
+  await Promise.all([`${logo}.png`, `${logo}-dark.png`].map(path => access(at(path))));
+});

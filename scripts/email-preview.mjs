@@ -28,7 +28,7 @@ if (mailEnabled) throw new Error('Email previews require outgoing mail to be dis
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = output ? path.resolve(output) : fs.mkdtempSync(path.join(os.tmpdir(), 'baselattice-email-'));
 fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-fs.copyFileSync(path.join(ROOT, 'public/shared/logo-white.png'), path.join(dir, 'assets/logo-white.png'));
+for (const logo of ['bl-email-orbitron.png', 'bl-email-orbitron-dark.png']) fs.copyFileSync(path.join(ROOT, 'public/assets', logo), path.join(dir, 'assets', logo));
 
 const site = 'https://baselattice.com';
 const reviewDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' }).format(new Date());
