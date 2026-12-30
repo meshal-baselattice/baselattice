@@ -48,3 +48,15 @@ test('setup look: a message of the page sits in the middle, and a failed passkey
   const pilot = await read('app/assets/pilot.js'), passkey = pilot.slice(pilot.indexOf('async function passkeySignIn'));
   assert.match(passkey.slice(0, 300), /\$\('login-error'\) \|\| \$\('email-error'\)/); // /pilot opens on the email form, which has no login-error
 });
+
+const sheets = ['workspace', 'made', 'wholesale', 'ws-shell'].map(name => `app/assets/${name}.css`);
+test('workspace look: the old burgundy and violet are gone, and an owner who chose Green keeps it', async () => {
+  const brand = await read('app/assets/app-brand.css');
+  const all = [...await Promise.all(sheets.map(read)), brand.slice(brand.indexOf('/* ---------- The workspace ---------- */'))].join('\n');
+  for (const old of ['#7a0f2e', '#b0305a', '#6d4ae8', '#8b3fd0']) assert.ok(!all.toLowerCase().includes(old), old);
+  for (const accent of ['green', 'blue', 'orange', 'purple']) assert.ok(all.includes(`.ws[data-theme="light"][data-accent="${accent}"]`), accent);
+});
+
+test('workspace look: the menu\'s dimming never lies over a form', async () => {
+  for (const [selector] of rules(await read('app/assets/ws-shell.css'))) for (const one of parts(selector)) if (one.includes('.ws-scrim')) assert.match(one, /\.ws-app > \.ws-scrim/, one);
+});

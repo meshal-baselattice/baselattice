@@ -1,6 +1,6 @@
 /* Modules made for this business (made.js). Uses the workspace colours. */
 .mf { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; }
-.mf-err { color: #ff6961; margin: 0; }
+.mf-err { color: var(--bad); margin: 0; }
 .mf-intro { display: flex; gap: 14px; align-items: flex-start; }
 .mf-intro h2 { margin: 2px 0 4px; font-size: var(--t-title); }
 .mf-intro p { margin: 0; color: var(--mute); line-height: 1.5; max-width: 680px; }
@@ -49,10 +49,10 @@
 .mf-card-h h3 { margin: 0; font-size: var(--t-body); flex: 1; min-width: 0; }
 .mf-state { font-size: var(--t-xs); font-weight: 500; white-space: nowrap; color: var(--mute); }
 .mf-state.ok { color: var(--accent); }
-.mf-state.test { color: #6aa8ff; }
-.mf-state.warn { color: #e0a33a; }
-.mf-state.testing { color: #3fb36b; }
-.mf-gate { border-color: #e0a33a; }
+.mf-state.test { color: var(--mute); }
+.mf-state.warn { color: var(--warn); }
+.mf-state.testing { color: var(--good); }
+.mf-gate { border-color: var(--warn); }
 .mf-wide { width: 100%; justify-content: center; text-align: center; }
 .mf-small { margin: 0; font-size: var(--t-xs); color: var(--faint); }
 .mf-detail { max-width: 760px; }
@@ -74,7 +74,7 @@
 .mf-sec .mf-ent { margin-bottom: 10px; }
 .mf-hist { margin: 0 0 6px; padding-left: 18px; font-size: var(--t-sm); color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
 .mf-hist small { color: var(--faint); margin-right: 6px; }
-.mf-sandbox { border: 1px dashed #6aa8ff; background: rgba(106,168,255,.08); border-radius: 12px; padding: 10px 14px; font-size: var(--t-ui); }
+.mf-sandbox { border: 1px dashed var(--line2); background: var(--panel2); border-radius: 12px; padding: 10px 14px; font-size: var(--t-ui); }
 .mf-confirm { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: var(--t-ui); }
 /* While Rodo designs: a short chat */
 .mf-talk { background: var(--panel); border: 1px solid var(--line2); border-radius: 20px; padding: 18px 20px; max-width: 720px; display: flex; flex-direction: column; gap: 12px; }
@@ -171,14 +171,14 @@
 
 /* Made by Rodo (AI): a thin magic border, a "New" label until the owner opens it, and the purpose typing
    in word by word the first time (as on the iPhone). Still with Reduce Motion on. */
-.mf-tile.mf-ai { border: 1px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(122,15,46,.35), rgba(176,48,90,.3), rgba(109,74,232,.4)) border-box; }
-.mf-tile.mf-ai:hover, .mf-tile.mf-ai:focus-visible { background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, #7a0f2e, #b0305a, #6d4ae8) border-box; }
+.mf-tile.mf-ai { border: 1px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(0,0,0,.3), rgba(0,0,0,.12), rgba(0,0,0,.3)) border-box; }
+.mf-tile.mf-ai:hover, .mf-tile.mf-ai:focus-visible { background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, var(--mg-1,#111), var(--mg-2,#b4b4b4), var(--mg-1,#111)) border-box; }
 /* The name wraps and the tag goes under it when the tile is narrow (a phone), so the name is never cut to "S…". */
 .mf-tile-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .mf-tile-top strong { min-width: 0; overflow-wrap: anywhere; }
-.mf-new .mf-tile-top strong { background: linear-gradient(90deg, #b0305a, #8b3fd0 55%, #6d4ae8); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.mf-new-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: var(--t-xs); font-weight: 500; letter-spacing: .02em; color: #5a36d6; background: rgba(109,74,232,.09); }
-.mf-new-tag i { width: 10px; height: 10px; background: linear-gradient(90deg, #b0305a, #6d4ae8); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; animation: mf-twinkle 2.4s ease-in-out infinite; }
+.mf-new .mf-tile-top strong { color: var(--ink); }
+.mf-new-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 6px; border-radius: 999px; font-size: var(--t-xs); font-weight: 500; letter-spacing: .02em; color: var(--ink); background: var(--panel2); }
+.mf-new-tag i { width: 10px; height: 10px; background: linear-gradient(90deg, var(--mg-2,#b4b4b4), var(--mg-1,#111)); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z'/%3E%3C/svg%3E") center/contain no-repeat; animation: mf-twinkle 2.4s ease-in-out infinite; }
 .mf-w { opacity: 0; filter: blur(3px); animation: mf-word .45s ease-out forwards; }
 @keyframes mf-word { to { opacity: 1; filter: none; } }
 @keyframes mf-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(.8); } }
@@ -189,7 +189,7 @@
 .mf-min .mf-intro { display: grid; gap: 4px; }
 .mf-min .mf-intro h2 { margin: 0; font-size: var(--t-display); font-weight: 500; letter-spacing: -.02em; }
 .mf-min .mf-sub { margin: 0; max-width: 62ch; font-size: var(--t-body); line-height: 1.5; color: var(--mute); }
-.mf-min .mf-card { border: 1px solid transparent; border-radius: 20px; box-shadow: none; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(176,48,90,.3), rgba(109,74,232,.38)) border-box; }
+.mf-min .mf-card { border: 1px solid transparent; border-radius: 20px; box-shadow: none; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(100deg, rgba(0,0,0,.12), rgba(0,0,0,.24)) border-box; }
 .mf-min .mf-card .mf-wide { min-height: 40px; background: transparent; border: 1px solid var(--line2); color: var(--ink); box-shadow: none; }
 .mf-min .mf-card .mf-wide:hover { background: var(--panel2); }
 .mf-min .mf-state { font-size: var(--t-xs); font-weight: 500; color: var(--mute); }
@@ -352,28 +352,28 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 /* Rodo paints a module in while he makes it (22 Dec 2026): on Modules and in the chat under the request.
    The edge turns, a light passes over, and the lines fill as he works; then it becomes the module itself. */
 @property --mf-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.mf-tile.mf-paint { position: relative; overflow: hidden; border: 1.5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--mf-a), #7a0f2e, #b0305a, #6d4ae8, #b0305a, #7a0f2e) border-box; animation: mf-spin 3.2s linear infinite; }
+.mf-tile.mf-paint { position: relative; overflow: hidden; border: 1.5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--mf-a), var(--mg-1,#111), var(--mg-2,#b4b4b4), var(--mg-1,#111), var(--mg-2,#b4b4b4), var(--mg-1,#111)) border-box; animation: mf-spin 3.2s linear infinite; }
 @keyframes mf-spin { to { --mf-a: 360deg; } }
 .mf-tile.mf-paint::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-100%); animation: mf-sheen 2.6s ease-in-out infinite; pointer-events: none; }
 @keyframes mf-sheen { to { transform: translateX(100%); } }
-.mf-tile .mf-paint-ic { color: #fff; background: conic-gradient(from 210deg, #7a0f2e, #b0305a, #6d4ae8, #7a0f2e); animation: mf-breathe 2.2s ease-in-out infinite; }
+.mf-tile .mf-paint-ic { color: #fff; background: conic-gradient(from 210deg, var(--mg-1,#111), var(--mg-2,#b4b4b4), var(--mg-1,#111), var(--mg-1,#111)); animation: mf-breathe 2.2s ease-in-out infinite; }
 @keyframes mf-breathe { 50% { transform: scale(1.07); } }
-.mf-paint .mf-tile-top strong { background: linear-gradient(90deg, #b0305a, #8b3fd0 55%, #6d4ae8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mf-paint .mf-tile-top strong { color: var(--ink); }
 .mf-paint-lines { display: grid; gap: 7px; margin: 6px 0 2px; }
 .mf-paint-lines i { position: relative; display: block; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
-.mf-paint-lines i::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--p, 8%); border-radius: inherit; background: linear-gradient(90deg, #7a0f2e, #b0305a 50%, #6d4ae8); transition: width .9s ease; }
+.mf-paint-lines i::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--p, 8%); border-radius: inherit; background: linear-gradient(90deg, var(--mg-1,#111), var(--mg-2,#b4b4b4) 50%, var(--mg-1,#111)); transition: width .9s ease; }
 .mf-paint-lines i:nth-child(2) { width: 72%; }
 .mf-paint-lines i:nth-child(2)::before { width: calc(var(--p, 8%) * .85); }
 .mf-tile-txt small.mf-paint-step { color: var(--mute); }
 /* Create a module: always the first tile; it goes to Rodo. Its + has no fill, only the magic edge (23 Dec 2026). */
 .mf-tile.mf-create { font: inherit; text-align: left; cursor: pointer; border: 1.5px dashed var(--line2); background: transparent; }
-.mf-tile.mf-create:hover, .mf-tile.mf-create:focus-visible { border-style: solid; border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, #7a0f2e, #b0305a 45%, #6d4ae8) border-box; }
-.mf-tile .mf-create-ic { position: relative; color: #7a0f2e; background: none; }
+.mf-tile.mf-create:hover, .mf-tile.mf-create:focus-visible { border-style: solid; border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, var(--mg-1,#111), var(--mg-2,#b4b4b4) 45%, var(--mg-1,#111)) border-box; }
+.mf-tile .mf-create-ic { position: relative; color: var(--mg-1,#111); background: none; }
 .mf-tile .mf-create-ic::before { content: ""; position: absolute; inset: 0; padding: 1.5px; border-radius: inherit; pointer-events: none;
-  background: conic-gradient(from var(--mg-a, 0deg), #7a0f2e, #b0305a, #6d4ae8, #7a0f2e);
+  background: conic-gradient(from var(--mg-a, 0deg), var(--mg-1,#111), var(--mg-2,#b4b4b4), var(--mg-1,#111), var(--mg-1,#111));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.ws[data-theme="dark"] .mf-tile .mf-create-ic { color: #e7b6c8; }
+.ws[data-theme="dark"] .mf-tile .mf-create-ic { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .mf-tile .mf-create-ic::before { animation: none; } }
 
 /* Lists of things with a photo (products and the like): simple tiles, a photo, the name, the code and a ⋮ menu;
@@ -395,12 +395,12 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .ws .mf-pmore .mf-icon { width: 44px; height: 44px; background: none; border-color: transparent; box-shadow: none; color: var(--mute); }
 .ws .mf-pmore .mf-icon:hover, .ws .mf-pmore[open] .mf-icon { color: var(--ink); background: rgba(0,0,0,.05); }
 .ws .mf-pmore .mf-more-menu { min-width: 190px; }
-.mf-pill-del { color: #b42318 !important; }
+.mf-pill-del { color: var(--bad) !important; }
 /* The page buttons under a list. */
 .mf-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 12px 0 4px; }
 .mf-pager button { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: var(--t-ui); font-weight: 500; color: var(--ink); cursor: pointer;
   background: color-mix(in srgb, var(--panel) 72%, transparent); border: 1px solid color-mix(in srgb, var(--panel) 40%, var(--line)); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 10px rgba(0,0,0,.05); }
-.mf-pager button[aria-current="page"] { border: 1.5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, #7a0f2e, #b0305a 45%, #6d4ae8) border-box; font-weight: 500; }
+.mf-pager button[aria-current="page"] { border: 1.5px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, linear-gradient(125deg, var(--mg-1,#111), var(--mg-2,#b4b4b4) 45%, var(--mg-1,#111)) border-box; font-weight: 500; }
 .mf-pager button:disabled { opacity: .35; cursor: default; }
 .mf-pager button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mf-pg-gap { padding: 0 2px; color: var(--mute); }
@@ -515,7 +515,7 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 10px rgba(0,0,0,.05); transition: transform .15s ease, box-shadow .15s ease; }
 .mf-pill:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 6px 18px rgba(0,0,0,.08); }
 .mf-pill svg { opacity: .75; }
-.mf-pill-rodo svg { color: #a3245a; opacity: 1; }
+.mf-pill-rodo svg { color: var(--ink); opacity: 1; }
 
 .mf-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .mf-tiles .ws-tile { position: relative; overflow: hidden; padding: 16px 18px; border-radius: 20px; gap: 6px;
@@ -594,9 +594,9 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
   .ws .mf-filter[open] .mf-more-menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 91; max-height: 60vh; min-width: 0; }
   .ws .mf-filter[open]::before { content: ""; position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.28); }
 }
-/* Available or not, from the stock the server works out: a green dot, or a grey one. */
+/* Available or not, from the stock the server works out: a dark dot, or a grey one. */
 .mf-avail { flex: none; width: 8px; height: 8px; margin: 0 8px; border-radius: 50%; background: #b9b9b9; box-shadow: 0 0 0 4px rgba(128,128,128,.18); }
-.mf-avail.on { background: #3f8f4a; box-shadow: 0 0 0 4px rgba(63,143,74,.28); }
+.mf-avail.on { background: var(--ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 18%, transparent); }
 
 /* A value copied from the linked record (fill_from) shows as filled in, not as a grey hint. */
 .mf input.mf-copied::placeholder, .mf-form input.mf-copied::placeholder { color: var(--ink, #121212); opacity: 1; }
@@ -753,12 +753,12 @@ a.mf-si-b:hover b, a.mf-si-b:hover > span { text-decoration: underline; text-und
 .mf-lines td .mf-date { min-width: 140px; }
 .mf-lines td .mf-date[data-empty]::before { left: 11px; font-size: 15px; }
 /* B128 (QC 25 Dec): text at least 4.5:1: the names under a role are grey, not faded ink; module state words use the
-   theme's warn and good colours instead of light amber, blue and green. */
+   theme's warn and good colours instead of light tints. */
 .mf-role-who { color: var(--mute); opacity: 1; }
 .mf-state.warn { color: var(--warn); }
-.mf-state.test { color: #1f5fbf; }
+.mf-state.test { color: var(--mute); }
 .mf-state.testing { color: var(--good); }
-.ws[data-theme="dark"] .mf-state.test { color: #6aa8ff; }
+.ws[data-theme="dark"] .mf-state.test { color: var(--mute); }
 /* B131/B147 (QC 25 Dec): About's change box is the one input style (it showed black in the light theme), and its long
    hint is regular grey text, not a bold label. */
 .ws .mf-change textarea { width: 100%; box-sizing: border-box; min-height: 88px; padding: 12px 14px; border: 1px solid transparent; border-radius: 12px; background: var(--panel2); color: var(--ink); font: inherit; font-size: var(--t-body); line-height: 1.5; }

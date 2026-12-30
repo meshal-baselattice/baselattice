@@ -304,7 +304,8 @@
 .ws .mf-group .mf-tile:focus-visible, .ws .ws-mod-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; transform: none; }
 .ws .mf-group .mf-tile .ws-mod-ic, .ws .ws-mod-tile .ws-mod-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); box-shadow: none; }
 .ws .mf-group .mf-tile .ws-mod-ic svg, .ws .ws-mod-tile .ws-mod-ic svg { width: 20px; height: 20px; }
-.ws .mf-group .mf-tile .mf-paint-ic { border: 0; color: #fff; }
+.ws .mf-group .mf-tile .mf-paint-ic { border: 0; background: var(--ink); color: var(--bg); }
+.ws .mf-group .mf-paint-lines { align-self: stretch; }
 .ws .mf-group .mf-tile-txt, .ws .ws-mod-txt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 0; }
 .ws .mf-group .mf-tile-txt strong, .ws .ws-mod-txt strong { font-size: var(--t-ui); line-height: 18px; font-weight: 400; color: var(--ink); }
 .ws .mf-group .mf-tile-txt small, .ws .ws-mod-txt small { font-size: var(--t-sm); line-height: 18px; color: var(--mute); padding: 0; }
@@ -404,7 +405,8 @@
    pages, Recents, and who is signed in with Settings and Sign out). The logo sits in the middle of the top bar (the
    business's name when it has no logo). The page's name is in the page, so the bar doesn't repeat it; screen
    readers still hear it. Only below 900 px. */
-.ws .ws-burger, .ws .ws-scrim, .ws .ws-top-name { display: none; }
+/* Only the menu's own dimming (.ws-app > .ws-scrim): a form's dimming must stay behind the form. */
+.ws .ws-burger, .ws .ws-app > .ws-scrim, .ws .ws-top-name { display: none; }
 @media (max-width: 899px) {
   /* The top bar: ≡ (and back on an inner page) on the left, the logo in the middle, search and Rodo on the right. */
   .ws .ws-top { min-height: 64px; }
@@ -431,7 +433,7 @@
   /* The drawer: the side menu slides in from the left over a dimmed page; rows are 44 px for a finger. */
   .ws .ws-side { display: flex; flex-direction: column; position: fixed; z-index: 95; top: 0; bottom: 0; left: 0; width: min(320px, 86vw); height: auto; padding: max(8px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom)); background: var(--bg); border-right: 1px solid var(--line); box-shadow: 0 0 48px rgba(0, 0, 0, .2); -webkit-backdrop-filter: none; backdrop-filter: none; transform: translateX(-104%); visibility: hidden; transition: transform .24s ease, visibility 0s linear .24s; }
   .ws .ws-app.drawer-open .ws-side { transform: none; visibility: visible; transition: transform .24s ease; }
-  .ws .ws-scrim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 94; background: rgba(0, 0, 0, .32); }
+  .ws .ws-app > .ws-scrim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 94; background: rgba(0, 0, 0, .32); }
   .ws .ws-side-head { min-height: 52px; }
   .ws .ws-side-head .ws-side-btn { width: 44px; height: 44px; border-radius: 999px; color: var(--ink); }
   .ws .ws-side .ws-nav > a, .ws .ws-side .ws-nav-item, .ws .ws-side-chats button, .ws .ws-me-menu > a, .ws .ws-me-menu > button { min-height: 44px; padding: 10px 12px; font-size: var(--t-body); }
@@ -558,7 +560,7 @@
 .ws .ws-use { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
 .ws .ws-use[hidden] { display: none; }
 .ws .ws-use:hover { background: var(--side-on); }
-.ws .ws-use.low { color: #b42318; }
+.ws .ws-use.low { color: var(--bad); }
 .ws .ws-use-card { gap: 10px; padding: 16px; }
 .ws .ws-use-card b { font-size: var(--t-ui); font-weight: 600; }
 .ws .ws-use-card p { margin: 0; font-size: var(--t-ui); line-height: 1.45; color: var(--ink); }
@@ -566,3 +568,48 @@
 .ws .ws-me-menu.ws-use-card > button { justify-content: center; min-height: 44px; border-radius: 999px; }
 .ws .ws-ai-done { display: grid; grid-template-columns: 1fr; justify-items: start; gap: 12px; padding: 20px; border-radius: 24px; text-align: left; }
 .ws .ws-ai-done p { margin: 0; line-height: 1.5; }
+
+/* ---------- Black and white (30 Dec 2026): the look of the website and the setup chat, here too ----------
+   COLOUR   black, white and grey. Red is the one colour with a meaning: late, missing or wrong, and the number of
+            things that need the owner. The marks of other companies (WhatsApp, Instagram) and a colour the owner picked
+            in Settings stay as they are.
+   TITLES   the name of a page and the greeting are in Orbitron; everything to read stays in the device's own font.
+   GLASS    the main button of a page is the website's white glass without colour. The others are flat with a thin edge.
+   WRITING  fields and the message box are flat grey, white while writing; Send is a round black button. */
+.ws { --mg-1: #111; --mg-2: #b4b4b4; --head: Orbitron, ui-sans-serif, -apple-system, system-ui, "Segoe UI", "IBM Plex Sans Arabic", Arial, sans-serif; }
+.ws[data-theme="dark"] { --mg-1: #f5f5f7; --mg-2: #5c5c60; }
+.ws[data-theme="light"] { --panel2: #f2f2f2; --field: #f4f4f4; --mute: #555; --faint: #555;
+  --wglass-fill: linear-gradient(180deg,#fff,#fff 46%,#ededed); --wglass-fill-hover: linear-gradient(180deg,#fff,#fafafa 46%,#e6e6e6); --wglass-edge: linear-gradient(180deg,#e2e2e2,#c6c6c6);
+  --wglass-shadow: inset 0 1px 0 #fff, inset 0 -7px 11px -8px rgba(0,0,0,.2), 0 1px 2px rgba(0,0,0,.09), 0 9px 20px -12px rgba(0,0,0,.36); --wglass-lift: 0 12px 24px -12px rgba(0,0,0,.4); }
+.ws[data-theme="light"] .ws-side { background: #f7f7f7; }
+
+.ws :is(.ws-page-title, .rodo-dock .rd-start .rd-greet, .mf-min .mf-intro h2) { font-family: var(--head); font-weight: 600; letter-spacing: -.02em; line-height: 1.3; text-wrap: balance; }
+.ws .ws-page-title { font-size: 24px; }
+.ws .rodo-dock .rd-start .rd-greet { font-size: clamp(22px, 6vw, 30px); }
+@media (max-width: 899px) { .ws .ws-page-title { font-size: clamp(20px, 6vw, 25px); } }
+
+/* Send, wherever something is written to BaseLattice */
+.ws.ws.ws :is(.ws-chatbar-go, .rz-go):not(:disabled), .ws.ws.ws :is(.ws-chatbar-go, .rz-go):not(:disabled):hover { border: 0; background: var(--ink); color: var(--bg); box-shadow: none; }
+.ws.ws.ws :is(.ws-chatbar-go, .rz-go):not(:disabled):hover { background: color-mix(in srgb, var(--ink) 80%, var(--bg)); }
+.ws.ws.ws .ws-chatbar:not(.has-text) .ws-chatbar-go, .ws.ws.ws .ws-chatbar:not(.has-text) .ws-chatbar-go:hover { opacity: 1; background: transparent; box-shadow: none; color: var(--faint); }
+
+.ws[data-theme="light"] .ws-chatbar-in, .ws[data-theme="light"] .rodo-dock .ws-ai-form .rz { border: 1px solid transparent; background: var(--field); box-shadow: none; }
+.ws[data-theme="light"] .ws-chatbar-in:focus-within, .ws[data-theme="light"] .rodo-dock .ws-ai-form .rz:focus-within { border-color: #888; background: #fff; box-shadow: none; }
+
+/* The turning round is painted in the brand's old colours by a script the student portal uses too: here it is black, or white on the dark look */
+.ws :is(.rodo-live, .rodo-round, img[src*="rodo-round"]) { filter: grayscale(1) brightness(.4); }
+.ws .rodo-round img[src*="rodo-round"], .ws .rodo-live img[src*="rodo-round"] { filter: none; }
+.ws[data-theme="dark"] :is(.rodo-live, .rodo-round, img[src*="rodo-round"]) { filter: grayscale(1) invert(1) brightness(1.3); }
+.ws[data-theme="dark"] :is(.rodo-round, .rodo-live) img[src*="rodo-round"] { filter: none; }
+
+/* Said with words and a sign, no longer with green and amber */
+.ws .ws-chip.warn { background: transparent; border-color: var(--line2); color: var(--ink); }
+/* A list of things to do has a button on every row: flat, or the page would be all glass */
+.ws[data-theme="light"]:not([data-accent="blue"]):not([data-accent="orange"]):not([data-accent="purple"]) :is(.rd-tc-a, .rd-tg-l) .ws-btn.primary:not(:disabled) { border: 1px solid #8e8e94; background: var(--panel); box-shadow: none; }
+.ws[data-theme="light"]:not([data-accent="blue"]):not([data-accent="orange"]):not([data-accent="purple"]) :is(.rd-tc-a, .rd-tg-l) .ws-btn.primary:not(:disabled):hover { background: var(--field); }
+/* Searching and choosing what to see: the same flat grey as the fields in a form */
+.ws[data-theme="light"] :is(.ws-tools .ws-filter-q:not(.mf .ws-filter-q), .mf .ws-tools .ws-filter-q input, .ws-memory-search input[type=search], .ws-sc-q input, .ws-tools select) { border-color: transparent; background-color: var(--field); }
+.ws[data-theme="light"] :is(.ws-page-acts .ws-filter-q input) { border-color: transparent; background-color: var(--field); }
+.ws[data-theme="light"] :is(.ws-tools .ws-filter-q:not(.mf .ws-filter-q):focus-within, .mf .ws-tools .ws-filter-q input:focus, .ws-memory-search input[type=search]:focus, .ws-sc-q input:focus, .ws-tools select:focus, .ws-page-acts .ws-filter-q input:focus) { border-color: #888; background-color: #fff; }
+/* A very small phone: the hint in the message bar stays on one line. */
+.ws :is(.ws-chatbar, .rodo-dock) textarea::placeholder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -34,7 +34,7 @@
 /* aging */
 .wh-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--panel2); margin: 12px 0; gap: 2px; }
 .wh-bar span { min-width: 4px; }
-.wh-b0 { background: var(--good); } .wh-b1 { background: #8fb7ff; } .wh-b2 { background: var(--warn); } .wh-b3 { background: #ff8a5c; } .wh-b4 { background: var(--bad); }
+.wh-b0 { background: var(--good); } .wh-b1 { background: #6e6e73; } .wh-b2 { background: #9a9a9f; } .wh-b3 { background: #c8c8cc; } .wh-b4 { background: var(--bad); }
 .wh-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; font-size: var(--t-sm); color: var(--mute); }
 .wh-legend li { display: flex; align-items: center; gap: 8px; }
 .wh-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
