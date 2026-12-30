@@ -67,3 +67,18 @@ test('email look: black, white and grey only, and both logos exist on the main s
   const logo = mail.match(/const LOGO = 'https:\/\/baselattice\.com\/([^']+)'/)[1];
   await Promise.all([`${logo}.png`, `${logo}-dark.png`].map(path => access(at(path))));
 });
+
+test('admin and students look: black, white and grey only, red for a problem, and every logo file is there', async () => {
+  const REDS = new Set(['b3261e', 'fbe9e7', 'e3b9b5', 'c0392b', 'fbecea', '8e2418']);
+  for (const app of ['admin', 'students']) {
+    const css = await read(`${app}/assets/${app}.css`);
+    for (const [, hex] of css.matchAll(/#([0-9a-f]{6})\b/gi)) {
+      const c = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+      assert.ok(REDS.has(hex.toLowerCase()) || Math.max(...c) === Math.min(...c), `${app}.css has the colour #${hex}`);
+    }
+    const page = await read(`${app}.html`) + await read(`${app}/assets/${app}.js`);
+    assert.doesNotMatch(page, /bl-wordmark|bl-b-/, `${app}: the old logo`);
+    for (const [, file] of (page + css.replace(/url\((orbitron[^)]+)\)/g, `/${app}/assets/$1"`)).matchAll(new RegExp(`/${app}/assets/([\\w-]+\\.(?:png|svg|woff2))`, 'g')))
+      assert.ok((await read(`${app}/assets/${file}`)).length, `${app}/assets/${file}`);
+  }
+});

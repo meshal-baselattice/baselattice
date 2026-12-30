@@ -106,7 +106,7 @@
     if (scroll) requestAnimationFrame(() => n.scrollTo({ top: n.scrollHeight, behavior: 'smooth' }));
   }
   // Home, first screen: the box sits in the middle, with ideas (each with its own icon) and What's new under it.
-  const IDEAS = [['costs', '#16a34a'], ['people', '#2563eb'], ['requests', '#0891b2'], ['clients', '#7c3aed'], ['box', '#d97706']];
+  const IDEAS = [['costs', '#111'], ['people', '#111'], ['requests', '#111'], ['clients', '#111'], ['box', '#111']];
   const homeEmpty = c => c.home && S.messages && !S.messages.length && !S.sending;
   const belowHtml = c => !homeEmpty(c) ? '' : `<ul class="rc-ideas">${SUGGEST.map((t, i) => `<li><button type="button" data-say="${c.esc(t)}" style="--ic:${IDEAS[i % IDEAS.length][1]}">${c.icon(IDEAS[i % IDEAS.length][0])}<span>${c.esc(t)}</span></button></li>`).join('')}</ul>${c.homeExtra?.() || ''}`;
   function paintBelow(c) {

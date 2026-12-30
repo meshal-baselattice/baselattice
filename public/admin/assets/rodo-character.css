@@ -63,7 +63,7 @@
 .rodo-char[data-breathe="on"][data-state="sleep"] .rodo-floor-inner { animation-duration: 6.8s; }
 
 /* ---------- Sleep z's and thinking dots ---------- */
-.rodo-bubble { position: absolute; left: 74%; top: 2%; z-index: 3; font: 700 calc(var(--rodo-w) * .075)/1 system-ui, sans-serif; color: var(--rodo-ink, #9fd3c9); }
+.rodo-bubble { position: absolute; left: 74%; top: 2%; z-index: 3; font: 700 calc(var(--rodo-w) * .075)/1 system-ui, sans-serif; color: var(--rodo-ink, #c9c9c9); }
 .rodo-bubble span { position: absolute; opacity: 0; }
 .rodo-char[data-state="sleep"] .rodo-z span { animation: rodo-z 3.2s ease-in-out infinite; }
 .rodo-z span:nth-child(2) { animation-delay: 1.05s !important; font-size: .8em; }

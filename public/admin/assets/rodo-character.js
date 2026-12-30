@@ -1,13 +1,13 @@
 /* Rodo, drawn as the magic round (19 Dec 2026), the same as the iPhone app and the website: no character.
    new Rodo(container, options) shows Rodo inside `container`: from 64 px, the orb of the app's opening
    screen (a round field of small dots in rippling rings, with a ring of 16 bigger dots turning inside);
-   smaller, the simple ring of 12 dots. Colours: burgundy into rose into one AI violet.
+   smaller, the simple ring of 12 dots. Colours: ink into greys (30 Dec 2026).
    The box keeps the old character's shape (4 : 5, width from options.width), so no layout moves; the
    round sits in its middle. Still with reduce motion on, and paused while off screen.
    The old interface stays so every caller keeps working: set({ width }), destroy(), and the old
    animation calls (wave, nod, readSurface…) do nothing. Options about pictures and colours are ignored. */
 (() => {
-  const COLORS_MAGIC = ['#7a0f2e', '#b0305a', '#6d4ae8'];
+  const COLORS_MAGIC = ['#111111', '#6b6b6b', '#b4b4b4'];
   const reduceMq = matchMedia('(prefers-reduced-motion: reduce)');
   const live = new Set();
 

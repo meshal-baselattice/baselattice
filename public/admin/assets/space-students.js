@@ -496,7 +496,7 @@
     if (typed.trim().toLowerCase() !== String(email).toLowerCase()) { alert('The email did not match. Nothing was deleted.'); return; }
     return c.action(`st-del-${id}`, trigger, async () => { await c.api(`/api/admin/students/${encodeURIComponent(id)}`, { confirm: typed.trim() }, 'DELETE'); after?.(); await load(c); }, `${name} deleted.`, 'Deleting…');
   }
-  /* Cards: initials, name, area and where they are, the offer in burgundy (in the student's currency). */
+  /* Cards: initials, name, area and where they are, the offer in bold (in the student's currency). */
   const fmt = (n, cur) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: cur || 'INR', maximumFractionDigits: 0 }).format(n); } catch { return `${cur || ''} ${n}`; } };
   const order = list => [...list].sort((a, b) => ({ active: 0, invited: 1, ended: 2 }[a.status] ?? 3) - ({ active: 0, invited: 1, ended: 2 }[b.status] ?? 3) || String(b.invited_at || '').localeCompare(String(a.invited_at || '')));
   const card = (c, x) => c.entityCard({

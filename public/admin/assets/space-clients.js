@@ -225,7 +225,7 @@
     });
   }
 
-  /* Cards: logo, name, one line, total AI cost in burgundy; the biggest spenders first. */
+  /* Cards: logo, name, one line, total AI cost in bold; the biggest spenders first. */
   const money = n => `$${Number(n || 0).toFixed(2)}`;
   const bySpend = list => [...list].sort((a, b) => (b.total_usd || 0) - (a.total_usd || 0) || String(b.updated_at).localeCompare(String(a.updated_at)));
   const card = (c, x) => c.entityCard({

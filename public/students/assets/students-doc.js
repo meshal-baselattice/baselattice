@@ -22,7 +22,7 @@
     ? new Intl.DateTimeFormat('en-GB', { ...o, timeZone: TZ }).format(new Date(d))
     : new Intl.DateTimeFormat('en-GB', { ...o, timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
   const hours = h => `${Number.isInteger(h) ? h : Number(h).toFixed(1)} ${h === 1 ? 'hour' : 'hours'}`;
-  const LOGO = '/students/assets/bl-wordmark.webp', MARK = '/students/assets/bl-b-icon-180.png';
+  const LOGO = '/students/assets/bl-logo-orbitron.png', MARK = '/students/assets/b-180.png';
 
   // Parisienne, the logo's script, for the name on the certificate.
   const font = document.createElement('link');
@@ -40,7 +40,7 @@
     const acc = d.accepted ? `on ${esc(day(d.accepted.at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))} (${esc(d.zone || 'local time')}), when setting up the students portal` : 'when setting up the students portal';
     return `${bar('Internship letter')}
     <article class="sheet">
-      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="1400" height="270"><div class="doc-meta"><span>Internship letter</span><span>${esc(o.ref)}</span><span>${esc(day(o.issued_at))}</span></div></header>
+      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="660" height="77"><div class="doc-meta"><span>Internship letter</span><span>${esc(o.ref)}</span><span>${esc(day(o.issued_at))}</span></div></header>
       <h1 class="doc-title">Internship letter</h1>
       <p class="doc-issuer">From ${esc(d.signer.name)}, ${esc(d.signer.title)}. ${esc(d.issuer_status || '')}</p>
       <p>Dear ${esc(first)},</p>
@@ -71,7 +71,7 @@
     return `${bar('Experience certificate', true)}
     <article class="cert">
       <div class="cert-frame">
-        <img class="cert-logo" src="${LOGO}" alt="Baselattice" width="1400" height="270">
+        <img class="cert-logo" src="${LOGO}" alt="Baselattice" width="660" height="77">
         <p class="cert-kicker">Certificate of experience</p>
         <p class="cert-line">This is to certify that</p>
         <p class="cert-name">${esc(d.name)}</p>
@@ -96,7 +96,7 @@
     return `${bar('Course certificate', true)}
     <article class="cert">
       <div class="cert-frame">
-        <img class="cert-logo" src="${LOGO}" alt="Baselattice" width="1400" height="270">
+        <img class="cert-logo" src="${LOGO}" alt="Baselattice" width="660" height="77">
         <p class="cert-kicker">Certificate of completion</p>
         <p class="cert-line">This is to certify that</p>
         <p class="cert-name">${esc(d.name)}</p>
@@ -120,7 +120,7 @@
     const nums = [[s.days_present, 'Days present'], [hours(s.hours), 'Worked'], [s.notes, 'End-of-day notes'], [s.tasks_done, 'Tasks finished'], [s.log_entries, s.log_label]];
     return `${bar('Contribution report')}
     <article class="sheet">
-      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="1400" height="270"><div class="doc-meta"><span>Contribution report</span><span>${esc(c.certificate_no)}</span><span>${esc(day(c.issued_at))}</span></div></header>
+      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="660" height="77"><div class="doc-meta"><span>Contribution report</span><span>${esc(c.certificate_no)}</span><span>${esc(day(c.issued_at))}</span></div></header>
       <h1 class="doc-title">${esc(d.name)}</h1>
       <p class="doc-sub">${esc(c.role)} · ${esc(day(c.from))} to ${esc(day(c.to))}</p>
       <p class="doc-lead">${esc(r.summary)}</p>
@@ -140,7 +140,7 @@
     const when = t => esc(day(t, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
     return `${bar('Stipend receipt')}
     <article class="sheet">
-      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="1400" height="270"><div class="doc-meta"><span>Stipend receipt</span><span>${esc(r.no)}</span><span>${esc(day(r.created_at))}</span></div></header>
+      <header class="doc-head"><img src="${LOGO}" alt="Baselattice" width="660" height="77"><div class="doc-meta"><span>Stipend receipt</span><span>${esc(r.no)}</span><span>${esc(day(r.created_at))}</span></div></header>
       <h1 class="doc-title">Stipend receipt</h1>
       <p class="doc-issuer">Paid by ${esc(d.signer.name)}, ${esc(d.signer.title)}, personally. ${esc(d.issuer_status || '')}</p>
       ${r.cancelled_at ? `<div class="doc-void"><b>Cancelled on ${esc(day(r.cancelled_at))}</b><span>${r.cancel_reason ? `${esc(r.cancel_reason)}. ` : ''}This receipt is not valid. Questions: ${esc(d.contact)}.</span></div>` : ''}
@@ -172,7 +172,7 @@
   function verifyPage(start) {
     document.title = 'Check a certificate | BaseLattice';
     root.hidden = false;
-    root.innerHTML = `<div class="verify"><img class="verify-logo" src="${LOGO}" alt="BaseLattice" width="1400" height="270">
+    root.innerHTML = `<div class="verify"><img class="verify-logo" src="${LOGO}" alt="BaseLattice" width="660" height="77">
       <p class="eyebrow">Students programme</p><h1>Check a certificate</h1>
       <p class="sub">Type the certificate number printed on a BaseLattice certificate, for example BL-INT-2026-ABC123 (an internship) or BL-CRS-2026-ABC123 (a course).</p>
       <form id="v-form" class="verify-form"><label class="sr" for="v-no">Certificate number</label><input id="v-no" name="no" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="BL-INT-2026-… or BL-CRS-2026-…" required value="${esc(start || '')}"><button class="btn wine" type="submit">Check</button></form>

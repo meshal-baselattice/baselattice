@@ -174,35 +174,35 @@ const AI_VIDEO_CASE_STUDY = `
 <p>Training a new video AI model is not part of the brief: it needs very large computing power and data. The value is in the pipeline around the model.</p>
 <figure class="diagram">
 <svg viewBox="0 0 760 380" role="img" aria-label="Every run passes the budget guard before any engine spends money" font-size="13" font-family="inherit">
-  <defs><marker id="rd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a89fa2"/></marker></defs>
-  <text x="24" y="32" font-size="15" font-weight="600" fill="#1b1416">Every run passes the budget guard before any engine spends money</text>
-  <g fill="none" stroke="#a89fa2" stroke-width="1.25">
+  <defs><marker id="rd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a3a3a3"/></marker></defs>
+  <text x="24" y="32" font-size="15" font-weight="600" fill="#111111">Every run passes the budget guard before any engine spends money</text>
+  <g fill="none" stroke="#a3a3a3" stroke-width="1.25">
     <path d="M180 96H202" marker-end="url(#rd-arrow)"/><path d="M358 96H380" marker-end="url(#rd-arrow)"/><path d="M536 96H558" marker-end="url(#rd-arrow)"/>
     <path d="M636 122V172" marker-end="url(#rd-arrow)"/><path d="M100 268V304" marker-end="url(#rd-arrow)"/><path d="M180 304V268" marker-end="url(#rd-arrow)"/>
     <path d="M240 330H272" marker-end="url(#rd-arrow)"/><path d="M488 330H520" marker-end="url(#rd-arrow)"/>
   </g>
-  <g fill="none" stroke="#a89fa2" stroke-width="1.25">
+  <g fill="none" stroke="#a3a3a3" stroke-width="1.25">
     <rect x="24" y="70" width="156" height="52" rx="8"/><rect x="202" y="70" width="156" height="52" rx="8"/><rect x="380" y="70" width="156" height="52" rx="8"/>
     <rect x="24" y="304" width="216" height="52" rx="8"/><rect x="272" y="304" width="216" height="52" rx="8"/><rect x="520" y="304" width="216" height="52" rx="8"/>
   </g>
-  <rect x="24" y="172" width="712" height="96" rx="8" fill="#f7f3f4" stroke="#a89fa2" stroke-width="1.25"/>
-  <g fill="none" stroke="#a89fa2" stroke-width="1.25"><rect x="40" y="204" width="216" height="48" rx="8" fill="#fff"/><rect x="272" y="204" width="216" height="48" rx="8" fill="#fff"/><rect x="504" y="204" width="216" height="48" rx="8" fill="#fff"/></g>
-  <rect x="558" y="70" width="156" height="52" rx="8" fill="#f6e9ec" stroke="#7a1530" stroke-width="2"/>
+  <rect x="24" y="172" width="712" height="96" rx="8" fill="#f5f5f5" stroke="#a3a3a3" stroke-width="1.25"/>
+  <g fill="none" stroke="#a3a3a3" stroke-width="1.25"><rect x="40" y="204" width="216" height="48" rx="8" fill="#fff"/><rect x="272" y="204" width="216" height="48" rx="8" fill="#fff"/><rect x="504" y="204" width="216" height="48" rx="8" fill="#fff"/></g>
+  <rect x="558" y="70" width="156" height="52" rx="8" fill="#efefef" stroke="#111111" stroke-width="2"/>
   <g text-anchor="middle">
-    <text x="102" y="92" font-weight="600" fill="#1b1416">One-line idea</text><text x="102" y="110" font-size="11.5" fill="#6f6669">from the marketer</text>
-    <text x="280" y="92" font-weight="600" fill="#1b1416">Story planner</text><text x="280" y="110" font-size="11.5" fill="#6f6669">4–6 moments + hook</text>
-    <text x="458" y="92" font-weight="600" fill="#1b1416">Prompt builder</text><text x="458" y="110" font-size="11.5" fill="#6f6669">style block + action</text>
-    <text x="636" y="92" font-weight="600" fill="#1b1416">Budget guard</text><text x="636" y="110" font-size="11.5" fill="#7a1530">estimate + cap</text>
-    <text x="148" y="224" font-weight="600" fill="#1b1416">Free mode</text><text x="148" y="242" font-size="11.5" fill="#6f6669">animate mascot pictures</text>
-    <text x="380" y="224" font-weight="600" fill="#1b1416">Rented GPU</text><text x="380" y="242" font-size="11.5" fill="#6f6669">open-weight model, hourly</text>
-    <text x="612" y="224" font-weight="600" fill="#1b1416">Paid API</text><text x="612" y="242" font-size="11.5" fill="#6f6669">only behind the guard</text>
-    <text x="132" y="326" font-weight="600" fill="#1b1416">Review page</text><text x="132" y="344" font-size="11.5" fill="#6f6669">frames per clip</text>
-    <text x="380" y="326" font-weight="600" fill="#1b1416">Editor</text><text x="380" y="344" font-size="11.5" fill="#6f6669">join, hook text, cover, music</text>
-    <text x="628" y="326" font-weight="600" fill="#1b1416">Publisher</text><text x="628" y="344" font-size="11.5" fill="#6f6669">caption, title, AI label</text>
-    <text x="256" y="320" font-size="11.5" fill="#6f6669">ok</text>
+    <text x="102" y="92" font-weight="600" fill="#111111">One-line idea</text><text x="102" y="110" font-size="11.5" fill="#6b6b6b">from the marketer</text>
+    <text x="280" y="92" font-weight="600" fill="#111111">Story planner</text><text x="280" y="110" font-size="11.5" fill="#6b6b6b">4–6 moments + hook</text>
+    <text x="458" y="92" font-weight="600" fill="#111111">Prompt builder</text><text x="458" y="110" font-size="11.5" fill="#6b6b6b">style block + action</text>
+    <text x="636" y="92" font-weight="600" fill="#111111">Budget guard</text><text x="636" y="110" font-size="11.5" fill="#111111">estimate + cap</text>
+    <text x="148" y="224" font-weight="600" fill="#111111">Free mode</text><text x="148" y="242" font-size="11.5" fill="#6b6b6b">animate mascot pictures</text>
+    <text x="380" y="224" font-weight="600" fill="#111111">Rented GPU</text><text x="380" y="242" font-size="11.5" fill="#6b6b6b">open-weight model, hourly</text>
+    <text x="612" y="224" font-weight="600" fill="#111111">Paid API</text><text x="612" y="242" font-size="11.5" fill="#6b6b6b">only behind the guard</text>
+    <text x="132" y="326" font-weight="600" fill="#111111">Review page</text><text x="132" y="344" font-size="11.5" fill="#6b6b6b">frames per clip</text>
+    <text x="380" y="326" font-weight="600" fill="#111111">Editor</text><text x="380" y="344" font-size="11.5" fill="#6b6b6b">join, hook text, cover, music</text>
+    <text x="628" y="326" font-weight="600" fill="#111111">Publisher</text><text x="628" y="344" font-size="11.5" fill="#6b6b6b">caption, title, AI label</text>
+    <text x="256" y="320" font-size="11.5" fill="#6b6b6b">ok</text>
   </g>
-  <text x="40" y="192" font-weight="600" fill="#1b1416">Engine switch: one engine per video</text>
-  <text x="188" y="290" font-size="11.5" fill="#6f6669">redo</text>
+  <text x="40" y="192" font-weight="600" fill="#111111">Engine switch: one engine per video</text>
+  <text x="188" y="290" font-size="11.5" fill="#6b6b6b">redo</text>
 </svg>
 <figcaption>Proposed architecture. The budget guard sits between planning and generation, so no engine runs until a cost estimate is approved. A rejected clip loops back to the engine; an approved one moves on to editing.</figcaption>
 </figure>

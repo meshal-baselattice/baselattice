@@ -212,9 +212,9 @@ let FEED = null, feedLoading = false;
 // How many client and student cards Home shows; Load more adds five.
 let FEED_ALL = false; // What's new shows the newest 4 until Show all
 const FEED_KIND = {
-  request: ['Website request', '#2f6f4f'], client: ['New client', '#1f5a8a'], plan: ['Plan confirmed', '#1f5a8a'], cannot: ['Can’t build yet', '#a3122f'],
-  change: ['Client asked', '#8a5a00'], import: ['Data import', '#5b4a8a'], credits: ['AI credits', '#8a5a00'], incident: ['Problem', '#a3122f'],
-  challenge: ['Challenge', '#5b4a8a'], student: ['Students', '#2f6f4f'],
+  request: ['Website request', '#111'], client: ['New client', '#111'], plan: ['Plan confirmed', '#111'], cannot: ['Can’t build yet', '#111'],
+  change: ['Client asked', '#555'], import: ['Data import', '#555'], credits: ['AI credits', '#555'], incident: ['Problem', '#b3261e'],
+  challenge: ['Challenge', '#555'], student: ['Students', '#111'],
 };
 async function loadFeed() {
   if (feedLoading) return; feedLoading = true;
@@ -271,7 +271,7 @@ async function feedSet(ids, open, control) {
 }
 
 /* ---------- Cards for clients and students (Home, Clients, Students) ----------
-   One look for both: logo (or initials), name, one line, the cost in burgundy, and a menu with Open and Delete.
+   One look for both: logo (or initials), name, one line, the cost in bold, and a menu with Open and Delete.
    The space that owns the card answers its actions: space.cardAction(ctx, act, id, button). */
 const initialsOf = t => String(t || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
 function entityCard({ kind, id, title, text = '', logo = '', cost = '', note = '', actions = [['open', 'Open and edit'], ['delete', 'Delete']] }) {
@@ -372,7 +372,7 @@ const PAGES = {
   },
 
   onboardings() {
-    return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. Click a row to see the conversation and plan. AI cost is in red.</p>
+    return `<h1 class="adm-h1">Onboardings</h1><p class="sub">Each owner’s interview and plan. Click a row to see the conversation and plan. AI cost is on the right.</p>
       ${table('<th>Last activity</th><th>Business</th><th>Status</th><th class="n">Questions</th><th class="n">Drafts</th><th class="n">AI calls</th><th class="n">Cost</th><th></th>', queueRows('onboardings', D.sessions).map(s => `<tr class="adm-row-open" data-open="${esc(s.id)}"><td class="mono">${when(s.updated_at)}</td><td><button class="adm-rowname" type="button" data-view="${esc(s.id)}">${esc(s.business_name || '(not given yet)')}</button><br><span class="sub mono">${esc(s.invite_code)}</span></td><td><span class="tag">${esc(s.status)}</span></td><td class="n">${s.turns}</td><td class="n">${s.versions}</td><td class="n">${s.calls}</td><td class="n">${price(s.usd)}</td><td><button class="btn sm adm-del" data-sdel="${esc(s.id)}" data-code="${esc(s.invite_code)}" data-name="${esc(s.business_name || '(not given yet)')}" type="button">Delete</button></td></tr>`).join(''), 'No matching onboardings.', 8)}
       <p class="sub">Delete removes a test onboarding and its workspace. You type its code to confirm. Its AI cost is kept and listed under AI cost → Deleted onboardings.</p>`;
   },
@@ -458,7 +458,7 @@ const PAGES = {
       <div class="stats">${stat('Visits', int(A.visits), A.days === 1 ? 'today' : `last ${A.days} days`)}${stat('On phones', `${A.visits ? Math.round(A.phone / A.visits * 100) : 0}%`, `${int(A.phone)} visits`)}${stat('Requests sent', int(A.website.at(-1).visits), 'in these visits')}${stat('Plans confirmed', int(A.onboarding[5].visits), 'in these visits')}</div>
       ${A.daily.length > 1 ? `<section class="adm-sec"><h2>Visits per day</h2><div class="hbars">${A.daily.map(d => hbar(d.day.slice(5), d.visits, maxDay)).join('')}</div></section>` : ''}
       ${A.start ? fun(A.start, 'Start: from the home page to a workspace', `Visits in one browser tab. ${int(A.startFull)} ${A.startFull === 1 ? 'visit' : 'visits'} found no place free.`) : ''}
-      ${fun(A.website, 'Website: from visit to request', 'How many visits reached each step. A low “carried on” figure (in red) shows where people drop off.')}
+      ${fun(A.website, 'Website: from visit to request', 'How many visits reached each step. A low “carried on” figure (in bold) shows where people drop off.')}
       ${fun(A.onboarding, 'Onboarding: from opening to workspace', 'Counted per browser visit, so an owner who comes back another day counts again. Overview has exact totals.')}
       <section class="adm-sec"><h2>Where people stopped in the chat</h2><p class="sub">Visits that answered at least once but did not ask for their plan, by the last answer they sent.</p>
         ${A.chatStops.length ? `<div class="hbars">${A.chatStops.map(s => hbar(`After answer ${s.after}`, s.visits, Math.max(...A.chatStops.map(x => x.visits)))).join('')}</div>` : '<p class="sub">No one stopped part-way in this period.</p>'}</section>
@@ -791,13 +791,13 @@ function paintRail(t, badge) {
 let lastBadge = {};
 const openMenu = trigger => openMore(trigger, lastBadge);
 $('menu-btn').addEventListener('click', e => openMenu(e.currentTarget));
-// Each tile in the menu has its own icon colour, in turn, so neighbours never match.
-const TILE_COLORS = ['#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#dc2626', '#4f46e5', '#0d9488', '#ea580c', '#9333ea', '#65a30d'];
+// Every tile's icon is ink, as in the workspace (30 Dec 2026).
+const TILE_COLORS = ['#111111'];
 function openMore(trigger, badge = {}) {
   const mods = MODS;
   const row = (k, l, ic) => `<a class="more-i" href="#${k}" data-more${k === tab() ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(l)}</span>${badge[k] ? `<i class="rail-b">${badge[k]}</i>` : ''}</a>`;
   const until = $('admin-who').textContent.replace(/^Admin · s/, 'S');
-  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="menu-t">Modules</span><img class="logo-dark" src="/admin/assets/bl-wordmark-white.webp" width="1400" height="270" alt=""><img class="logo-light" src="/admin/assets/bl-wordmark.webp" width="1400" height="270" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  openDialog(`<div class="menu-head"><h2 id="dialog-title" class="menu-logo"><span class="menu-t">Modules</span><img class="logo-dark" src="/admin/assets/bl-logo-orbitron.png" width="660" height="77" alt=""><img class="logo-light" src="/admin/assets/bl-logo-orbitron.png" width="660" height="77" alt=""></h2><button class="menu-x" id="close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="menu-body menu-tiles"><div class="more-list more-main">${RAIL.filter(k => k !== 'home').map(k => row(k, TABS.find(x => x[0] === k)?.[1] || k, k)).join('')}</div>
     ${(() => {
       const listed = new Set([...RAIL, 'chat', ...MENU_GROUPS.flatMap(g => g[1])]);
@@ -819,7 +819,7 @@ function openMore(trigger, badge = {}) {
   $('more-out').onclick = () => { closeDialog(); $('logout').click(); };
 }
 /* Dark or light, chosen with Rodo (an Allow card). Sign-in always stays black. */
-function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is white and burgundy now
+function setTheme() { document.documentElement.dataset.theme = 'light'; } // admin is black and white (30 Dec 2026)
 async function refreshModules() { setSpaces((await api('/api/admin/modules')).modules); if (D) render(); }
 // A new page closes any open sheet or the menu (Back and Forward too), so nothing is left over it.
 addEventListener('hashchange', () => { if (D) { closeDialog(); INC = null; if (tab() === 'home') FEED = null; applyRecordLink(); $('admin-status').hidden = true; retryAction = null; P = null; render(); $('dash').scrollTop = 0; load(); } });

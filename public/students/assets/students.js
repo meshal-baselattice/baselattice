@@ -626,7 +626,7 @@
       const CHAT = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
       const mode = pending ? 'check' : 'play';
       const hero = cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">
-          <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
+          <img class="hero-logo" src="/students/assets/bl-logo-orbitron.png" alt="BaseLattice">
           <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
           <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${pending ? 'Talk to BaseLattice' : started ? 'Continue' : 'Play'}: ${esc(cur.title)}">${pending ? CHAT : PLAY}</button>
           <span class="hero-cap">${pending ? 'Talk to BaseLattice' : started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`}</span>
@@ -639,7 +639,7 @@
           ${started ? `<div class="hero-bar"><i style="width:${Math.round(cur.progress.seconds / cur.seconds * 100)}%"></i></div>` : ''}
         </section>`
         : `<section class="hero screen">
-          <img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice">
+          <img class="hero-logo" src="/students/assets/bl-logo-orbitron.png" alt="BaseLattice">
           <img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">
           <div class="hero-in">
             <p class="hero-k">Onboarding · ${total} of ${total}</p>
@@ -814,7 +814,7 @@
     const sub = !cur ? '' : !due ? cur.summary : waiting ? 'BaseLattice has not marked your written answer yet. Open the test and press “Mark it again”.'
       : last ? `Your last try: ${last.total} of ${C.total}. You need ${C.pass}. Watch the video again or let BaseLattice explain in Malayalam, then try again.`
         : `You watched it. Now the test: 5 questions and 1 short written answer. ${C.pass} of ${C.total} passes and opens the next video.`;
-    const art = '<img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
+    const art = '<img class="hero-logo" src="/students/assets/bl-logo-orbitron.png" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
     const hero = chatFirst ? interviewCard(D.interview) : cur ? `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="${mode}">${art}
         <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="${mode}" aria-label="${esc(cap)}: ${esc(cur.title)}">${due ? TEST_ICON : PLAY_ICON}</button>
         <span class="hero-cap">${esc(cap)}</span>
@@ -860,7 +860,7 @@
     const cur = D.videos.find(v => !vDone(v) && (v.progress?.seconds || 0) > 5) || D.videos.find(v => !vDone(v)) || D.videos[0], i = D.videos.indexOf(cur);
     const started = !vDone(cur) && (cur.progress?.seconds || 0) > 5, left = Math.max(1, Math.ceil((cur.seconds - (cur.progress?.seconds || 0)) / 60));
     const cap = started ? `Continue · ${left} min left` : `Play · ${Math.ceil(cur.seconds / 60)} min`;
-    const art = '<img class="hero-logo" src="/students/assets/bl-wordmark.webp" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
+    const art = '<img class="hero-logo" src="/students/assets/bl-logo-orbitron.png" alt="BaseLattice"><img class="hero-rodo" src="/students/assets/rodo-round.svg" width="640" height="800" alt="">';
     const status = v => vDone(v) ? '✓ Watched' : (v.progress?.seconds || 0) > 5 ? `${Math.max(1, Math.ceil((v.seconds - v.progress.seconds) / 60))} min left` : `${Math.ceil(v.seconds / 60)} min`;
     return `<section class="hero screen" data-open="${esc(cur.id)}" data-mode="play">${art}
         <button class="hero-c" type="button" data-open="${esc(cur.id)}" data-mode="play" aria-label="${esc(cap)}: ${esc(cur.title)}">${PLAY_ICON}</button>
@@ -1271,7 +1271,7 @@
   // A video's card picture: the BaseLattice logo, its number and what it is about (no frame from the video).
   function thumb(v, small, lock = v.locked) {
     const pct = v.progress?.done_at ? 100 : Math.round(((v.progress?.seconds || 0) / v.seconds) * 100);
-    return `<span class="vth${small ? ' sm' : ''}"><img class="vth-logo" src="/students/assets/bl-wordmark.webp" alt="">
+    return `<span class="vth${small ? ' sm' : ''}"><img class="vth-logo" src="/students/assets/bl-logo-orbitron.png" alt="">
       <span class="vth-n">${esc(vn(v).padStart(2, '0'))}</span><span class="vth-k">${esc(v.short || '')}</span>
       ${small ? '' : `<span class="vth-d">${clock(v.seconds)}</span>`}${lock ? '<span class="vth-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>' : ''}
       ${vDone(v) ? '<span class="vth-ok">✓</span>' : ''}${pct && !small ? `<span class="vth-bar"><i style="width:${pct}%"></i></span>` : ''}</span>`;
