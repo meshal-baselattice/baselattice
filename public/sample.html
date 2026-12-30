@@ -25,6 +25,7 @@
   <link rel="icon" href="assets/b-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/b-180.png">
   <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/fonts.css">
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/marketing.css">
@@ -32,6 +33,7 @@
   <link rel="stylesheet" href="assets/business-case.css">
   <script src="assets/track.js" defer></script>
   <script src="assets/consent.js" defer></script>
+  <script src="assets/site.js" defer></script>
   <script src="assets/calc.js" defer></script>
 <script src="/assets/rodo-brand.js" defer></script>
 <script type="application/ld+json">
@@ -72,8 +74,8 @@
 <a class="skip-link" href="#main">Skip to the sample plan</a>
 <header class="site-header">
   <div class="shell header-inner">
-    <a class="brand" href="/" aria-label="BaseLattice home"><img class="logo" src="assets/bl-wordmark.webp" width="1400" height="270" alt="BaseLattice"></a>
-    <div class="header-actions"><a class="invite-link" href="/">Back to home</a><a class="btn header-cta" href="/onboard?start=1">Start with BaseLattice</a></div>
+    <a class="brand" href="/" aria-label="BaseLattice home"><span class="logo">BaseLattice</span></a>
+    <a class="btn header-cta" href="/onboard?start=1">Start with BaseLattice</a>
   </div>
 </header>
 <main id="main" class="shell sp-main">
@@ -210,9 +212,13 @@
   <section class="sp-cta" aria-labelledby="cta-title">
     <h2 id="cta-title">Start with your business.</h2>
     <p>Start with BaseLattice now. Free during early access, with no code and no payment details.</p>
-    <a class="btn primary-cta" href="/onboard?start=1">Start with BaseLattice</a>
+    <a class="btn primary-cta" data-start href="/onboard?start=1">Start with BaseLattice</a>
   </section>
 </main>
-<footer class="site-footer shell"><div class="footer-bottom"><span>© 2026 BaseLattice</span><span>Illustrative examples, not customer results.</span><a href="mailto:hello@baselattice.com">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Early-access terms</a><a href="#" data-cookie-settings>Cookie settings</a></div></footer>
+<footer class="site-footer shell">
+  <nav aria-label="Footer"><a href="/pilot">Sign in</a><a href="/about">About us</a><a href="/pricing">Pricing</a><a href="/compare">Compare</a><a href="https://ai.baselattice.com/">BaseLattice Studio</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#" data-cookie-settings>Cookies</a><a href="/start?invite=1">I have a code</a></nav>
+  <div><a href="mailto:hello@baselattice.com">hello@baselattice.com</a><span>Illustrative examples, not customer results.</span><span>© 2026 BaseLattice</span></div>
+</footer>
+<aside class="mobile-start" id="mobile-start" aria-label="Start"><a class="btn" href="/onboard?start=1">Start with BaseLattice</a></aside>
 </body>
 </html>

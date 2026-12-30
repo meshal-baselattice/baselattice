@@ -466,7 +466,7 @@
     const s = sheet(`Leave ${home.business || 'the team'}?`);
     s.body.innerHTML = `<p>Your sign-in is deleted. Tasks and notes you shared stay with the business.</p>
       <p class="tm-err" id="tm-leave-err" role="alert"></p>
-      <div class="tm-stack"><button class="tm-btn" id="tm-leave-yes" type="button" style="background:var(--warn)">Leave and delete my access</button><button class="tm-btn ghost" id="tm-leave-no" type="button">Cancel</button></div>`;
+      <div class="tm-stack"><button class="tm-btn danger" id="tm-leave-yes" type="button">Leave and delete my access</button><button class="tm-btn ghost" id="tm-leave-no" type="button">Cancel</button></div>`;
     $('tm-leave-no').onclick = s.close;
     $('tm-leave-yes').onclick = async e => {
       busy(e.currentTarget, true);

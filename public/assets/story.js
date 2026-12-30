@@ -4,7 +4,8 @@
 (() => {
   const root = document.getElementById('story-player');
   if (!root) return;
-  const G = '#f5f5f5', R = '#b0b0b0', W = '#f5f5f5', M = '#8a8a8a';
+  // Black lines on the white card (they were white, from when the card was black). R is red: money that is late or lost.
+  const G = '#111', R = '#b3261e', W = '#111', M = '#8a8a8a';
   const line = `stroke="${W}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
 
   const SCENES = [
@@ -18,7 +19,7 @@
           <path d="M146 150v-42h28v42" ${line}/>
           <rect x="112" y="88" width="26" height="22" rx="2" ${line}/><rect x="182" y="88" width="26" height="22" rx="2" ${line}/>
         </g>
-        <g class="s-in d2"><path d="M120 104c0-6 4-9 5-9s5 3 5 9z" fill="${G}"/><path d="M190 104h12v-6h-12z" fill="${W}"/><path d="M196 98v-4" stroke="${R}" stroke-width="2"/></g>
+        <g class="s-in d2"><path d="M120 104c0-6 4-9 5-9s5 3 5 9z" fill="${G}"/><path d="M190 104h12v-6h-12z" fill="${W}"/><path d="M196 98v-4" stroke="${W}" stroke-width="2"/></g>
         <text class="s-in d3" x="160" y="36" text-anchor="middle" fill="${W}" font-size="12" font-weight="600">Sara's Bakery</text>`,
     },
     {
@@ -26,7 +27,7 @@
       text: 'She offers payment 30 days after delivery to win office accounts. That choice supports her growth strategy, while the business funds production before collecting payment.',
       art: `<g class="s-in d1"><rect x="70" y="40" width="96" height="112" rx="6" ${line}/>
           <path d="M86 64h64M86 80h64M86 96h40" stroke="${M}" stroke-width="2" stroke-linecap="round"/>
-          <rect x="86" y="114" width="64" height="22" rx="11" fill="${W}"/><text x="118" y="129" text-anchor="middle" font-size="10" font-weight="700" fill="#0a0a0a">Pay in 30 days</text></g>
+          <rect x="75" y="114" width="86" height="22" rx="11" fill="${W}"/><text x="118" y="129" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">Pay in 30 days</text></g>
         <g class="s-in d2"><circle cx="226" cy="92" r="34" ${line}/><path d="M210 92l11 11 20-22" stroke="${G}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
         <text class="s-in d3" x="226" y="146" text-anchor="middle" fill="${G}" font-size="11" font-weight="600">More orders</text>`,
     },
@@ -38,7 +39,7 @@
           <rect x="130" y="76" width="18" height="74" fill="${G}" class="grow"/><rect x="160" y="52" width="18" height="98" fill="${G}" class="grow"/></g>
         <g class="s-in d2"><rect x="200" y="40" width="74" height="50" rx="6" ${line}/><path d="M200 56h74" ${line}/>
           <text x="237" y="78" text-anchor="middle" font-size="11" font-weight="700" fill="${R}">Day 45</text><circle cx="270" cy="40" r="8" fill="${R}"/><text x="270" y="44" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">!</text></g>
-        <g class="s-in d3"><rect x="200" y="102" width="74" height="44" rx="10" fill="#1d1d1d" stroke="${M}"/>
+        <g class="s-in d3"><rect x="200" y="102" width="74" height="44" rx="10" fill="#f4f4f4" stroke="${M}"/>
           <text x="237" y="120" text-anchor="middle" font-size="9" fill="${W}">“Can we change</text><text x="237" y="133" text-anchor="middle" font-size="9" fill="${W}">the quantity?”</text>
           <text x="237" y="158" text-anchor="middle" font-size="9" fill="${R}">9:40 pm</text></g>`,
     },
@@ -62,11 +63,11 @@
     {
       tag: 'Example workflow',
       text: 'In this example, an invoice five days overdue triggers an accounts reminder. Additional work is priced and approved before production begins.',
-      art: `<g class="s-in d1"><rect x="30" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="46" cy="70" r="5" fill="${R}"/>
+      art: `<g class="s-in d1"><rect x="30" y="52" width="80" height="92" rx="8" fill="#fff" stroke="#c6c6c6"/><circle cx="46" cy="70" r="5" fill="${R}"/>
           <text x="56" y="74" font-size="9" font-weight="700" fill="${M}">WATCH</text><text x="40" y="98" font-size="10" fill="${W}">Payment</text><text x="40" y="112" font-size="10" fill="${W}">5 days late</text></g>
-        <g class="s-in d2"><rect x="120" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="136" cy="70" r="5" fill="${W}"/>
-          <text x="146" y="74" font-size="9" font-weight="700" fill="${M}">ACT</text><text x="130" y="98" font-size="10" fill="${W}">Accounts</text><text x="130" y="112" font-size="10" fill="${W}">sends a payment</text><text x="130" y="126" font-size="10" fill="${W}">reminder</text></g>
-        <g class="s-in d3"><rect x="210" y="52" width="80" height="92" rx="8" fill="#141414" stroke="#333"/><circle cx="226" cy="70" r="5" fill="${G}"/>
+        <g class="s-in d2"><rect x="120" y="52" width="80" height="92" rx="8" fill="#fff" stroke="#c6c6c6"/><circle cx="136" cy="70" r="5" fill="${W}"/>
+          <text x="146" y="74" font-size="9" font-weight="700" fill="${M}">ACT</text><text x="130" y="98" font-size="10" fill="${W}">Accounts</text><text x="130" y="112" font-size="10" fill="${W}">sends a</text><text x="130" y="126" font-size="10" fill="${W}">reminder</text></g>
+        <g class="s-in d3"><rect x="210" y="52" width="80" height="92" rx="8" fill="#fff" stroke="#c6c6c6"/><circle cx="226" cy="70" r="5" fill="${G}"/>
           <text x="236" y="74" font-size="9" font-weight="700" fill="${G}">REVIEW</text><text x="220" y="98" font-size="10" fill="${W}">Days</text><text x="220" y="112" font-size="10" fill="${W}">overdue</text></g>`,
     },
     {

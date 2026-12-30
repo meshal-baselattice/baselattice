@@ -82,3 +82,22 @@ test('admin and students look: black, white and grey only, red for a problem, an
       assert.ok((await read(`${app}/assets/${file}`)).length, `${app}/assets/${file}`);
   }
 });
+
+test('team, sample and story look: black, white and grey only, red for a problem, and the logo in Orbitron', async () => {
+  const pages = { 'team.html': ['app/assets/team.css', 'app/assets/team.js'], 'sample.html': ['assets/sample.css', 'assets/business-case.css'], 'story.html': ['assets/sample.css', 'assets/story.css', 'assets/story.js'] };
+  for (const [page, files] of Object.entries(pages)) {
+    const html = await read(page);
+    assert.doesNotMatch(html, /bl-wordmark/, `${page}: the old logo`);
+    assert.match(html, /bl-logo-orbitron\.png|<span class="logo">BaseLattice<\/span>/, `${page}: the logo`);
+    for (const file of files) for (const [, hex] of (await read(file)).replaceAll('#b3261e', '').matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
+      const [r, g, b] = hex.length === 6 ? hex.match(/../g) : hex;
+      assert.ok(r === g && g === b, `${file} has the colour #${hex}`);
+    }
+  }
+});
+
+test('story look: the drawings are dark on their white card', async () => {
+  const js = await read('assets/story.js');
+  for (const name of ['G', 'W']) assert.match(js, new RegExp(`\\b${name} = '#111'`));
+  assert.doesNotMatch(js, /#f5f5f5/);
+});
